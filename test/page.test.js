@@ -4386,7 +4386,7 @@ function labelColumn({ inside = null } = {}) {
 
 /**
  * The comment over the coarse `.dock-row` claimed the label column was wide
- * enough while six labels wrapped in it, and the suite stayed green because
+ * enough while eight labels wrapped in it, and the suite stayed green because
  * nothing derived either figure. These two derive both.
  *
  * The first is the column: what the dock's width, its border, the panel's
@@ -4435,7 +4435,9 @@ test('the dock\'s label column is what the stylesheet leaves it, under a mouse a
         'the reading column is unchanged by any of this');
 
     // SAVE / LOAD's name field takes the row for the same reason the label
-    // does, and it was the one declaration of this change nothing here read.
+    // does, and its column is one of the three declarations of this change
+    // nothing here read - the other two are the label's `line-height` and the
+    // `row-gap` under it, both read at the foot of this test.
     // Under a mouse it is `2 / -1` of `1fr 24px 84px 24px`, which is the
     // readings' columns; under a finger `1 / -1` displaces that, because `-1`
     // is the last line of the explicit grid rather than the line before it, so
@@ -4456,10 +4458,16 @@ test('the dock\'s label column is what the stylesheet leaves it, under a mouse a
 
     // The height the row costs for the label's own line, derived the way the
     // column above it is. The comment over the rule prices the trade at 45 px
-    // against 32, and until this read it, no test read the label's line, the
-    // floor the controls stand on, or the gap between them: dropping `row-gap`
+    // against 32, and the two of those three figures nothing read are the
+    // label's `line-height` and the `row-gap: 0` under it: dropping `row-gap`
     // alone leaves every coarse row 4 px taller than the figure the trade is
-    // argued from, with nothing to say so.
+    // argued from, with nothing to say so. The floor the controls stand on is
+    // already held - `every answer the dock offers a finger is on the 32px
+    // floor, in one block`, added at 1.0.0-alpha.1.67.3, matches
+    // `.dock-step, .dock-pick` with its `min-height: 32px` written out, so
+    // moving the floor to 30 px fails that test alongside this one. What this
+    // adds is the sum of the three, which is the figure the trade is argued
+    // from and which no test held.
     const labelLine = firstLength(figure('.dock-row > .dock-label', 'line-height', { inside: '(pointer: coarse)' }));
     const rowGap = firstLength(figure('.dock-row', 'row-gap', { inside: '(pointer: coarse)' }));
     const controls = firstLength(figure('.dock-step', 'min-height', { inside: '(pointer: coarse)' }));

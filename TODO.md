@@ -43,55 +43,35 @@ its context survives being archived.
     each row it overrides.
   - From: Interactive Build Mode `->` Starter Worlds
 
-### Code Review Override - the label column tests' own account of themselves
+### Code Review Override - the two items archived with no account of their own
 
-- [ ] The docstring over the two label column tests still counts six wrapped
-  labels where this turn settled eight
-  - **Issue**: `test/page.test.js:4389`, in the docstring that heads both `the
-    dock's label column is what the stylesheet leaves it, under a mouse and
-    under a finger` and `every label the dock can write fits the column a
-    finger is given`, reads "The comment over the coarse `.dock-row` claimed
-    the label column was wide enough while six labels wrapped in it". Six is
-    the figure this turn replaced in that very comment. The walk finds eight
-    labels over the 114 px column - `BUILDING HEIGHT MIN` and `MAX` at 19
-    characters and 144.44 px, and `GIRTH RANGE MIN`, `DUNE HEIGHT MIN` and
-    `TREE HEIGHT MIN` with their `MAX` at 15 and 114.03 px - which is
-    reproduced by running `dockLabels()` and filtering on
-    `text.length * 7.602 > 114`. The docstring sits four lines above the test
-    the turn added six assertions to, so it is what a reader of those
-    assertions reads first, and it is now the only place in the file saying
-    six.
-  - **Goal**: eight, matching the comment over the coarse `.dock-row` in
-    `index.html` that this turn rewrote - or six named as the reading of a
-    canvas with no desert on it, the way that comment now names it. Nothing
-    else in the docstring is wrong and no code changes.
-  - From: Code Review Override - the label column tests' own account of
-    themselves
-- [ ] Two comments the turn added say nothing read the controls' floor, which
-  a test has matched since 1.0.0-alpha.1.67.3
-  - **Issue**: `test/page.test.js:4459` reads "until this read it, no test
-    read the label's line, the floor the controls stand on, or the gap
-    between them", and `test/page.test.js:4438` says the field's column "was
-    the one declaration of this change nothing here read". Both are wrong
-    about the suite. `every answer the dock offers a finger is on the 32px
-    floor, in one block`, added at `1.0.0-alpha.1.67.3`, matches the coarse
-    block's `.dock-step, .dock-pick` rule with its `min-height: 32px` written
-    out, so the floor is held: move it to `30px` and that test fails
-    alongside the new one, where dropping `row-gap: 0` or moving the label's
-    `line-height` off 13 fails the new one alone. Three declarations of
-    `1.0.0-alpha.1.67.4` went unread by this test rather than one - the
-    field's column, the label's line and the row gap - which the sentence at
-    4459 says itself, so the block contradicts itself twenty lines apart. The
-    release note carried the same claim and was corrected in place by this
-    review, so only the two comments are left.
-  - **Goal**: name the two that nothing read, `row-gap: 0` and the label's
-    `line-height`, and say of the floor that a test already matched it and
-    that what this one adds is the sum of the three. The sentence at 4438
-    wants the field's column named as the one declaration whose *value*
-    nothing read, or as one of the three, since the row's two were unread
-    here as well.
-  - From: Code Review Override - the label column tests' own account of
-    themselves
+- [ ] The two items the 11-26-26 turn completed carry no `- **Settled**:`
+  paragraph, so each archives with its defect and its goal and no record of
+  what was done
+  - **Issue**: `TODO.md:1213` and `TODO.md:1235`, the two items checked off
+    under `## Complete`, hold `**Issue**`, `**Goal**` and `From:` and nothing
+    else. Every other item in that section carries a nested
+    `- **Settled**:` paragraph before its `- From:` line - 8 of 8 - and so do
+    the last 20 items in `TODO-archive.md`, which is where these two go at the
+    next roll of `recentsByNumber`. `.claude/skills/interactive-build-mode/SKILL.md:175`
+    writes the shape out, and the turn's log records reading that skill for
+    this work. `TODO-archive.md` is the project's per-item record, so an item
+    archived without the paragraph leaves the `## [Unreleased]` changelog
+    entry as the only account, and that entry is organized by sentence
+    corrected rather than by item: nothing in the archive will say which of
+    the two items the eight-label walk settled or which one the three mutants
+    held.
+  - **Goal**: add a `- **Settled**:` paragraph to each of the two, before its
+    `- From:` line, saying what was decided - for the first, that the
+    docstring takes eight to match the `.dock-row` comment, with the walk that
+    reproduces it; for the second, that both comments name the three
+    declarations of `1.0.0-alpha.1.67.4` and that the floor is the one a test
+    already matched, with the three mutants that hold each claim. The turn's
+    log, `%MCP_TODO_HOME%\logs\agent\pilot-matter-main-11-26-26.log`, carries
+    both accounts. No code changes, and neither item is reopened or restated -
+    they stay checked where they are.
+  - From: Code Review Override - the two items archived with no account of
+    their own
 
 ## Game UI/UX
 
@@ -939,91 +919,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 458 earlier items in `TODO-archive.md`, newest last.
+> 460 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Dock Label Column**: Five more of the dock's answers are under a fingertip, and the comment
-  beside the new floor says there are none left
-  - **Issue**: this turn lifted `.dock-bar-answer` and `button.dock-section`
-    to 32 px in the `@media (pointer: coarse)` block of `index.html`, and the
-    comment over that rule, `index.html:1669`, gives the two of them as "the
-    other two answers in the dock a finger lands on". Five more are answers a
-    finger lands on, none of them is named in that block, and none of them
-    reaches 32. `.dock-step` (`index.html:1527`) is `min-height: 24px` and
-    24 px wide, since `.dock-row` (`index.html:1477`) lays a row out as
-    `1fr 24px 84px 24px`, and it is the mark that steps every switch, every
-    choice and the `PAN` and `MOVE` nudges, so a pilot reaches it on more
-    edits than the bar. `.dock-pick` (`index.html:1717`), the reading a press
-    steps round, is 24. `.dock-text-row .dock-text` (`index.html:1688`), the
-    name SAVE / LOAD writes a world under, is 24. `.dock-swatch`
-    (`index.html:1876`) is 30. `.dock-dropper` (`index.html:1912`) is a fixed
-    `height: 30px` rather than a floor, so a `min-height` added to the coarse
-    block would not move it at all. Nothing is broken - a tap driven at the
-    centre works, which is the reach-rather-than-function framing the
-    outliner's own item used - but that sentence is what the next reader
-    looking for what is left will read, and it says nothing is.
-  - **Goal**: measure the five on a coarse pointer first, the way this turn
-    measured the bar, then either lift them to the same 32 px or leave a
-    figure where it is and say in the comment which figure and why - the way
-    `.dock-spin button` is already left there with its reason. `.dock-step`
-    and `.dock-pick` want the column widened as well as the floor raised, as
-    `.dock-outliner-row` was, and `.dock-dropper` wants its `height` turned
-    into a `min-height` before a floor can reach it. Either way the comment
-    at `index.html:1669` must name what the block covers and what it
-    deliberately leaves, rather than reading as though the dock were done.
-  - **Settled**: measured first, on a coarse pointer at 900 x 700 and on an
-    emulated touch phone at 390, 360 and 320 px wide, walking all twelve
-    panels with every section open. The five read as the finding said -
-    `.dock-step` 24 x 24 at every width, `.dock-pick` 84 x 24, SAVE / LOAD's
-    name 140 x 24, a swatch 30 tall, the dropper a fixed 30 - and the walk
-    turned up two more the finding had not named: `.dock-hex` at 20 and
-    `.dock-slider` at 16. All seven are lifted to the same 32 px, with
-    `.dock-row`'s two mark columns widened to 32 as the outliner's were; the
-    label column pays 16 px, to 114 at 320 and on the side dock, and nothing
-    is cut or wrapped there, the longest labels being 13 characters.
-    `.dock-dropper`'s base rule is a `min-height` now, since a floor cannot
-    lift a fixed height. Two things are left below the floor with the figure
-    and the reason written beside the rules - the field's spinners at 22 x 15
-    and the picker's bands at 12 - and the comment says so under a heading
-    naming what the block deliberately leaves, with the walk's finding that
-    nothing else in the dock is under 32. Found while fixing it: the coarse
-    block sat in the middle of the dock's rules, so four of these floors
-    would have lost to their own base rules on source order and done nothing;
-    the block is moved to after every rule it lifts, its order against
-    `@media (max-width: 640px)` unchanged.
-  - From: Code Review Override - the dock's remaining touch targets
-- [x] Three figures in the dock's prose the code no longer supports
-  - **Issue**: two of them bless the 30 px this turn measured as two under
-    the floor. The comment over `.dock-section`, `index.html:1492`, says a
-    folding heading is "a button, marked open or shut, tall enough for a
-    fingertip", and `test/page.test.js:4522` asserts `min-height: 30px;` with
-    `'tall enough for a fingertip'` as its message - while
-    `test/page.test.js:4007` and `index.html:1669`, both written this turn,
-    say 30 is under the floor the same stylesheet gives the rows in the same
-    dock. A model reading either of the first two first concludes the fold
-    heading was already a fingertip target and the coarse rule is surplus,
-    which is the trap the `dockBar` docstring item was queued for. The third
-    is older: `js/panel-view.js:341` says "the row is 276 pixels wide", and
-    the row is 274 - a 300 px dock less its 1 px border each side less the
-    24 px of `#build-dock-fields`' padding - which is the figure the same
-    docstring's own 203 is derived from, 274 - 62 - 9. This turn read the
-    276 as the desktop row and wrote in its settle note that the row
-    "measures 344 px at 390 and 274 at 320", so the two figures in one
-    docstring still disagree by 2 px.
-  - **Goal**: `index.html:1492` and `test/page.test.js:4522` say what 30 px
-    is - the figure a mouse is given, with the fingertip's 32 in the coarse
-    block - rather than calling it a fingertip's. `js/panel-view.js:341` says
-    274. No code changes in any of the three.
-  - **Settled**: all three are prose, and no code changed for them. The
-    comment over `.dock-section` and the message on the `min-height: 30px;`
-    assertion both say what 30 px is - the figure a mouse is given, lifted to
-    the fingertip's 32 by the coarse block - and the fold-heading test now
-    asserts the comment gives the figure and does not call it a fingertip's,
-    so the wording cannot drift back unnoticed. The row docstring says 274,
-    with the derivation beside it, and a new test works the row and the name
-    field out of `#build-dock`'s width and border, `#build-dock-fields`'
-    padding and the outliner row's own columns and gap, asserting the
-    docstring names both and no longer carries 276.
-  - From: Code Review Override - the dock's remaining touch targets
 - [x] **Dock Label Column 1**: four of the dock's row labels wrap onto a second
   line in the 114 px column the widened mark columns leave them
   - **Issue**: the marks widened from 24 px to 32 take their 16 px out of
@@ -1313,3 +1210,50 @@ how the simulator got here rather than as a list still to be worked.
     this group that was not re-read. The comment now says the test sums the
     three rules, as the paragraph above it already said of the column.
   - From: UI/UX Override - SAVE / LOAD's name field under a finger
+- [x] The docstring over the two label column tests still counts six wrapped
+  labels where this turn settled eight
+  - **Issue**: `test/page.test.js:4389`, in the docstring that heads both `the
+    dock's label column is what the stylesheet leaves it, under a mouse and
+    under a finger` and `every label the dock can write fits the column a
+    finger is given`, reads "The comment over the coarse `.dock-row` claimed
+    the label column was wide enough while six labels wrapped in it". Six is
+    the figure this turn replaced in that very comment. The walk finds eight
+    labels over the 114 px column - `BUILDING HEIGHT MIN` and `MAX` at 19
+    characters and 144.44 px, and `GIRTH RANGE MIN`, `DUNE HEIGHT MIN` and
+    `TREE HEIGHT MIN` with their `MAX` at 15 and 114.03 px - which is
+    reproduced by running `dockLabels()` and filtering on
+    `text.length * 7.602 > 114`. The docstring sits four lines above the test
+    the turn added six assertions to, so it is what a reader of those
+    assertions reads first, and it is now the only place in the file saying
+    six.
+  - **Goal**: eight, matching the comment over the coarse `.dock-row` in
+    `index.html` that this turn rewrote - or six named as the reading of a
+    canvas with no desert on it, the way that comment now names it. Nothing
+    else in the docstring is wrong and no code changes.
+  - From: Code Review Override - the label column tests' own account of
+    themselves
+- [x] Two comments the turn added say nothing read the controls' floor, which
+  a test has matched since 1.0.0-alpha.1.67.3
+  - **Issue**: `test/page.test.js:4459` reads "until this read it, no test
+    read the label's line, the floor the controls stand on, or the gap
+    between them", and `test/page.test.js:4438` says the field's column "was
+    the one declaration of this change nothing here read". Both are wrong
+    about the suite. `every answer the dock offers a finger is on the 32px
+    floor, in one block`, added at `1.0.0-alpha.1.67.3`, matches the coarse
+    block's `.dock-step, .dock-pick` rule with its `min-height: 32px` written
+    out, so the floor is held: move it to `30px` and that test fails
+    alongside the new one, where dropping `row-gap: 0` or moving the label's
+    `line-height` off 13 fails the new one alone. Three declarations of
+    `1.0.0-alpha.1.67.4` went unread by this test rather than one - the
+    field's column, the label's line and the row gap - which the sentence at
+    4459 says itself, so the block contradicts itself twenty lines apart. The
+    release note carried the same claim and was corrected in place by this
+    review, so only the two comments are left.
+  - **Goal**: name the two that nothing read, `row-gap: 0` and the label's
+    `line-height`, and say of the floor that a test already matched it and
+    that what this one adds is the sum of the three. The sentence at 4438
+    wants the field's column named as the one declaration whose *value*
+    nothing read, or as one of the three, since the row's two were unread
+    here as well.
+  - From: Code Review Override - the label column tests' own account of
+    themselves

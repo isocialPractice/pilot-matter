@@ -5,7 +5,55 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 36 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 37 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [Unreleased]
+
+The three sentences the last turn's own comments got wrong about the suite it
+had just added to, in the file a reader of those assertions reads first.
+
+### Internal
+
+- **The docstring over the two label column tests still counted six wrapped
+  labels where the dock writes eight.** `1.0.0-alpha.1.67.5` replaced that six
+  in the `.dock-row` comment in `index.html` and in its own release note, and
+  left the docstring eleven lines above the test as the last place giving six
+  as the count of labels that wrapped. The `.dock-row` comment still writes the
+  word, where that release kept six of the eight as the reading of a canvas
+  with no desert on it. The walk finds eight labels over the 114 px column:
+  `BUILDING HEIGHT MIN` and `MAX` at 19 characters and 144.44 px, and `GIRTH
+  RANGE MIN`, `DUNE HEIGHT MIN` and `TREE HEIGHT MIN` with their `MAX` at 15
+  and 114.03 px. Two of the eight, the 19 character pair, read as two lines in
+  the 130 px column the label had as well, which is the older half of the
+  defect and is queued on its own.
+- **Two comments in that test said nothing read the controls' floor, which a
+  test has matched since `1.0.0-alpha.1.67.3`.** The block at the foot of the
+  test read "no test read the label's line, the floor the controls stand on,
+  or the gap between them", and `every answer the dock offers a finger is on
+  the 32px floor, in one block` matches `.dock-step, .dock-pick` with its
+  `min-height: 32px` written out, so the floor was already held. The two of
+  the three figures nothing read are `row-gap: 0` and the label's
+  `line-height`; what the test adds is the sum of the three, the 45 px the
+  trade in `index.html` is argued from and which no test held. Twenty lines
+  above it the comment over SAVE / LOAD's name field called that field's
+  column "the one declaration of this change nothing here read" - it was one
+  of three, and the other two are read at the foot of the same test, so the
+  block contradicted itself inside one test. Both now name the three, and the
+  foot of the test is where the floor is named as already covered.
+
+Held in Node by the suite unchanged at 2,624 tests, since the turn moved no
+assertion, and by three mutants over `index.html` run to settle the claim each
+comment now makes: the controls' floor moved to 30 px fails `every answer the
+dock offers a finger is on the 32px floor, in one block` alongside `the dock's
+label column is what the stylesheet leaves it, under a mouse and under a
+finger`, while `row-gap: 0` moved to 4 px and the label's `line-height` moved
+to 14 px each fail the label column test alone. `index.html` was restored from
+a byte copy and the restore checked by hash. The eight was reproduced by
+running the test's own `dockLabels()` walk and filtering on
+`text.length * 7.602 > 114`, which answers eight over 114 px and two over 130.
+
+No version applies: every line the turn changed is a comment, so the work sits
+here until a version-relevant turn comes along to ship it.
 
 ## [1.0.0-alpha.1.67.5] - 2026-11-25
 
@@ -6541,159 +6589,3 @@ gave a bearing with no leg attached to it.
   gate where a gate is what is meant, for `nextGate` and the hoops a loop course
   lights. The seam test beside it also built and destructured a single-element
   array to bind one value, which is now bound directly
-
-## [1.19.0-alpha] - 2026-09-26
-
-The chart in the corner draws what the run is flying to, whatever the run is.
-It drew a course of loops and nothing else, so on the two other modes that write
-the objective card's pointer row it was a face, a grid and an aircraft - and a
-screen under 746 pixels of height takes that row off and gives the chart as the
-reason. A route and a search lost their bearing and their distance altogether at
-that height. The chart is now handed the strips a route lands at and the marker
-a search is looking for, on the same terms the gates were always drawn on.
-
-This release also carries the dead stick's last way of not coming down, which
-was never the vertical. The descent was made honest in `1.18.1-alpha` and the
-level off wrote an altitude straight over it, so a glide could be trimmed to
-hold height and the stage had nothing left to end it. The three accounts that
-called the case closed are corrected along with it, and so is what
-`1.18.1-alpha` wrote about the objective card's pointer row. The test that reads
-the frame's hold out of the source now reads the whole of it - the field it
-stopped checking being the one the fix turns on, and the two refusals it never
-read at all being the two that make the fix hold.
-
-### Added
-
-- **The chart draws a route's strips and a search's marker, not only a course's
-  gates.** `chartCourse` and `chartNext` in `js/game-modes.js` answer what the
-  chart should draw and which of it the run is waiting on, for any objective:
-  the gates of a loop course, the strips of a route in the order it lands at
-  them, the one marker of a search, and nothing for a landing or a free flight,
-  which have no objective standing off somewhere to be told about. They are the
-  same answer `runPointer` gives the card in words, built beside it so the two
-  cannot drift apart, and both are published from `js/api/index.js` for a host
-  drawing a map of its own
-
-### Fixed
-
-- **A dead stick can no longer be trimmed to hold its height.** `Space` is the
-  level off, and it set `holdingAltitude` without reading the engine, so one
-  press on a dead engine pinned the altitude the frame opened at over whatever
-  `glideDescentAt` had just worked out. The altitude never fell, `V/S` read
-  `0 ft/min` because it is measured from the same two altitudes, and only pitch
-  and throttle end a hold - roll and yaw are not a call for a different vertical
-  state - so the strip could be steered to at a fixed height and the stage never
-  ended. The press is now refused with no engine, with the nose left where the
-  pilot put it rather than half a level off being flown, and an engine that dies
-  under a hold already in force hands the aircraft back on the spot
-- **The hold is a function the frame calls rather than a line inside it.**
-  `heldAltitude` in `js/flight-model.js` answers what altitude a frame ends at
-  given the altitude it opened at, the altitude it flew to, and whether the hold
-  is in force, the aircraft airborne and the engine live. `js/aircraft.js` is not
-  constructible in Node - it wants a scene - so a rule written into its frame
-  loop can only be checked by reading the source for it, which is how the
-  original line came to be asserted about and still wrong. This one is swept the
-  way the glide plane is swept: every attitude the nose can be clamped to
-  against every airspeed to the top of the range, each flown one frame under a
-  hold on a dead engine, asserting none of them ends the frame higher than it
-  began. The manoeuvre that found it - settled at 4153 ft and 65 units, `Space`,
-  nothing else touched - is flown through the same calls the frame makes. The
-  guard being in the model rather than in the aircraft is also what gives a host
-  driving the Pilot API the same answer the game gets, whatever it writes the
-  engine flag to
-- **The test reading that call out of the source reads the field the hold turns
-  on.** `js/aircraft.js` is not constructible in Node, so what the frame hands
-  `heldAltitude` can only be checked by matching the source, and the three
-  assertions doing it checked the call's shape, `airborne` and `engine` - not
-  `holding`. Nothing else tied the frame's flag to the altitude write either:
-  `heldAltitude` is handed its state directly by its own unit tests, so it
-  cannot see what the frame passes. Writing `holding: true` into the call left
-  the whole suite green while pinning every airborne powered aircraft to the
-  altitude it opened the frame at, so free flight could neither climb nor
-  descend. A fourth assertion now matches `holding: this.holdingAltitude`, and
-  all three spans are bounded to the call's own braces with `[^}]*?` rather than
-  running to the end of the file with `[\s\S]*?` - an unbounded span passes a
-  field deleted from the call as soon as the same text appears anywhere below it
-- **Nothing in the suite read the two paths that set the hold's flag.** The
-  frame's use of it was pinned and the refusals that make it correct were not:
-  deleting `if (!this.engine) return false;` from `levelOff` and
-  `if (!this.engine) this.endLevelOff();` from `setEngine` each left 1033 of
-  1033 passing. The first puts the level off's own refusal back to what it was
-  before the fix above, and the second lets `isHoldingAltitude` report a trim
-  the frame has already stopped honouring. `js/aircraft.js` imports three and
-  cannot be constructed in Node, so the hold test in `test/input-map.test.js`
-  now reads both out of the source the way it reads the frame's call, each
-  bounded to its own method
-- **The one unbounded span left in that test is bounded like the rest.** The
-  assertion that a press brings the nose to level matched
-  `/levelOff\(\)\s*\{[\s\S]*?this\.levelling = \{/`, four lines under the comment
-  explaining why the spans beside it are bounded. Deleting the assignment
-  `levelOff` makes and reseeding the ease in a method below it - the plausible
-  edit - passed under that span and fails under `[^}]*?`, with `levelOff`
-  holding no closing brace between its own and the line matched. The comment's
-  second paragraph now speaks for every source-matching span in the test rather
-  than for the three the frame hands `heldAltitude`, which is what it had come
-  to read as
-
-### Changed
-
-- **What the objective card's pointer row comes off for is now true of every
-  mode that writes it.** Two media queries in `index.html` take the row off a
-  short screen and give the same reason - the chart in the corner is already
-  saying which way the objective lies. Measured at 393x740, that held for
-  `FLYING THROUGH LOOPS`, which draws three gates and the course line, and not
-  for `CARGO RUN` or `SEARCH AND RESCUE`, which drew no gates and an empty
-  course line: a route lost `LEG 1 · 234° · 8570 ft` and a search lost
-  `MARKER · 045° · 11810 ft` with nothing put in their place. `js/main.js` hands
-  the chart `chartCourse` now rather than the loop course alone, so the reason
-  those comments give is a reason that holds, and both comments say `objective`
-  where they said `gate`
-- **The chart's marks are named for what they are rather than for the first
-  thing they were.** A mark on the face is a gate, a strip or a marker depending
-  on the mode, so `gateClass`, `GATE_STATES` and `GATE_RADIUS` in
-  `js/minimap.js` are `markClass`, `MARK_STATES` and `MARK_RADIUS`, the CSS class
-  is `.minimap-mark`, and `Hud.setNextGate` is `setNextMark`. The hoops in the
-  world are still lit from `nextGate`, which is the one place the word still
-  means only a gate. No reading changes: a mark is drawn in the same three hoop
-  colours and held hollow at the edge of the square the same way
-- **The three accounts that declared the case closed now say what closed it.**
-  `js/flight-model.js` said no pair the aircraft can be in comes out climbing,
-  `docs/controls/game-modes.html` said the one thing that holds height is speed
-  rather than attitude, and the `1.18.1-alpha` entry below named the one case
-  that does hold height. All three were true of the vertical and silent about
-  the trim, which holds an altitude without going through the vertical at all.
-  Each now names the second case and where it is closed, and the flight model
-  page documents the engine beside the ground rule it already documented
-- **Every list of the keys says the level off needs an engine.** `README.md`,
-  `CHEATSHEET.md`, `docs/cheatsheet.html` and `docs/controls/index.html` each
-  describe `Space` as trimming the climb and holding the altitude, and each now
-  says what that needs, so which page the bindings were read off does not decide
-  whether the dead stick's refusal comes as a surprise
-- **What keeps the pointer row's two lines whole is named correctly.** The
-  comment at `#game-mode-pointer` and the `1.18.1-alpha` entry below both said
-  the bound is summed from the wrapped height, and nothing sums `--card-pointer`.
-  The four bounds written as row sums are the short-screen ones, and each sits
-  inside a media query that has already taken the pointer row off with
-  `display: none`. Where the row is drawn wrapped the card is bounded by the
-  room left under the readouts instead, which is the opposite kind of bound and
-  is room enough for both lines; below 746 pixels of height the row comes off
-  rather than wrapping in a card too short for it. The comment now points at the
-  `(max-height: 745px)` rule that works that height out rather than restating it
-- **A paragraph in `CHEATSHEET.md` is wrapped to the width the rest of it
-  uses.** The glide paragraph was edited in place for `1.18.1-alpha` and the
-  text after the edit was left where it sat, leaving one line at 96 characters
-  in a paragraph wrapping at about 75. Line breaks only; the prose is unchanged
-- **The reason written beside the bounded span says what the bound forecloses
-  rather than what the file carries.** The comment above the frame's hold test
-  in `test/input-map.test.js` said an unbounded span "finds the same text
-  somewhere below the call and passes a field that has been deleted from it",
-  as present fact. It does not: `holding`, `airborne` and `engine` each occur
-  once in `js/aircraft.js`, so deleting any one of them fails its assertion
-  under `[\s\S]*?` exactly as it does under `[^}]*?`. The hazard is the day one
-  of those texts is written a second time below the call, which is the
-  conditional the entry above already used, and the comment now states it that
-  way. The bound stays, and the comment is the only account a reader of the test
-  finds of why it bounds its spans where the source-matching tests elsewhere in
-  `test/` do not - the changelog being the record of the change rather than
-  something the test carries - so the comment is what a later reader weighs
-  before keeping or reverting the divergence
