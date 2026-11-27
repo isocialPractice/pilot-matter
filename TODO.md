@@ -43,33 +43,49 @@ its context survives being archived.
     each row it overrides.
   - From: Interactive Build Mode `->` Starter Worlds
 
-### Code Review Override - the two items archived with no account of their own
+### Code Review Override - the account that says six is gone where six is kept
 
-- [ ] The two items the 11-26-26 turn completed carry no `- **Settled**:`
-  paragraph, so each archives with its defect and its goal and no record of
-  what was done
-  - **Issue**: `TODO.md:1213` and `TODO.md:1235`, the two items checked off
-    under `## Complete`, hold `**Issue**`, `**Goal**` and `From:` and nothing
-    else. Every other item in that section carries a nested
-    `- **Settled**:` paragraph before its `- From:` line - 8 of 8 - and so do
-    the last 20 items in `TODO-archive.md`, which is where these two go at the
-    next roll of `recentsByNumber`. `.claude/skills/interactive-build-mode/SKILL.md:175`
-    writes the shape out, and the turn's log records reading that skill for
-    this work. `TODO-archive.md` is the project's per-item record, so an item
-    archived without the paragraph leaves the `## [Unreleased]` changelog
-    entry as the only account, and that entry is organized by sentence
-    corrected rather than by item: nothing in the archive will say which of
-    the two items the eight-label walk settled or which one the three mutants
-    held.
-  - **Goal**: add a `- **Settled**:` paragraph to each of the two, before its
-    `- From:` line, saying what was decided - for the first, that the
-    docstring takes eight to match the `.dock-row` comment, with the walk that
-    reproduces it; for the second, that both comments name the three
-    declarations of `1.0.0-alpha.1.67.4` and that the floor is the one a test
-    already matched, with the three mutants that hold each claim. The turn's
-    log, `%MCP_TODO_HOME%\logs\agent\pilot-matter-main-11-26-26.log`, carries
-    both accounts. No code changes, and neither item is reopened or restated -
-    they stay checked where they are.
+#### Resolve Issues
+
+- [ ] **Settled Account 1**: the first of the two accounts closes by saying six
+  is nowhere in the repository, where the comment it names keeps six three
+  times on purpose
+  - **Issue**: `TODO.md:1202`, the `- **Settled**:` paragraph this item wrote
+    onto the docstring item, ends "so the two agree and six is nowhere in the
+    repository". `grep -in six index.html` answers eight lines, and three of
+    them are inside the very comment the sentence is agreeing with:
+    `index.html:1980` "the last six of those, the three 15 character pairs,
+    read as one line in the 130 it had", `1982` "widening caused six of the
+    eight and uncovered two that were older than it", and `1983` "Six of the
+    eight is what a canvas with no desert on it shows". A case sensitive grep
+    answers six and misses the third, which is the one that states the reading
+    outright. Those three are correct as written - six is the count the
+    narrower reading gives, which is what `1.0.0-alpha.1.67.5` kept the word
+    for - so the account is not describing a leftover to clear but denying a
+    figure the repository holds deliberately. The turn's own changelog
+    bullet says the opposite in the same breath, `CHANGELOG.md:23`: "The
+    `.dock-row` comment still writes the word, where that release kept six of
+    the eight as the reading of a canvas with no desert on it." Both were
+    written this turn, so the per-item record and the release note disagree
+    about the same file. The cost lands on the next reader of
+    `TODO-archive.md`, which is where this paragraph goes at the next roll of
+    `recentsByNumber`: a run that takes "six is nowhere" at its word and then
+    greps `six` finds three in `index.html` and reads them as the defect the
+    archive says was cleared, which is a rewrite of a comment that is already
+    right - and the two turns before this one were spent on exactly that kind
+    of churn.
+  - **Goal**: narrow the clause to the claim the work actually settled, which
+    is the docstring's own count - that the docstring and the `.dock-row`
+    comment now both give eight as the number of labels that wrap, and that no
+    place in the repository still gives six as that count. Leave the word six
+    itself alone wherever it reads as the narrower canvas reading, in
+    `index.html:1980-1983` and in the `## Complete` item at `TODO.md:1113` that
+    quotes it. Edit the one clause only: the rest of that paragraph was checked
+    against the tree this review and holds - the docstring at
+    `test/page.test.js:4389` says "eight labels wrapped in it", and
+    `dockLabels()` answers 69 labels with the same eight over 114 px and two
+    over 130. The item stays checked where it is and nothing else in it is
+    restated.
   - From: Code Review Override - the two items archived with no account of
     their own
 
@@ -919,55 +935,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 460 earlier items in `TODO-archive.md`, newest last.
+> 461 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Dock Label Column 1**: four of the dock's row labels wrap onto a second
-  line in the 114 px column the widened mark columns leave them
-  - **Issue**: the marks widened from 24 px to 32 take their 16 px out of
-    `.dock-row`'s `1fr`, and the comment over the rule says that is affordable
-    because "the longest labels the dock writes are 13 characters of 11 px
-    Courier, `FIELD OF VIEW` and `CORNER RADIUS`, read across all twelve
-    panels with every section open". The dock writes longer ones. Read in
-    Chromium on a coarse pointer at 900 x 700 and on an emulated touch phone at
-    320, both of which give the label 114 px, the same page measured twice -
-    once as the stylesheet stands and once with one appended rule putting the
-    mark columns back to 24 px, so the only thing between the readings is what
-    this turn changed: `GIRTH RANGE MIN`, `GIRTH RANGE MAX`, `TREE HEIGHT MIN`
-    and `TREE HEIGHT MAX`, 15 characters and 114.03 px each, are on **one**
-    line in the 130 px column the 24 px marks left and on **two** in the 114 px
-    column the 32 px marks leave. Each breaks after its second word:
-    `GIRTH RANGE` over `MIN`. Nothing is cut - `scrollWidth` never passes
-    `clientWidth` - and the row stays 32 px tall, two 12 px lines fitting
-    inside the floor the same block gives `.dock-step`, so the cost is a label
-    read as two lines rather than one. At 390 px the column is 184 and nothing
-    wraps, so the defect is the 114 px column alone: 320 px wide, and the side
-    dock a coarse pointer over 640 px keeps. The turn's own walk missed them
-    for two reasons, both worth knowing before the fix is measured: it walked a
-    **blank canvas**, whose `WORLD:` sections are grass alone against the eight
-    a preset such as `LAKESIDE` carries, and it walked the panels **at rest**,
-    where a drop tool draws no rows until something is in hand - `MOUNTAIN`
-    drew none, and drops fifteen with a draft.
-  - **Goal**: Resolve to [dock-label-column-wrap.prompt.md](.claude/prompts/dock-label-column-wrap.prompt.md)
-  - **Settled**: option 1, the prompt's own recommendation, and the only one
-    of the four that reaches every label. Under `@media (pointer: coarse)`
-    `.dock-row` becomes two rows - `'label label label label'` over
-    `'down reading up .'` on `32px 84px 32px 1fr` - which is the shape
-    `.dock-row.dock-row-slider` already uses. The label takes the row's whole
-    274 px at 320 and in the side dock, and 344 at 390; the trailing `1fr` is
-    what gives it the row rather than the 156 px the three control tracks come
-    to. `.dock-row > .dock-field` moves to the `reading` area and
-    `.dock-text-row > .dock-text` to the whole row, so a figure's field and
-    SAVE / LOAD's name are not left in a 32 px mark column. Measured in
-    Chromium on `LAKESIDE` with every `WORLD:` section open: all 78 labels
-    Select writes are one line at 320 x 664, at 390 x 844 and at the 900 x 700
-    side dock, against six that wrapped before - the four this turn caused and
-    the two older ones; nothing is cut, no two children of a row overlap, the
-    marks are still 32 x 32 and the readings are still one column. It costs
-    13 px a row, 45 against 32, which is 3.2 rows of the panel at 320 x 664
-    against 4.5 and 13 of the side dock against 18.3. Options 2 and 3 were
-    measured the same way and settle the six as well, but only together and
-    with 4.6 px to spare on the longest label, against 129.6 for option 1.
-  - From: Code Review Override - the dock's remaining touch targets
 - [x] `WORLD: TOWN`'s two building height labels wrapped in the dock's label
   column before the marks were widened, and still do
   - **Issue**: `BUILDING HEIGHT MIN` and `BUILDING HEIGHT MAX`, 19 characters
@@ -1230,6 +1199,18 @@ how the simulator got here rather than as a list still to be worked.
     `index.html` that this turn rewrote - or six named as the reading of a
     canvas with no desert on it, the way that comment now names it. Nothing
     else in the docstring is wrong and no code changes.
+  - **Settled**: eight, not six named as a narrower reading. The docstring at
+    `test/page.test.js:4389` now says "eight labels wrapped in it", which is the
+    figure the comment over the coarse `.dock-row` in `index.html` already
+    carried after `1.0.0-alpha.1.67.5` rewrote it, so the two agree and six is
+    nowhere in the repository. Reproduced by running the test's own
+    `dockLabels()` walk over the 69 labels it finds and filtering on
+    `text.length * 7.602 > 114`: eight clear the 114 px column - `BUILDING
+    HEIGHT MIN` and `MAX` at 19 characters and 144.44 px, and `GIRTH RANGE`,
+    `DUNE HEIGHT` and `TREE HEIGHT` with their own `MIN` and `MAX` at 15 and
+    114.03 px - and two clear the 130 px column, which is the older half of the
+    defect the comment was written against. Comment text only: no assertion
+    moved and no code changed.
   - From: Code Review Override - the label column tests' own account of
     themselves
 - [x] Two comments the turn added say nothing read the controls' floor, which
@@ -1255,5 +1236,60 @@ how the simulator got here rather than as a list still to be worked.
     wants the field's column named as the one declaration whose *value*
     nothing read, or as one of the three, since the row's two were unread
     here as well.
+  - **Settled**: both comments now name the three declarations of
+    `1.0.0-alpha.1.67.4` and say which of them the suite already held. The block
+    at `test/page.test.js:4459` names `row-gap: 0` and the label's
+    `line-height` as the two nothing read, says the floor the controls stand on
+    is already held by `every answer the dock offers a finger is on the 32px
+    floor, in one block` added at `1.0.0-alpha.1.67.3`, and says what this test
+    adds is the sum of the three. The sentence at `4438` was taken the second
+    way the Goal offers: SAVE / LOAD's name field column is now one of the
+    three rather than the one declaration nothing read, so the block no longer
+    contradicts itself twenty lines apart. Each claim is held by a mutant over
+    `index.html`, re-run against the pair of tests: the coarse `.dock-step`
+    floor from `32px` to `30px` fails both, `row-gap: 0` to `4px` fails the
+    label column test alone, and the label's `line-height: 13px` to `14px`
+    fails it alone. `index.html` was restored after each and its SHA-256
+    matches the copy taken beforehand. Comment text only: no assertion moved
+    and no code changed.
   - From: Code Review Override - the label column tests' own account of
     themselves
+- [x] **Settled Account**: The two items the 11-26-26 turn completed carry no
+  `- **Settled**:` paragraph, so each archives with its defect and its goal and
+  no record of what was done
+  - **Issue**: `TODO.md:1213` and `TODO.md:1235`, the two items checked off
+    under `## Complete`, hold `**Issue**`, `**Goal**` and `From:` and nothing
+    else. Every other item in that section carries a nested
+    `- **Settled**:` paragraph before its `- From:` line - 8 of 8 - and so do
+    the last 20 items in `TODO-archive.md`, which is where these two go at the
+    next roll of `recentsByNumber`. `.claude/skills/interactive-build-mode/SKILL.md:175`
+    writes the shape out, and the turn's log records reading that skill for
+    this work. `TODO-archive.md` is the project's per-item record, so an item
+    archived without the paragraph leaves the `## [Unreleased]` changelog
+    entry as the only account, and that entry is organized by sentence
+    corrected rather than by item: nothing in the archive will say which of
+    the two items the eight-label walk settled or which one the three mutants
+    held.
+  - **Goal**: add a `- **Settled**:` paragraph to each of the two, before its
+    `- From:` line, saying what was decided - for the first, that the
+    docstring takes eight to match the `.dock-row` comment, with the walk that
+    reproduces it; for the second, that both comments name the three
+    declarations of `1.0.0-alpha.1.67.4` and that the floor is the one a test
+    already matched, with the three mutants that hold each claim. The turn's
+    log, `%MCP_TODO_HOME%\logs\agent\pilot-matter-main-11-26-26.log`, carries
+    both accounts. No code changes, and neither item is reopened or restated -
+    they stay checked where they are.
+  - **Settled**: a `- **Settled**:` paragraph added to each of the two, before
+    its `- From:` line, so `## Complete` now runs 10 of 10 with one - 11 before
+    the roll of `recentsByNumber` carried the oldest, which has one too, out to
+    `TODO-archive.md`. Both were
+    written from a fresh reading rather than from the log: the eight-label walk
+    was re-run out of `dockLabels()` over the 69 labels it finds, returning the
+    same eight over 114 px and two over 130 px, and the three mutants were
+    re-applied to `index.html` against both tests, giving both failing for the
+    floor and the label column test alone for the other two. The log's two
+    accounts agree with that reading. Neither item was reopened, restated or
+    unchecked, and no code changed - `test/page.test.js` and `index.html` are
+    untouched, the latter restored to its prior SHA-256 after the mutants.
+  - From: Code Review Override - the two items archived with no account of
+    their own

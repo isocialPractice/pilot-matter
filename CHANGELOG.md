@@ -5,12 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 37 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 38 earlier entries in `CHANGELOG-2026.md`, newest first.
 
 ## [Unreleased]
 
 The three sentences the last turn's own comments got wrong about the suite it
-had just added to, in the file a reader of those assertions reads first.
+had just added to, in the file a reader of those assertions reads first, and
+the per-item account of settling them that the archive was going to be left
+without.
 
 ### Internal
 
@@ -40,6 +42,18 @@ had just added to, in the file a reader of those assertions reads first.
   of three, and the other two are read at the foot of the same test, so the
   block contradicted itself inside one test. Both now name the three, and the
   foot of the test is where the floor is named as already covered.
+- **The two items that settled those sentences archived with no account of
+  what was done.** Each held its `**Issue**`, its `**Goal**` and its `From:`
+  line and nothing else, where every other item in `## Complete` carries a
+  nested `- **Settled**:` paragraph. `TODO-archive.md` is the project's
+  per-item record, so both would have reached it carrying the defect and the
+  intention and neither the outcome, with the two bullets above as the only
+  account - and those are organized by sentence corrected rather than by item,
+  so nothing would have said which item the eight-label walk settled or which
+  one the three mutants held. Both now carry one, and so does the item that
+  added them, leaving `## Complete` 10 of 10 with a `**Settled**` paragraph
+  once the roll of `recentsByNumber` carried the oldest of the eleven, which
+  has one too, out to `TODO-archive.md`.
 
 Held in Node by the suite unchanged at 2,624 tests, since the turn moved no
 assertion, and by three mutants over `index.html` run to settle the claim each
@@ -51,9 +65,15 @@ to 14 px each fail the label column test alone. `index.html` was restored from
 a byte copy and the restore checked by hash. The eight was reproduced by
 running the test's own `dockLabels()` walk and filtering on
 `text.length * 7.602 > 114`, which answers eight over 114 px and two over 130.
+Both readings were taken a second time when the accounts were written, rather
+than copied out of the first turn's log: the walk answered the same eight over
+114 px and two over 130 out of the 69 labels it finds, and the three mutants
+answered the same pair for the floor and the label column test alone for the
+other two, with `index.html` restored to its prior hash afterwards.
 
-No version applies: every line the turn changed is a comment, so the work sits
-here until a version-relevant turn comes along to ship it.
+No version applies: nothing either turn changed runs - the first moved only
+comments, the second only `TODO.md` - so the work sits here until a
+version-relevant turn comes along to ship it.
 
 ## [1.0.0-alpha.1.67.5] - 2026-11-25
 
@@ -6540,52 +6560,3 @@ blind spot inherited it.
   file gone. The seam tests below are untouched: they say gate where a gate is
   what is meant, for `nextGate` and the hoops a loop course lights. Text only,
   and the suite reports 1039 passing either way
-
-## [1.19.1-alpha] - 2026-09-27
-
-A mark held at the edge of the chart says which leg it is again. `1.19.0-alpha`
-handed the chart a route's strips and a search's marker, and both are ordinarily
-off the square the chart covers rather than inside it - which is where the three
-readings the chart draws in were being thrown away. A route opening a tile
-boundary away from its own strips drew the leg being flown and the leg still
-ahead identically, so the chart the pointer row hands off to on a short screen
-gave a bearing with no leg attached to it.
-
-### Fixed
-
-- **A mark held at the edge of the chart keeps its reading.**
-  `.minimap-mark.off-map` in `index.html` hollows a held mark out, which is what
-  says it stands past the ground the chart covers - and it carried the same
-  specificity as `.minimap-mark.next` and `.minimap-mark.flown` while being
-  written after both, so it won outright and a held mark drew
-  `fill: none; stroke: #ffb000` whichever of the three readings it carried.
-  `markClass` in `js/minimap.js` was setting the class correctly throughout;
-  nothing on the glass was reading it. The stroke now carries what the fill
-  carries inside the square, in `.minimap-mark.next.off-map` and
-  `.minimap-mark.flown.off-map` - three classes to the base rule's two, so they
-  win on specificity with the order untouched, and the hollow fill and wider
-  stroke go on saying what they said. On `CARGO RUN` / `SHORT HAUL`, which opens
-  675 units the wrong side of a tile boundary from both its strips, that was
-  7.5 seconds of a stage with the two legs indistinguishable; a search draws one
-  mark and had nothing to tell apart. The pages written for the chart needed no
-  edit: the route and search paragraphs in `docs/controls/game-modes.html` and
-  the chart's own section in `docs/controls/instruments.html` each compose a
-  colour with the hollow edge - a leg "marked green" with a strip "held hollow at
-  that edge", a marker "green" and "held hollow at the edge of the square" - which
-  the shipped stylesheet made mutually exclusive and this fix makes true
-  together, so all three read true as written
-
-### Changed
-
-- **The chart test that fits the course to new ground says mark rather than
-  gate.** `a chart fitted to new ground draws the course against that ground` in
-  `test/minimap.test.js` kept gate where the test immediately above it had been
-  moved to mark: its comment, its `gates` and `gate` locals and its assertion
-  message all still said gate for a course that may now be a route's strips or a
-  search's marker. The four tests above it that cover `coursePoints` and
-  `courseLine` still said gate, in all four names, a comment, a local and an
-  assertion message; `1.19.2-alpha` finishes those four, after which the file
-  says one word for one thing. The seam tests below it are not part of that: they say
-  gate where a gate is what is meant, for `nextGate` and the hoops a loop course
-  lights. The seam test beside it also built and destructured a single-element
-  array to bind one value, which is now bound directly
