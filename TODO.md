@@ -43,51 +43,67 @@ its context survives being archived.
     each row it overrides.
   - From: Interactive Build Mode `->` Starter Worlds
 
-### Code Review Override - the account that says six is gone where six is kept
+### Code Review Override - the morning the hand-off notification said nothing
 
-#### Resolve Issues
+#### Found Issues
 
-- [ ] **Settled Account 1**: the first of the two accounts closes by saying six
-  is nowhere in the repository, where the comment it names keeps six three
-  times on purpose
-  - **Issue**: `TODO.md:1202`, the `- **Settled**:` paragraph this item wrote
-    onto the docstring item, ends "so the two agree and six is nowhere in the
-    repository". `grep -in six index.html` answers eight lines, and three of
-    them are inside the very comment the sentence is agreeing with:
-    `index.html:1980` "the last six of those, the three 15 character pairs,
-    read as one line in the 130 it had", `1982` "widening caused six of the
-    eight and uncovered two that were older than it", and `1983` "Six of the
-    eight is what a canvas with no desert on it shows". A case sensitive grep
-    answers six and misses the third, which is the one that states the reading
-    outright. Those three are correct as written - six is the count the
-    narrower reading gives, which is what `1.0.0-alpha.1.67.5` kept the word
-    for - so the account is not describing a leftover to clear but denying a
-    figure the repository holds deliberately. The turn's own changelog
-    bullet says the opposite in the same breath, `CHANGELOG.md:23`: "The
-    `.dock-row` comment still writes the word, where that release kept six of
-    the eight as the reading of a canvas with no desert on it." Both were
-    written this turn, so the per-item record and the release note disagree
-    about the same file. The cost lands on the next reader of
-    `TODO-archive.md`, which is where this paragraph goes at the next roll of
-    `recentsByNumber`: a run that takes "six is nowhere" at its word and then
-    greps `six` finds three in `index.html` and reads them as the defect the
-    archive says was cleared, which is a rewrite of a comment that is already
-    right - and the two turns before this one were spent on exactly that kind
-    of churn.
-  - **Goal**: narrow the clause to the claim the work actually settled, which
-    is the docstring's own count - that the docstring and the `.dock-row`
-    comment now both give eight as the number of labels that wrap, and that no
-    place in the repository still gives six as that count. Leave the word six
-    itself alone wherever it reads as the narrower canvas reading, in
-    `index.html:1980-1983` and in the `## Complete` item at `TODO.md:1113` that
-    quotes it. Edit the one clause only: the rest of that paragraph was checked
-    against the tree this review and holds - the docstring at
-    `test/page.test.js:4389` says "eight labels wrapped in it", and
-    `dockLabels()` answers 69 labels with the same eight over 114 px and two
-    over 130. The item stays checked where it is and nothing else in it is
-    restated.
-  - From: Code Review Override - the two items archived with no account of
-    their own
+- [ ] The hand-off notification composed a count and left no line in the log,
+  on the first morning the count existed
+  - **Issue**: found by the agent note check *A folder's third skip no longer
+    reads like its first, and the reconcile says what the day did*, which this
+    run carried out and which fails on the third of its three readings. The
+    first two hold exactly. From the 11-27-26 day log alone: `automateTodo:
+    Linux loop start` at 09:54:24 and no `automate: working as` anywhere, which
+    is a hand-off made and refused, and the reconcile's sentence says *"this is
+    a hand-off refused, not a hand-off nobody made"*. Counted by hand from
+    `logs\run-cost.tsv` and the day logs on disk: py_maze's last row is
+    11-25-26 with `calls` 2 and `nonzero` 0, there is no row for 11-26-26 or
+    11-27-26, and both of those dates have an `automateTodo-<date>.log` - two
+    runs, and the sentence says *"py_maze has now gone 2 runs in a row with no
+    turn, 11-26-26 onwards. It was last worked on 11-25-26"*. The third reading
+    has nothing to compare against: `logs\automateTodo-11-28-26.log` holds no
+    `automateTodo: notified` line naming py_maze at all, where
+    `automateTodo-11-27-26.log` holds one at line 5. None of the three readers
+    the check names is the fault - `runlog.mjs --handoff --date previous
+    --streaks` answers `py_maze:2`, and `notify-message.mjs --handoff
+    --unreached "py_maze" --reached "" --runs "py_maze:2"` answers "the folder
+    the run before this one left to the other loop got no turn from either:
+    py_maze (2 runs in a row now)", count included. Nor was the line attempted
+    and lost: `reminder` is on PATH at `bin\reminder.bat`, so neither of
+    `_tellPersonAutomateTodo`'s two warning branches in
+    `cronjobs\automateTodo.bat` - the one for a missing `reminder` and the one
+    for a send that failed - was taken, and both of those write a line of their
+    own. What is left is the seam between composing the message and telling
+    anybody: `_handoffTextAutomateTodo` came back empty in the wrapper this
+    morning where the same call answers by hand, and an empty one returns
+    silently at `if NOT DEFINED _handoffTextAutomateTodo goto:eof`, the line
+    after the capture, `cronjobs\automateTodo.bat:1297`. The routine's own
+    earlier exit at `:1294` is not the one taken - it returns only when
+    `_unworkedFoldersAutomateTodo` and `_reachedFoldersAutomateTodo` are both
+    empty, and `--unreached` answers `py_maze`. Nor is the guard one routine
+    along, `if NOT DEFINED _tellTextAutomateTodo goto:eof` at `:1331`, which
+    this path cannot reach: the `call :_tellPersonAutomateTodo` above it runs
+    only when the text is defined. 11-27-26 evening is when `--runs` was added
+    to that call, so today is the first morning the chain ran with it and the
+    first morning it said nothing. The
+    cost is the fault the whole mechanism exists for: py_maze has now gone two
+    runs with no turn and nobody has been told once.
+  - **Goal**: find why `_handoffTextAutomateTodo` is empty in the wrapper when
+    the same invocation answers from a shell, and make the wrapper say
+    something either way. The capture is the `FOR /F "usebackq delims="` over
+    `notify-message.mjs --handoff` in `:_sendUnworkedHandoffAutomateTodo`, and
+    the new argument is `--runs "%_handoffRunsAutomateTodo%"`; `2^>nul` on that
+    call discards whatever the composer would have said about it, which is the
+    first thing to take off while looking. Then close the silent path: an empty
+    message where a folder was named is a fault in the notifier, not an
+    ordinary morning, and it should write a warning line of its own rather than
+    returning at `if NOT DEFINED _handoffTextAutomateTodo`, `:1297`, which is
+    the guard an empty message reaches. Nothing in this repository is
+    involved - the files are the automation tool's and the wrapper above it -
+    so this item records the reading and what was eliminated for whoever works
+    it, and applies no version here.
+  - From: Code Review Override - the morning the hand-off notification said
+    nothing
 
 ## Game UI/UX
 
@@ -935,37 +951,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 461 earlier items in `TODO-archive.md`, newest last.
+> 462 earlier items in `TODO-archive.md`, newest last.
 
-- [x] `WORLD: TOWN`'s two building height labels wrapped in the dock's label
-  column before the marks were widened, and still do
-  - **Issue**: `BUILDING HEIGHT MIN` and `BUILDING HEIGHT MAX`, 19 characters
-    each, are on two lines in the 114 px column and were on two in the 130 px
-    column as well, so the widening did not cause them - at the 7.602 px a
-    character measured off `FIELD OF VIEW` they want 144.4 px, which neither
-    column has. Read on `WORLD: TOWN` in
-    Select's panel with the canvas opened on `LAKESIDE`, at 900 x 700 and at
-    320. They break after `BUILDING`, read correctly as two lines, and are not
-    cut. Nothing else in the 78 labels that panel writes wraps at either
-    column.
-  - **Goal**: the same fix as Dock Label Column 1, which is why it is recorded
-    beside it rather than queued on its own: options 1 and 2 in
-    [dock-label-column-wrap.prompt.md](.claude/prompts/dock-label-column-wrap.prompt.md)
-    settle both, and option 3 settles only the 15 character labels, so this is
-    the reading that tells the whole fixes from the partial one. Close it with
-    that item if the fix taken covers it, and leave it open if option 3 is
-    taken alone.
-  - **Settled**: option 1 was taken, and it covers both readings this item was
-    written from - `BUILDING HEIGHT MIN` and `MAX` are one line at 900 x 700
-    and at 320, in the 274 px the label now has. The item's premise that
-    option 2 would settle them does not hold and was not relied on: the 130 px
-    column option 2 restores is 14.4 px short of their 144.4, which the same
-    Chromium reading confirms. What the fix does not reach is a mouse, whose
-    label column is that same 130 px and where the pair still reads as two
-    lines; that half is queued on its own under `Closing the Builder's Gaps`,
-    and the derived test in `test/page.test.js` records it so it cannot be
-    settled silently.
-  - From: UI/UX Override - the dock's label column
 - [x] `figure()` in `test/page.test.js` escapes nothing, and reads a selector's
   top-level rule rather than the one asked for
   - **Issue**: the helper the new derivation test reads the stylesheet with has
@@ -1202,9 +1189,13 @@ how the simulator got here rather than as a list still to be worked.
   - **Settled**: eight, not six named as a narrower reading. The docstring at
     `test/page.test.js:4389` now says "eight labels wrapped in it", which is the
     figure the comment over the coarse `.dock-row` in `index.html` already
-    carried after `1.0.0-alpha.1.67.5` rewrote it, so the two agree and six is
-    nowhere in the repository. Reproduced by running the test's own
-    `dockLabels()` walk over the 69 labels it finds and filtering on
+    carried after `1.0.0-alpha.1.67.5` rewrote it, so the two agree and nothing
+    the code or the suite says gives six as that count. The `CHANGELOG.md` note
+    for `1.0.0-alpha.1.67.4` still enumerates six - "Six of them read as two
+    lines in the 114 px column" - and is left as written: a released entry
+    records what was said then, and `1.0.0-alpha.1.67.5` is where the
+    correction is. Reproduced by running the test's own `dockLabels()` walk
+    over the 69 labels it finds and filtering on
     `text.length * 7.602 > 114`: eight clear the 114 px column - `BUILDING
     HEIGHT MIN` and `MAX` at 19 characters and 144.44 px, and `GIRTH RANGE`,
     `DUNE HEIGHT` and `TREE HEIGHT` with their own `MIN` and `MAX` at 15 and
@@ -1291,5 +1282,68 @@ how the simulator got here rather than as a list still to be worked.
     accounts agree with that reading. Neither item was reopened, restated or
     unchecked, and no code changed - `test/page.test.js` and `index.html` are
     untouched, the latter restored to its prior SHA-256 after the mutants.
+  - From: Code Review Override - the two items archived with no account of
+    their own
+- [x] **Settled Account 1**: the first of the two accounts closes by saying six
+  is nowhere in the repository, where the comment it names keeps six three
+  times on purpose
+  - **Issue**: `TODO.md:1202`, the `- **Settled**:` paragraph this item wrote
+    onto the docstring item, ends "so the two agree and six is nowhere in the
+    repository". `grep -in six index.html` answers eight lines, and three of
+    them are inside the very comment the sentence is agreeing with:
+    `index.html:1980` "the last six of those, the three 15 character pairs,
+    read as one line in the 130 it had", `1982` "widening caused six of the
+    eight and uncovered two that were older than it", and `1983` "Six of the
+    eight is what a canvas with no desert on it shows". A case sensitive grep
+    answers six and misses the third, which is the one that states the reading
+    outright. Those three are correct as written - six is the count the
+    narrower reading gives, which is what `1.0.0-alpha.1.67.5` kept the word
+    for - so the account is not describing a leftover to clear but denying a
+    figure the repository holds deliberately. The turn's own changelog
+    bullet says the opposite in the same breath, `CHANGELOG.md:23`: "The
+    `.dock-row` comment still writes the word, where that release kept six of
+    the eight as the reading of a canvas with no desert on it." Both were
+    written this turn, so the per-item record and the release note disagree
+    about the same file. The cost lands on the next reader of
+    `TODO-archive.md`, which is where this paragraph goes at the next roll of
+    `recentsByNumber`: a run that takes "six is nowhere" at its word and then
+    greps `six` finds three in `index.html` and reads them as the defect the
+    archive says was cleared, which is a rewrite of a comment that is already
+    right - and the two turns before this one were spent on exactly that kind
+    of churn.
+  - **Goal**: narrow the clause to the claim the work actually settled, which
+    is the docstring's own count - that the docstring and the `.dock-row`
+    comment now both give eight as the number of labels that wrap, and that no
+    place in the repository still gives six as that count. Leave the word six
+    itself alone wherever it reads as the narrower canvas reading, in
+    `index.html:1980-1983` and in the `## Complete` item at `TODO.md:1113` that
+    quotes it. Edit the one clause only: the rest of that paragraph was checked
+    against the tree this review and holds - the docstring at
+    `test/page.test.js:4389` says "eight labels wrapped in it", and
+    `dockLabels()` answers 69 labels with the same eight over 114 px and two
+    over 130. The item stays checked where it is and nothing else in it is
+    restated.
+  - **Settled**: the clause alone, narrowed one step further than the
+    **Goal** asked. The `- **Settled**:` paragraph on the docstring item now
+    closes "so the two agree and nothing the code or the suite says gives six
+    as that count", which is the docstring's own count and not a claim about
+    the word. The **Goal**'s own wording, "no place in the repository still
+    gives six as that count", is the same universal claim one size smaller and
+    fails the same way: the `CHANGELOG.md` note for `1.0.0-alpha.1.67.4`
+    enumerates six - "Six of them read as two lines in the 114 px column",
+    naming the two 15 character pairs and the 19 character pair and missing
+    `DUNE HEIGHT MIN` and `MAX`, which is the undercount
+    `1.0.0-alpha.1.67.5` corrected. A dated entry keeps what it said, so the
+    paragraph names it and leaves it rather than claiming the repository is
+    clear of the figure. `index.html:1980-1983` still writes six three times as
+    the reading a canvas with no desert on it gives, the `## Complete` item
+    quoting it is as it was, the `CHANGELOG.md` bullet that said the comment
+    keeps the word needed no correction because it was the half that was right,
+    and the docstring item stays checked where it sits. Checked against the
+    tree: the docstring at `test/page.test.js:4389` reads "eight labels wrapped
+    in it", the coarse `.dock-row` comment at `index.html:1977` reads "Eight
+    labels read as two lines in the 114 px column", and `grep -in six
+    index.html` answers the same eight lines it did, three of them in that
+    comment.
   - From: Code Review Override - the two items archived with no account of
     their own

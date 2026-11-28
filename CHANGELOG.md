@@ -5,14 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 38 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 39 earlier entries in `CHANGELOG-2026.md`, newest first.
 
 ## [Unreleased]
 
 The three sentences the last turn's own comments got wrong about the suite it
-had just added to, in the file a reader of those assertions reads first, and
-the per-item account of settling them that the archive was going to be left
-without.
+had just added to, in the file a reader of those assertions reads first, the
+per-item account of settling them that the archive was going to be left
+without, and the one clause of that account which reached past what was
+settled and denied a figure `index.html` keeps on purpose.
 
 ### Internal
 
@@ -54,6 +55,25 @@ without.
   added them, leaving `## Complete` 10 of 10 with a `**Settled**` paragraph
   once the roll of `recentsByNumber` carried the oldest of the eleven, which
   has one too, out to `TODO-archive.md`.
+- **The first of those two accounts closed by denying a figure the repository
+  keeps on purpose.** Its `- **Settled**:` paragraph ended "so the two agree
+  and six is nowhere in the repository", where the comment it was agreeing with
+  writes six three times as the reading a canvas with no desert on it gives, at
+  `index.html:1980`, `1982` and `1983` - the word `1.0.0-alpha.1.67.5` kept
+  there deliberately, and which the first bullet above says was kept. So the
+  per-item record and the release note disagreed about one file in the same
+  breath, and the reader the record is for is a run that greps `six`, finds
+  three in `index.html`, and rewrites a comment that is already right. The
+  clause now reads "nothing the code or the suite says gives six as that
+  count", which is what the work settled: the docstring and the `.dock-row`
+  comment both give eight as the number of labels that wrap. The word itself is
+  untouched wherever it reads as the narrower count, and the note for
+  `1.0.0-alpha.1.67.4` below is left enumerating six - "Six of them read as two
+  lines in the 114 px column", the undercount `1.0.0-alpha.1.67.5` corrected,
+  which a dated entry keeps as written. Claiming the whole repository was clear
+  of the figure would have been the same mistake one size smaller, so the
+  clause is scoped to the two places the work touched and names the note it
+  does not reach.
 
 Held in Node by the suite unchanged at 2,624 tests, since the turn moved no
 assertion, and by three mutants over `index.html` run to settle the claim each
@@ -69,11 +89,18 @@ Both readings were taken a second time when the accounts were written, rather
 than copied out of the first turn's log: the walk answered the same eight over
 114 px and two over 130 out of the 69 labels it finds, and the three mutants
 answered the same pair for the floor and the label column test alone for the
-other two, with `index.html` restored to its prior hash afterwards.
+other two, with `index.html` restored to its prior hash afterwards. The third
+turn left the suite at 2,624 as well and ran no mutant, there being no
+assertion in what it changed; it read the four claims its clause turns on back
+off the tree instead - the docstring's "eight labels wrapped in it", the
+`.dock-row` comment's "Eight labels read as two lines in the 114 px column",
+the eight lines `grep -in six index.html` answers, and the six the
+`1.0.0-alpha.1.67.4` note still enumerates, which is what the clause is scoped
+around rather than over.
 
-No version applies: nothing either turn changed runs - the first moved only
-comments, the second only `TODO.md` - so the work sits here until a
-version-relevant turn comes along to ship it.
+No version applies: nothing any of the three turns changed runs - the first
+moved only comments, the second and third only `TODO.md` - so the work sits
+here until a version-relevant turn comes along to ship it.
 
 ## [1.0.0-alpha.1.67.5] - 2026-11-25
 
@@ -6510,53 +6537,3 @@ neither flew it, which left the two held chart marks at `CARGO RUN` /
   `.minimap-mark.next` and `.minimap-mark.flown`, and that the order is pinned
   by the held-mark reading in `test/page.test.js` rather than only by the
   comment. The rules themselves are unchanged
-
-## [1.19.2-alpha] - 2026-09-28
-
-The chart's colour tests ask which rule wins rather than whether one exists.
-Both readings added for `1.19.1-alpha` looked for a rule carrying the right
-colour, which is the weaker of the two questions and the one the defect that
-release fixed answered yes to throughout: `.minimap-mark.next` carried the green
-the whole time a held mark drew amber, and the reading written to close that
-blind spot inherited it.
-
-### Changed
-
-- **`test/page.test.js` settles a declaration through the cascade.**
-  `styleRules` now keeps each rule's position in the sheet and whether an at-rule
-  is wrapped around it, `specificity` reads a selector's ids, classes and element
-  names, and `cascaded` answers what an element carrying a set of classes is left
-  with for one property: of the rules matching it that declare the property, the
-  one marked important if any rule marked it, and otherwise the last written
-  among those of the highest specificity. A body naming the property twice is
-  read as leaving the second, the way the cascade leaves it. The three readings
-  inside the square and the three at its edge are stated as the colour a mark
-  with `next`, `flown` or neither resolves to, and the hollow fill is now
-  asserted for all three held readings rather than for the base rule alone -
-  which is the same cascade question in reverse, since `.minimap-mark.off-map`
-  ties with `.minimap-mark.next` and wins only by being written below it. What a
-  set of classes cannot settle is refused rather than answered around: a rule
-  reaching the element through an ancestor, an id or an element name, and a rule
-  written inside an at-rule, which decides whether it applies at all. A rule
-  written for some other subject is passed over instead - which is what keeps
-  `#minimap.off-map .minimap-marker` out of a reading about marks. Verified by
-  writing `.minimap-mark.next.off-map { stroke: #ffb000; }` below the fix and
-  `.minimap-mark.next { fill: #ffb000; }` below the base rules, each flattening a
-  reading on equal specificity and later order: the new readings fail on both and
-  the readings as `1.19.1-alpha` left them pass on both. Four further sheets were
-  tried against the finished reading and each of them fails it: the held block
-  moved above `.minimap-mark.next`, which is the order the hollow fill depends
-  on; a second `fill` added to the held rule; an `!important` stroke added to the
-  base rule; and a `.minimap-mark.next` fill written inside `@media`, which
-  reports that it cannot be weighed rather than reporting a colour. The suite
-  reports 1039 passing, and `index.html` is unchanged
-- **The four chart tests left saying gate now say mark.** `coursePoints` and
-  `courseLine` in `test/minimap.test.js` are the same two functions the
-  mark-named tests below them exercise through `setCourse`, and a course point is
-  now a gate on a loop, a strip on a route or a search's one marker. Their four
-  names, the comment above the held-mark test, its `gate` local and the assertion
-  message about a course with nothing on it all say mark, which finishes the
-  rename `1.19.1-alpha` began and leaves the seam between the two halves of the
-  file gone. The seam tests below are untouched: they say gate where a gate is
-  what is meant, for `nextGate` and the hoops a loop course lights. Text only,
-  and the suite reports 1039 passing either way
