@@ -43,67 +43,44 @@ its context survives being archived.
     each row it overrides.
   - From: Interactive Build Mode `->` Starter Worlds
 
-### Code Review Override - the morning the hand-off notification said nothing
+### Code Review Override - the grade notification stands on its composer
 
 #### Found Issues
 
-- [ ] The hand-off notification composed a count and left no line in the log,
-  on the first morning the count existed
-  - **Issue**: found by the agent note check *A folder's third skip no longer
-    reads like its first, and the reconcile says what the day did*, which this
-    run carried out and which fails on the third of its three readings. The
-    first two hold exactly. From the 11-27-26 day log alone: `automateTodo:
-    Linux loop start` at 09:54:24 and no `automate: working as` anywhere, which
-    is a hand-off made and refused, and the reconcile's sentence says *"this is
-    a hand-off refused, not a hand-off nobody made"*. Counted by hand from
-    `logs\run-cost.tsv` and the day logs on disk: py_maze's last row is
-    11-25-26 with `calls` 2 and `nonzero` 0, there is no row for 11-26-26 or
-    11-27-26, and both of those dates have an `automateTodo-<date>.log` - two
-    runs, and the sentence says *"py_maze has now gone 2 runs in a row with no
-    turn, 11-26-26 onwards. It was last worked on 11-25-26"*. The third reading
-    has nothing to compare against: `logs\automateTodo-11-28-26.log` holds no
-    `automateTodo: notified` line naming py_maze at all, where
-    `automateTodo-11-27-26.log` holds one at line 5. None of the three readers
-    the check names is the fault - `runlog.mjs --handoff --date previous
-    --streaks` answers `py_maze:2`, and `notify-message.mjs --handoff
-    --unreached "py_maze" --reached "" --runs "py_maze:2"` answers "the folder
-    the run before this one left to the other loop got no turn from either:
-    py_maze (2 runs in a row now)", count included. Nor was the line attempted
-    and lost: `reminder` is on PATH at `bin\reminder.bat`, so neither of
-    `_tellPersonAutomateTodo`'s two warning branches in
-    `cronjobs\automateTodo.bat` - the one for a missing `reminder` and the one
-    for a send that failed - was taken, and both of those write a line of their
-    own. What is left is the seam between composing the message and telling
-    anybody: `_handoffTextAutomateTodo` came back empty in the wrapper this
-    morning where the same call answers by hand, and an empty one returns
-    silently at `if NOT DEFINED _handoffTextAutomateTodo goto:eof`, the line
-    after the capture, `cronjobs\automateTodo.bat:1297`. The routine's own
-    earlier exit at `:1294` is not the one taken - it returns only when
-    `_unworkedFoldersAutomateTodo` and `_reachedFoldersAutomateTodo` are both
-    empty, and `--unreached` answers `py_maze`. Nor is the guard one routine
-    along, `if NOT DEFINED _tellTextAutomateTodo goto:eof` at `:1331`, which
-    this path cannot reach: the `call :_tellPersonAutomateTodo` above it runs
-    only when the text is defined. 11-27-26 evening is when `--runs` was added
-    to that call, so today is the first morning the chain ran with it and the
-    first morning it said nothing. The
-    cost is the fault the whole mechanism exists for: py_maze has now gone two
-    runs with no turn and nobody has been told once.
-  - **Goal**: find why `_handoffTextAutomateTodo` is empty in the wrapper when
-    the same invocation answers from a shell, and make the wrapper say
-    something either way. The capture is the `FOR /F "usebackq delims="` over
-    `notify-message.mjs --handoff` in `:_sendUnworkedHandoffAutomateTodo`, and
-    the new argument is `--runs "%_handoffRunsAutomateTodo%"`; `2^>nul` on that
-    call discards whatever the composer would have said about it, which is the
-    first thing to take off while looking. Then close the silent path: an empty
-    message where a folder was named is a fault in the notifier, not an
-    ordinary morning, and it should write a warning line of its own rather than
-    returning at `if NOT DEFINED _handoffTextAutomateTodo`, `:1297`, which is
-    the guard an empty message reaches. Nothing in this repository is
-    involved - the files are the automation tool's and the wrapper above it -
-    so this item records the reading and what was eliminated for whoever works
-    it, and applies no version here.
-  - From: Code Review Override - the morning the hand-off notification said
-    nothing
+- [ ] The grade notification has the branch shape that lost the hand-off
+  notification, and is safe only because a different composer strips brackets
+  - **Issue**: found while settling *The hand-off notification composed a count
+    and left no line in the log*, which is the same defect in the same file.
+    `:_sendGradeMessageAutomateTodo` in `cronjobs\automateTodo.bat` expands
+    `%_gradeMessageAutomateTodo%` unquoted inside two parenthesized blocks -
+    the `"reminder" not found on PATH` branch and the `notified` branch of its
+    send test. Its third block, the no-message branch, expands
+    `%_gradeVerdictAutomateTodo%` and `%_gradeValueAutomateTodo%` instead, a
+    verdict word and a number, so it is the same shape over values that cannot
+    carry a bracket. A message holding `)` would end either of the two blocks
+    at its own bracket, exactly as the hand-off sentence did. It has
+    never lost a line, and the reason is not in this routine: `reminders.mjs`
+    composes that message through `finish()`, which calls `sanitize()`, which
+    strips `()` along with `"^|<>!` - so a bracket cannot reach the batch line.
+    `notify-message.mjs`, which composes the hand-off sentence, has no such
+    guard and only collapses newlines through `oneLine()`. So two composers
+    feeding the same kind of batch line follow opposite conventions, and the
+    grade path's correctness is a property of the other file. Not a live fault,
+    which is why it was left alone rather than refactored on a working path in
+    the same turn as the fix beside it.
+  - **Goal**: decide which layer owns this, and make it one layer rather than
+    two. Either give `:_sendGradeMessageAutomateTodo` the labels
+    `:_tellPersonAutomateTodo` now has, so the wrapper is safe whatever a
+    composer hands it and `sanitize()` is belt rather than braces; or make
+    `notify-message.mjs` sanitize as `reminders.mjs` does, which costs the
+    `(N runs in a row now)` brackets a reader now gets. The first is the
+    recommendation: the wrapper is where the bracket does its damage, the
+    hand-off fix already took that route, and it keeps the sentence readable.
+    Whichever is chosen, say it once where the next person looks - a line in
+    `notify-message.mjs` beside `oneLine()`. Nothing in this repository is
+    involved; the files are the automation tool's and the wrapper above it, so
+    this applies no version here.
+  - From: Code Review Override - the grade notification stands on its composer
 
 ## Game UI/UX
 
@@ -951,55 +928,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 462 earlier items in `TODO-archive.md`, newest last.
+> 463 earlier items in `TODO-archive.md`, newest last.
 
-- [x] `figure()` in `test/page.test.js` escapes nothing, and reads a selector's
-  top-level rule rather than the one asked for
-  - **Issue**: the helper the new derivation test reads the stylesheet with has
-    three faults, none of which its own three calls happen to reach, and the
-    next run is told to build on it. Its escape, on line 3999, is
-    ``rule.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')``: the character class
-    closes at the `]` that follows `[\\`, so the pattern reads as "one of those
-    characters, then two backslashes, then `]`" and matches nothing a selector
-    contains - `.dock-outliner-row` goes through unescaped and its `.` matches
-    any character - and the replacement would insert two backslashes rather
-    than one if it ever fired. Its property match, `${property}: ([^;]+);`, is
-    unanchored, so `figure('#build-dock', 'width')` would read a `min-width`
-    declared above `width`, and `padding.match(/\s(\d+)px/)` takes a
-    shorthand's second value, which is the vertical one in `12px 8px`. Worst
-    for what comes next, its block pattern requires the eight space indent of a
-    top-level rule, so `figure('.dock-row', 'grid-template-columns')` returns
-    the base `1fr 24px 84px 24px` and can never return the
-    `1fr 32px 84px 32px` the coarse block declares at twelve spaces - which is
-    the one figure
-    [dock-label-column-wrap.prompt.md](.claude/prompts/dock-label-column-wrap.prompt.md)
-    asks the label column test to be derived from, "in the same style and the
-    same file".
-  - **Goal**: close the class as `` /[.*+?^${}()|[\]\\]/g `` with a `'\\$&'`
-    replacement; anchor the property to the start of a declaration; take a
-    shorthand's first value rather than its second; and let the caller name
-    which rule of a selector it wants - an indent or an enclosing `@media`
-    argument, or a second helper that reads inside a named block - before the
-    two label column tests are written against it. Settle this first if the
-    column's fix is measured by a derived test, since that test needs the
-    coarse `.dock-row` the helper cannot reach today.
-  - **Settled**: settled first, and by deletion rather than by repair. The file
-    already carried a stylesheet parser - `styleRules`, `declarations` and
-    `media`, used thirty-eight times - so `figure` is now four lines on top of
-    it rather than a second reader built out of patterns: it takes an `inside`
-    naming an `@media` condition, which is how a caller says which of a
-    selector's rules it wants, and it throws rather than answering null. None
-    of the three faults can recur, because none of the three mechanisms is
-    there: `declarations` parses property names whole, so there is nothing to
-    anchor; it finds a rule by its selector list, so there is nothing to
-    escape; and `media` cuts the block out by counting braces, so indent is
-    never read. `firstLength` and `boxSide` replace the two length readings -
-    the first takes the front of a value and refuses one that does not open
-    with a length, the second expands a box shorthand and is asked for a side
-    by name. The faults were unreachable through `index.html`, which is how
-    they survived three callers, so the reader is held by a test of its own
-    against a stylesheet written to carry them, and four mutants prove it.
-  - From: UI/UX Override - the dock's label column
 - [x] The test that holds the coarse block's position checks seven of the
   twelve rules it lifts
   - **Issue**: `the coarse block sits after every dock rule it lifts` in
@@ -1347,3 +1277,84 @@ how the simulator got here rather than as a list still to be worked.
     comment.
   - From: Code Review Override - the two items archived with no account of
     their own
+- [x] The hand-off notification composed a count and left no line in the log,
+  on the first morning the count existed
+  - **Issue**: found by the agent note check *A folder's third skip no longer
+    reads like its first, and the reconcile says what the day did*, which this
+    run carried out and which fails on the third of its three readings. The
+    first two hold exactly. From the 11-27-26 day log alone: `automateTodo:
+    Linux loop start` at 09:54:24 and no `automate: working as` anywhere, which
+    is a hand-off made and refused, and the reconcile's sentence says *"this is
+    a hand-off refused, not a hand-off nobody made"*. Counted by hand from
+    `logs\run-cost.tsv` and the day logs on disk: py_maze's last row is
+    11-25-26 with `calls` 2 and `nonzero` 0, there is no row for 11-26-26 or
+    11-27-26, and both of those dates have an `automateTodo-<date>.log` - two
+    runs, and the sentence says *"py_maze has now gone 2 runs in a row with no
+    turn, 11-26-26 onwards. It was last worked on 11-25-26"*. The third reading
+    has nothing to compare against: `logs\automateTodo-11-28-26.log` holds no
+    `automateTodo: notified` line naming py_maze at all, where
+    `automateTodo-11-27-26.log` holds one at line 5. None of the three readers
+    the check names is the fault - `runlog.mjs --handoff --date previous
+    --streaks` answers `py_maze:2`, and `notify-message.mjs --handoff
+    --unreached "py_maze" --reached "" --runs "py_maze:2"` answers "the folder
+    the run before this one left to the other loop got no turn from either:
+    py_maze (2 runs in a row now)", count included. Nor was the line attempted
+    and lost: `reminder` is on PATH at `bin\reminder.bat`, so neither of
+    `_tellPersonAutomateTodo`'s two warning branches in
+    `cronjobs\automateTodo.bat` - the one for a missing `reminder` and the one
+    for a send that failed - was taken, and both of those write a line of their
+    own. What is left is the seam between composing the message and telling
+    anybody: `_handoffTextAutomateTodo` came back empty in the wrapper this
+    morning where the same call answers by hand, and an empty one returns
+    silently at `if NOT DEFINED _handoffTextAutomateTodo goto:eof`, the line
+    after the capture, `cronjobs\automateTodo.bat:1297`. The routine's own
+    earlier exit at `:1294` is not the one taken - it returns only when
+    `_unworkedFoldersAutomateTodo` and `_reachedFoldersAutomateTodo` are both
+    empty, and `--unreached` answers `py_maze`. Nor is the guard one routine
+    along, `if NOT DEFINED _tellTextAutomateTodo goto:eof` at `:1331`, which
+    this path cannot reach: the `call :_tellPersonAutomateTodo` above it runs
+    only when the text is defined. 11-27-26 evening is when `--runs` was added
+    to that call, so today is the first morning the chain ran with it and the
+    first morning it said nothing. The
+    cost is the fault the whole mechanism exists for: py_maze has now gone two
+    runs with no turn and nobody has been told once.
+  - **Goal**: find why `_handoffTextAutomateTodo` is empty in the wrapper when
+    the same invocation answers from a shell, and make the wrapper say
+    something either way. The capture is the `FOR /F "usebackq delims="` over
+    `notify-message.mjs --handoff` in `:_sendUnworkedHandoffAutomateTodo`, and
+    the new argument is `--runs "%_handoffRunsAutomateTodo%"`; `2^>nul` on that
+    call discards whatever the composer would have said about it, which is the
+    first thing to take off while looking. Then close the silent path: an empty
+    message where a folder was named is a fault in the notifier, not an
+    ordinary morning, and it should write a warning line of its own rather than
+    returning at `if NOT DEFINED _handoffTextAutomateTodo`, `:1297`, which is
+    the guard an empty message reaches. Nothing in this repository is
+    involved - the files are the automation tool's and the wrapper above it -
+    so this item records the reading and what was eliminated for whoever works
+    it, and applies no version here.
+  - **Settled**: the premise was wrong and the fault was one routine further
+    on. `_handoffTextAutomateTodo` is not empty: lifting
+    `:_tellUnworkedHandoffAutomateTodo` out of `cronjobs\automateTodo.bat` and
+    running it under `cmd.exe` answers the whole sentence, bracket included, so
+    the `if NOT DEFINED _handoffTextAutomateTodo goto:eof` the issue named at
+    `:1297` is never the line taken. `_tellBodyAutomateTodo` and
+    `_tellSentAutomateTodo` are the empty ones, because
+    `:_tellPersonAutomateTodo` returned before `where reminder` ran. Its
+    dry-run branch was a parenthesized block holding
+    `echo ... %_tellTextAutomateTodo%` unquoted, and cmd expands that value
+    while it is still matching the block's brackets, so the `(3 runs in a row
+    now)` that `--runs` added on 11-27-26 evening closed the block at its own
+    `)` and left that branch's `goto:eof` outside it, taken on every path.
+    `@echo on` renders it `if "" == "1" (echo ... 3 runs in a row now
+    1>>"...log" )` followed by a bare `goto:eof`. Fixed by making each of the
+    three branches that expand a message a label, so the text is only ever
+    expanded at statement level where the same bracket is literal; the
+    composer's stderr now joins the day log instead of `2^>nul`, which the
+    **Goal** asked for first; and a folder named with no sentence composed
+    writes a warning of its own rather than returning without a word. Seven
+    cases in the tool's `tests/automate-todo-notify.test.mjs` lift the real
+    routines by label and hold it, six failing against the wrapper as it stood
+    this morning. No file in this repository was changed for it, and no version
+    applies here.
+  - From: Code Review Override - the morning the hand-off notification said
+    nothing

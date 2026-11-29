@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 39 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 40 earlier entries in `CHANGELOG-2026.md`, newest first.
 
 ## [Unreleased]
 
@@ -13,7 +13,10 @@ The three sentences the last turn's own comments got wrong about the suite it
 had just added to, in the file a reader of those assertions reads first, the
 per-item account of settling them that the archive was going to be left
 without, and the one clause of that account which reached past what was
-settled and denied a figure `index.html` keeps on purpose.
+settled and denied a figure `index.html` keeps on purpose. Then the found issue
+a code review queued against the automation that keeps this file, whose cause
+was the shape of a branch in the scheduled wrapper rather than the reader the
+issue named.
 
 ### Internal
 
@@ -74,6 +77,39 @@ settled and denied a figure `index.html` keeps on purpose.
   of the figure would have been the same mistake one size smaller, so the
   clause is scoped to the two places the work touched and names the note it
   does not reach.
+- **The found issue about the silent hand-off notification was a branch shape
+  in the wrapper, not the reader the issue named.** The item queued on
+  11-28-26 read the seam as `_handoffTextAutomateTodo` coming back empty in
+  `cronjobs\automateTodo.bat`, having eliminated `runlog.mjs`,
+  `notify-message.mjs` and both of `_tellPersonAutomateTodo`'s warning
+  branches - correctly, as all three answer right. That variable is not the
+  empty one either: lifting `:_tellUnworkedHandoffAutomateTodo` out of the
+  wrapper and running it under `cmd.exe` answers the whole sentence, bracket
+  and all. `_tellBodyAutomateTodo` and `_tellSentAutomateTodo` are the empty
+  ones, because `:_tellPersonAutomateTodo` returned before `where reminder`
+  ever ran. Its dry-run branch was a parenthesized block holding
+  `echo ... %_tellTextAutomateTodo%` unquoted, and cmd expands that value
+  while it is still matching the block's brackets - so the `(3 runs in a row
+  now)` that `--runs` added to the sentence on 11-27-26 evening closed the
+  block at its own `)` and left the branch's `goto:eof` outside it, taken on
+  every path. `@echo on` renders it `if "" == "1" (echo ... 3 runs in a row
+  now 1>>"...log" )` followed by a bare `goto:eof`. Two mornings returned
+  there before reaching the sender, told nobody, and wrote no line saying so -
+  11-28-26 and 11-29-26, the two the sentence carried a bracket for, where
+  `automateTodo-11-27-26.log:5` still holds the hand-off it sent the morning
+  before `--runs` existed. Meanwhile py_maze went from one run without a turn
+  to three: reported at one, and silent through two and three. Nothing in this
+  repository is involved, so nothing here changed for it: the fix is three
+  branches turned into labels in the wrapper, so a message is only ever
+  expanded at statement level where the same bracket is literal; the
+  composer's stderr joining the day log instead of `2>nul`; and a warning of
+  its own where a folder is named and no sentence comes back. Held by seven
+  cases in the tool's `tests/automate-todo-notify.test.mjs`, which lift the
+  real routines out of the wrapper by label rather than copying them, six of
+  which fail against the wrapper as it stood this morning. The grade
+  notification in the same file has the identical shape and has never lost a
+  line, because `reminders.mjs` strips brackets from what it composes and
+  `notify-message.mjs` does not - a latent instance left as it is, and queued.
 
 Held in Node by the suite unchanged at 2,624 tests, since the turn moved no
 assertion, and by three mutants over `index.html` run to settle the claim each
@@ -98,9 +134,15 @@ the eight lines `grep -in six index.html` answers, and the six the
 `1.0.0-alpha.1.67.4` note still enumerates, which is what the clause is scoped
 around rather than over.
 
-No version applies: nothing any of the three turns changed runs - the first
-moved only comments, the second and third only `TODO.md` - so the work sits
-here until a version-relevant turn comes along to ship it.
+No version applies: nothing any of the four turns changed runs - the first
+moved only comments, the second and third only `TODO.md`, and the fourth
+changed no file in this repository at all beyond `TODO.md` and this entry, its
+work having been in the automation tool and the wrapper above it. So the work
+sits here until a version-relevant turn comes along to ship it. The fourth turn
+left this repository's suite where it found it, at 2,624 tests, and ran no
+mutant over it, there being no assertion here in what it changed; the seven
+cases it did write are the tool's, and are proven against the wrapper as it
+stood rather than only against the wrapper as it now is.
 
 ## [1.0.0-alpha.1.67.5] - 2026-11-25
 
@@ -6470,70 +6512,3 @@ said about it. The same edit now fails one test and nothing else.
   first of those was run against the whole suite, which reports 1051 of 1052
   with the wiring cut and 1052 passing with it in place; `js/main.js` is
   unchanged either way
-
-## [1.20.0-alpha] - 2026-09-29
-
-A mode's later stages can be opened directly, which is what put them back
-within reach of anything automated. A run opened at its first stage and had no
-way to open at another, so the only route to a route's second stage was landing
-at both of the first stage's strips thousands of units apart - and an arrival
-cannot be handed to the page from outside, because a landing reported while the
-aircraft is airborne is cleared on the next frame. Two runs tried that leg and
-neither flew it, which left the two held chart marks at `CARGO RUN` /
-`LONG HAUL` confirmed off the geometry rather than off the glass.
-
-### Added
-
-- **A run can be opened at a chosen stage, from the address.**
-  `startRun(state, id, stageIndex)` takes an optional stage and clamps it into
-  the ones the mode carries, so a run never stands on a stage with no world to
-  build; nothing on the panel passes it, and a mode chosen there opens where the
-  pilot is meant to start it. `openingRun(query)` reads
-  `?mode=cargo-run&stage=2` off a query string and answers with the run asked
-  for, `OPENING_MODE_KEY` and `OPENING_STAGE_KEY` naming the two keys. The stage
-  is counted the way the card counts it, so `STAGE 2 OF 3` on the glass is
-  `stage=2` on the address. `js/main.js` reads it once at start-up and lays the
-  stage out on the first frame - its own world, its own seed, its own start,
-  the clock at nothing - by the same three steps the panel takes. A request that
-  cannot be met opens nothing and writes the reason to the console rather than
-  opening the nearest stage: something checking the page would otherwise read a
-  stage it did not ask for with no way to tell, which is worse than the flying
-  it replaced, because a flight that misses a stage at least fails visibly.
-  Refused are a mode nothing answers to, a stage below 1, above the last, or not
-  a whole number, and a stage asked for with no mode to open it in;
-  `free-flight` is a name the address accepts and has no stage. Published
-  through `js/api/index.js` and named in `docs/api.md`. Read in Chromium against
-  the running page: `?mode=cargo-run&stage=2` opens `LONG HAUL · STAGE 2 OF 3 ·
-  LEG 1 OF 2` with both marks held and hollow - the next one stroked
-  `rgb(0, 255, 68)`, the one still ahead `rgb(255, 176, 0)`, both at
-  `0.9px` - and `stage=3` opens `THREE STOPS` holding neither, which is what the
-  geometry predicted for each and had no way to show
-
-### Changed
-
-- **`test/page.test.js` pins the weight a held mark is drawn at.** A mark held
-  at the edge of the chart reads by three declarations at once - `fill: none`,
-  the colour, and a stroke wider than an unheld mark's - and the suite settled
-  two of them for `1.19.2-alpha` while no test in the project mentioned a stroke
-  width at all. The loop over the three held readings now resolves
-  `stroke-width` through `cascaded` beside the fill and the colour, so a rule
-  that dropped the width or a later one that overrode it fails here. The number
-  is read against the unheld mark's as well as against itself: pinned alone it
-  would still pass with `.minimap-mark`'s own width raised to meet it, and a
-  held mark drawn at the weight of an unheld one is the reading gone whatever
-  either number says. Measured in Chromium against the running page, all three
-  held readings resolve `0.9px`, which is what the assertion holds them to
-- **The stylesheet's note about the held block says what actually holds.** The
-  comment over `index.html:219` ended "Three classes beat two, so these win on
-  specificity without the order being touched", which is false for the one
-  declaration in the block that competes with anything. `.minimap-mark.off-map`
-  carries two classes, the same as `.minimap-mark.next`, so its `fill: none`
-  beats that rule's `fill: #00ff44` on written order alone; only the two strokes
-  below it carry three classes and win on specificity, and a stroke never
-  competes with a fill. Following the comment and lifting the block above
-  `.minimap-mark.next` - which it said cost nothing - fills a held next mark
-  green and drops the hollow that is what says it is past the edge. The note now
-  says which half wins on what, that the block has to stay below
-  `.minimap-mark.next` and `.minimap-mark.flown`, and that the order is pinned
-  by the held-mark reading in `test/page.test.js` rather than only by the
-  comment. The rules themselves are unchanged
