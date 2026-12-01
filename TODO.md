@@ -43,44 +43,46 @@ its context survives being archived.
     each row it overrides.
   - From: Interactive Build Mode `->` Starter Worlds
 
-### Code Review Override - the grade notification stands on its composer
+### Code Review Override - the archived grade item has no account, and the one it has miscounts the blocks
 
-#### Found Issues
-
-- [ ] The grade notification has the branch shape that lost the hand-off
-  notification, and is safe only because a different composer strips brackets
-  - **Issue**: found while settling *The hand-off notification composed a count
-    and left no line in the log*, which is the same defect in the same file.
-    `:_sendGradeMessageAutomateTodo` in `cronjobs\automateTodo.bat` expands
-    `%_gradeMessageAutomateTodo%` unquoted inside two parenthesized blocks -
-    the `"reminder" not found on PATH` branch and the `notified` branch of its
-    send test. Its third block, the no-message branch, expands
-    `%_gradeVerdictAutomateTodo%` and `%_gradeValueAutomateTodo%` instead, a
-    verdict word and a number, so it is the same shape over values that cannot
-    carry a bracket. A message holding `)` would end either of the two blocks
-    at its own bracket, exactly as the hand-off sentence did. It has
-    never lost a line, and the reason is not in this routine: `reminders.mjs`
-    composes that message through `finish()`, which calls `sanitize()`, which
-    strips `()` along with `"^|<>!` - so a bracket cannot reach the batch line.
-    `notify-message.mjs`, which composes the hand-off sentence, has no such
-    guard and only collapses newlines through `oneLine()`. So two composers
-    feeding the same kind of batch line follow opposite conventions, and the
-    grade path's correctness is a property of the other file. Not a live fault,
-    which is why it was left alone rather than refactored on a working path in
-    the same turn as the fix beside it.
-  - **Goal**: decide which layer owns this, and make it one layer rather than
-    two. Either give `:_sendGradeMessageAutomateTodo` the labels
-    `:_tellPersonAutomateTodo` now has, so the wrapper is safe whatever a
-    composer hands it and `sanitize()` is belt rather than braces; or make
-    `notify-message.mjs` sanitize as `reminders.mjs` does, which costs the
-    `(N runs in a row now)` brackets a reader now gets. The first is the
-    recommendation: the wrapper is where the bracket does its damage, the
-    hand-off fix already took that route, and it keeps the sentence readable.
-    Whichever is chosen, say it once where the next person looks - a line in
-    `notify-message.mjs` beside `oneLine()`. Nothing in this repository is
-    involved; the files are the automation tool's and the wrapper above it, so
-    this applies no version here.
-  - From: Code Review Override - the grade notification stands on its composer
+- [ ] The item the 12-01-26 turn archived carries no `- **Settled**:`
+  paragraph, and the `**Issue**` it archives with names three parenthesized
+  blocks where the routine had two
+  - **Issue**: two faults in the same item, the last under `## Complete`.
+    First, it holds `**Issue**`, `**Goal**` and `From:` and nothing else, where
+    the other nine items in that section carry a nested `- **Settled**:`
+    paragraph before their `- From:` line - 9 of 9 - as do the last items in
+    `TODO-archive.md`. This is the defect the 11-26-26 review queued as *the
+    two items archived with no account of their own*, settled on 11-27-26 and
+    recurring here. Second, the `**Issue**` is wrong about the code it
+    describes: it says the routine "expands `%_gradeMessageAutomateTodo%`
+    unquoted inside two parenthesized blocks - the `"reminder" not found on
+    PATH` branch and the `notified` branch of its send test", and calls the
+    no-message branch "its third block". The routine as it stood held two
+    blocks, not three, and one of them expanded the message: the no-message
+    block expanded a verdict word and a number, the `errorlevel 1` block
+    expanded the message, and the `notified` line was `if
+    "%_gradeSentAutomateTodo%"=="1" >> ... echo ...` on one line, never
+    bracketed and never at risk. The 12-01-26 account agrees with the routine
+    rather than with the item: the structural reading names two offending
+    lines, not three. `TODO-archive.md` is the project's per-item record, so a
+    reader who finds this item there is told the pre-fix routine had a shape it
+    never had, with no settle note anywhere to correct it.
+  - **Goal**: add a `- **Settled**:` paragraph to the item, before its
+    `- From:` line, and have that paragraph both account for the work and
+    correct the count: the wrapper took the decision, the two blocks became
+    three labels, and the claim of a third block and a bracketed `notified`
+    branch was wrong. Leave the `**Issue**` and `**Goal**` as they are and
+    leave the item checked - it is not reopened, restated or renamed, exactly
+    as the 11-26-26 item asked. Two readings hold the correction without
+    trusting any log: the pre-edit copy of `cronjobs\automateTodo.bat` inside
+    the backup zip beside the tool's folder, `..tmp - FOR BACKUPING UP\Batch
+    Files.zip`, whose 00:30 12-01-26 copy predates the 05:54 edit; and the
+    tool's own `tests/automate-todo-notify.test.mjs`, whose structural case run
+    against that copy names the two lines. No code changes, and nothing in this
+    repository is involved beyond `TODO.md`, so this applies no version here.
+  - From: Code Review Override - the archived grade item has no account, and
+    the one it has miscounts the blocks
 
 ## Game UI/UX
 
@@ -928,38 +930,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 463 earlier items in `TODO-archive.md`, newest last.
+> 464 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The test that holds the coarse block's position checks seven of the
-  twelve rules it lifts
-  - **Issue**: `the coarse block sits after every dock rule it lifts` in
-    `test/page.test.js` is the only thing holding the block below its base
-    rules, which is what makes its floors win on source order at all. Its list
-    names `.dock-row`, `button.dock-section`, `.dock-pick`,
-    `.dock-text-row .dock-text`, `.dock-swatch`, `.dock-dropper` and
-    `.dock-slider`, and leaves out `.dock-hex`, `.dock-step`,
-    `.dock-outliner-row`, `.dock-bar-answer` and `.dock-field .dock-value`.
-    `.dock-hex` is the nearest of them, declared about 30 lines above the
-    block, so a rule added between the two is the realistic way a floor goes
-    silently dead while the suite stays green - the exact failure the test was
-    written for.
-  - **Goal**: derive the list from the block rather than repeating it by hand -
-    read the selectors the coarse block declares, and assert each one's own
-    declaration sits above it - so a floor added later is covered without the
-    list being remembered. The test's name is then true as written.
-  - **Settled**: the list is read off the block with `media` and `styleRules`,
-    which gives the nineteen selectors the block declares rather than the
-    seven that were written down - `.dock-hex` and `.dock-step` among them,
-    and the two rules this turn added. What is asserted of each is that no
-    declaration of its own sits **below** the block, which is the failure
-    itself rather than a roster of what is above it: a selector the page never
-    declares has nothing to lose on source order, so the derived list carries
-    `.dock-row > .dock-label` without needing a base rule invented for it. A
-    floor count and ten named selectors keep an extraction that returns
-    nothing from passing vacuously, and a mutant that moves `.dock-hex`'s base
-    rule below the block - the exact case the hand-kept list could not see -
-    now fails the test.
-  - From: UI/UX Override - the dock's label column
 - [x] The comment over SAVE / LOAD's name field in the coarse block gives two
   figures the browser contradicts, in the rule this turn added
   - **Issue**: the comment above `.dock-text-row .dock-text, .dock-hex` inside
@@ -1358,3 +1330,37 @@ how the simulator got here rather than as a list still to be worked.
     applies here.
   - From: Code Review Override - the morning the hand-off notification said
     nothing
+- [x] The grade notification has the branch shape that lost the hand-off
+  notification, and is safe only because a different composer strips brackets
+  - **Issue**: found while settling *The hand-off notification composed a count
+    and left no line in the log*, which is the same defect in the same file.
+    `:_sendGradeMessageAutomateTodo` in `cronjobs\automateTodo.bat` expands
+    `%_gradeMessageAutomateTodo%` unquoted inside two parenthesized blocks -
+    the `"reminder" not found on PATH` branch and the `notified` branch of its
+    send test. Its third block, the no-message branch, expands
+    `%_gradeVerdictAutomateTodo%` and `%_gradeValueAutomateTodo%` instead, a
+    verdict word and a number, so it is the same shape over values that cannot
+    carry a bracket. A message holding `)` would end either of the two blocks
+    at its own bracket, exactly as the hand-off sentence did. It has
+    never lost a line, and the reason is not in this routine: `reminders.mjs`
+    composes that message through `finish()`, which calls `sanitize()`, which
+    strips `()` along with `"^|<>!` - so a bracket cannot reach the batch line.
+    `notify-message.mjs`, which composes the hand-off sentence, has no such
+    guard and only collapses newlines through `oneLine()`. So two composers
+    feeding the same kind of batch line follow opposite conventions, and the
+    grade path's correctness is a property of the other file. Not a live fault,
+    which is why it was left alone rather than refactored on a working path in
+    the same turn as the fix beside it.
+  - **Goal**: decide which layer owns this, and make it one layer rather than
+    two. Either give `:_sendGradeMessageAutomateTodo` the labels
+    `:_tellPersonAutomateTodo` now has, so the wrapper is safe whatever a
+    composer hands it and `sanitize()` is belt rather than braces; or make
+    `notify-message.mjs` sanitize as `reminders.mjs` does, which costs the
+    `(N runs in a row now)` brackets a reader now gets. The first is the
+    recommendation: the wrapper is where the bracket does its damage, the
+    hand-off fix already took that route, and it keeps the sentence readable.
+    Whichever is chosen, say it once where the next person looks - a line in
+    `notify-message.mjs` beside `oneLine()`. Nothing in this repository is
+    involved; the files are the automation tool's and the wrapper above it, so
+    this applies no version here.
+  - From: Code Review Override - the grade notification stands on its composer
