@@ -43,47 +43,6 @@ its context survives being archived.
     each row it overrides.
   - From: Interactive Build Mode `->` Starter Worlds
 
-### Code Review Override - the archived grade item has no account, and the one it has miscounts the blocks
-
-- [ ] The item the 12-01-26 turn archived carries no `- **Settled**:`
-  paragraph, and the `**Issue**` it archives with names three parenthesized
-  blocks where the routine had two
-  - **Issue**: two faults in the same item, the last under `## Complete`.
-    First, it holds `**Issue**`, `**Goal**` and `From:` and nothing else, where
-    the other nine items in that section carry a nested `- **Settled**:`
-    paragraph before their `- From:` line - 9 of 9 - as do the last items in
-    `TODO-archive.md`. This is the defect the 11-26-26 review queued as *the
-    two items archived with no account of their own*, settled on 11-27-26 and
-    recurring here. Second, the `**Issue**` is wrong about the code it
-    describes: it says the routine "expands `%_gradeMessageAutomateTodo%`
-    unquoted inside two parenthesized blocks - the `"reminder" not found on
-    PATH` branch and the `notified` branch of its send test", and calls the
-    no-message branch "its third block". The routine as it stood held two
-    blocks, not three, and one of them expanded the message: the no-message
-    block expanded a verdict word and a number, the `errorlevel 1` block
-    expanded the message, and the `notified` line was `if
-    "%_gradeSentAutomateTodo%"=="1" >> ... echo ...` on one line, never
-    bracketed and never at risk. The 12-01-26 account agrees with the routine
-    rather than with the item: the structural reading names two offending
-    lines, not three. `TODO-archive.md` is the project's per-item record, so a
-    reader who finds this item there is told the pre-fix routine had a shape it
-    never had, with no settle note anywhere to correct it.
-  - **Goal**: add a `- **Settled**:` paragraph to the item, before its
-    `- From:` line, and have that paragraph both account for the work and
-    correct the count: the wrapper took the decision, the two blocks became
-    three labels, and the claim of a third block and a bracketed `notified`
-    branch was wrong. Leave the `**Issue**` and `**Goal**` as they are and
-    leave the item checked - it is not reopened, restated or renamed, exactly
-    as the 11-26-26 item asked. Two readings hold the correction without
-    trusting any log: the pre-edit copy of `cronjobs\automateTodo.bat` inside
-    the backup zip beside the tool's folder, `..tmp - FOR BACKUPING UP\Batch
-    Files.zip`, whose 00:30 12-01-26 copy predates the 05:54 edit; and the
-    tool's own `tests/automate-todo-notify.test.mjs`, whose structural case run
-    against that copy names the two lines. No code changes, and nothing in this
-    repository is involved beyond `TODO.md`, so this applies no version here.
-  - From: Code Review Override - the archived grade item has no account, and
-    the one it has miscounts the blocks
-
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -930,43 +889,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 464 earlier items in `TODO-archive.md`, newest last.
+> 465 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The comment over SAVE / LOAD's name field in the coarse block gives two
-  figures the browser contradicts, in the rule this turn added
-  - **Issue**: the comment above `.dock-text-row .dock-text, .dock-hex` inside
-    `@media (pointer: coarse)` says the name is "140 x 24 at every width and
-    156 once the columns above widen", and that its own `2 / -1` "would leave
-    it the 84 px reading column and the 32 px mark beside it" - 120 px with
-    the gap between them. Both figures are of the stylesheet as it stood
-    before this turn. Read in Chromium on `LAKESIDE` with SAVE / LOAD open,
-    at 320 x 664, at 390 x 844 and at the 900 x 700 side dock: the field is
-    274 x 32 at 320 and in the side dock and 344 x 32 at 390, not 156 x 24.
-    And with that one declaration put back to the base rule's `2 / -1` and
-    nothing else changed, it is **238 px** starting 36 px in from the row's
-    left edge - still under its label and not cut - because `-1` is the last
-    line of the four column explicit grid, so `2 / -1` spans the trailing
-    `1fr` as well: 84 + 32 + 114 and two 4 px gaps. The rule is worth 36 px of
-    field and 36 px of left edge, not the 154 px the comment implies. This is
-    the same shape of fault the turn was sent to fix - a figure in a comment
-    that nothing measured - written into the fix itself.
-  - **Goal**: rewrite both figures from a reading. The first paragraph wants
-    the field's width now rather than before the rule, or wants saying that
-    140 and 156 are what it was; the second wants the measured 238 px and the
-    36 px the rule is worth, with the trailing `1fr` named as the third
-    column `2 / -1` reaches. The 22 x 15 spinners and the 12 px picker bands
-    lower down the same block were re-measured this run and both still hold,
-    so it is these two figures alone.
-  - **Settled**: both rewritten. The first paragraph gives 140 x 24 as what a
-    mouse leaves and 274 x 32 at 320 and in the side dock, 344 x 32 at 390, as
-    what a finger is given. The second names `-1` as the last line of the four
-    column explicit grid, so `2 / -1` reaches three columns rather than two -
-    84 + 32 + 114 with the two gaps, which is 238 px starting 36 px in from the
-    row's left edge - and prices the rule at the 36 px of field and 36 px of
-    left edge it is worth rather than the 154 px a two column reading implies.
-    The arithmetic is now derived by the test the next item added, so neither
-    figure rests on a reading again.
-  - From: UI/UX Override - SAVE / LOAD's name field under a finger
 - [x] The name field's own column is the one declaration of this change that
   no test reads
   - **Issue**: `test/page.test.js` derives the coarse `.dock-row`'s
@@ -1363,4 +1287,95 @@ how the simulator got here rather than as a list still to be worked.
     `notify-message.mjs` beside `oneLine()`. Nothing in this repository is
     involved; the files are the automation tool's and the wrapper above it, so
     this applies no version here.
+  - **Settled**: the wrapper took the decision, which is the route the
+    **Goal** recommended. The branches of `:_sendGradeMessageAutomateTodo` are
+    labels now - the routine itself for the no-message branch,
+    `:_haveGradeMessageAutomateTodo` for `"reminder" not found on PATH`, and
+    `:_sendGradeBodyAutomateTodo` for the send - so no value is expanded while
+    cmd is still matching a bracket, and `sanitize()` in `reminders.mjs` is
+    belt rather than braces. The one line the **Goal** asked for sits beside
+    `oneLine()` in `notify-message.mjs`: the wrapper owns cmd's
+    metacharacters, a bracket is therefore safe to send, and no caller of that
+    file should rely on a composer for it. The structural case *the grade
+    routines expand no value of their own inside a block*, in the tool's
+    `tests/automate-todo-notify.test.mjs`, names no line against the wrapper
+    now, and the hand-off case beside it names none either. On the count the
+    **Issue** above is right and was overtaken rather than mistaken, which the
+    12-01-26 review of this item read the other way round. Run with that
+    test's own algorithm, the copy at `cronjobs\.backups\automateTodo -
+    11-30-26.bat`, which is the routine as it stood at 11-29-26 16:07 and so
+    on the day this item was queued, has three of its bracketed blocks
+    expanding a named value and the reading names three lines - the `notified`
+    line among them, inside the `else (` of its send test - which is exactly
+    what the **Issue** describes. What un-bracketed it was the 11-30-26
+    rewrite that sent every message through `send-notify.bat`: it replaced
+    that send test with three one-line
+    `if "%_gradeSentAutomateTodo%"=="..."` tests, leaving two blocks and two
+    offending lines, and that is the shape the fix met the next morning. Three
+    lines on 11-29-26, two on 12-01-26 before 05:54, none after it. No file in
+    this repository was changed for it, and no version applies here.
   - From: Code Review Override - the grade notification stands on its composer
+- [x] The item the 12-01-26 turn archived carries no `- **Settled**:`
+  paragraph, and the `**Issue**` it archives with names three parenthesized
+  blocks where the routine had two
+  - **Issue**: two faults in the same item, the last under `## Complete`.
+    First, it holds `**Issue**`, `**Goal**` and `From:` and nothing else, where
+    the other nine items in that section carry a nested `- **Settled**:`
+    paragraph before their `- From:` line - 9 of 9 - as do the last items in
+    `TODO-archive.md`. This is the defect the 11-26-26 review queued as *the
+    two items archived with no account of their own*, settled on 11-27-26 and
+    recurring here. Second, the `**Issue**` is wrong about the code it
+    describes: it says the routine "expands `%_gradeMessageAutomateTodo%`
+    unquoted inside two parenthesized blocks - the `"reminder" not found on
+    PATH` branch and the `notified` branch of its send test", and calls the
+    no-message branch "its third block". The routine as it stood held two
+    blocks, not three, and one of them expanded the message: the no-message
+    block expanded a verdict word and a number, the `errorlevel 1` block
+    expanded the message, and the `notified` line was `if
+    "%_gradeSentAutomateTodo%"=="1" >> ... echo ...` on one line, never
+    bracketed and never at risk. The 12-01-26 account agrees with the routine
+    rather than with the item: the structural reading names two offending
+    lines, not three. `TODO-archive.md` is the project's per-item record, so a
+    reader who finds this item there is told the pre-fix routine had a shape it
+    never had, with no settle note anywhere to correct it.
+  - **Goal**: add a `- **Settled**:` paragraph to the item, before its
+    `- From:` line, and have that paragraph both account for the work and
+    correct the count: the wrapper took the decision, the two blocks became
+    three labels, and the claim of a third block and a bracketed `notified`
+    branch was wrong. Leave the `**Issue**` and `**Goal**` as they are and
+    leave the item checked - it is not reopened, restated or renamed, exactly
+    as the 11-26-26 item asked. Two readings hold the correction without
+    trusting any log: the pre-edit copy of `cronjobs\automateTodo.bat` inside
+    the backup zip beside the tool's folder, `..tmp - FOR BACKUPING UP\Batch
+    Files.zip`, whose 00:30 12-01-26 copy predates the 05:54 edit; and the
+    tool's own `tests/automate-todo-notify.test.mjs`, whose structural case run
+    against that copy names the two lines. No code changes, and nothing in this
+    repository is involved beyond `TODO.md`, so this applies no version here.
+  - **Settled**: the first fault is fixed as asked. The archived item carries a
+    `- **Settled**:` paragraph before its `- From:` line now, its `**Issue**`
+    and `**Goal**` untouched and its box still checked. The second is written
+    the other way round, because the claim made about it here does not hold.
+    The reading this **Goal** names is gone: the nightly backup overwrote
+    `..tmp - FOR BACKUPING UP\Batch Files.zip` at 12-02-26 00:31, and its
+    `cronjobs/automateTodo.bat` entry is now the 131,174 byte 12-01-26 05:54
+    file the fix produced, so the 00:30 12-01-26 copy no longer exists. What
+    survives is `cronjobs\.backups\automateTodo - 11-30-26.bat`, the routine as
+    it stood at 11-29-26 16:07. Read with the structural test's own algorithm
+    it names three lines, the `notified` line among them inside the `else (` of
+    a bracketed send test, which is three blocks carrying an expansion and
+    exactly what the `**Issue**` describes - two over the message and a third
+    over a verdict word and a number. `git log -S` puts that `**Issue**` into
+    `TODO.md` at `9f68f1f`, 11-29-26 06:19, with that wording and that count,
+    and the commit's own message records the count being settled there. The
+    11-30-26 rewrite that routed every message through `send-notify.bat` is
+    what replaced the send test with one-line
+    `if "%_gradeSentAutomateTodo%"=="..."` tests and left the two blocks the
+    12-01-26 reading found. So the item was overtaken by a change made between
+    its being queued and its being fixed, rather than wrong about the code, and
+    the paragraph written into `## Complete` says that instead of the sentence
+    this **Goal** asked for - which would have put a false account of the
+    routine into the per-item record, the fault this chain exists to stop.
+    Nothing in this repository changed beyond `TODO.md` and `CHANGELOG.md`, so
+    no version applies here.
+  - From: Code Review Override - the archived grade item has no account, and
+    the one it has miscounts the blocks

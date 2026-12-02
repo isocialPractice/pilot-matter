@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 42 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 43 earlier entries in `CHANGELOG-2026.md`, newest first.
 
 ## [Unreleased]
 
@@ -18,7 +18,9 @@ a code review queued against the automation that keeps this file, whose cause
 was the shape of a branch in the scheduled wrapper rather than the reader the
 issue named, and after it the latent instance of that same shape which the
 settling turn saw and left: the grade notification, safe only because a
-different composer stripped the character that would have broken it.
+different composer stripped the character that would have broken it. Then the
+per-item account that instance's own item reached `## Complete` without, and
+the count the review which queued that account read the wrong way round.
 
 ### Internal
 
@@ -151,6 +153,32 @@ different composer stripped the character that would have broken it.
   handed across to the Linux loop through `WSLENV` and takes that side's shape.
   So a value reaches a case only from the lifted script or from the call. That
   file now passes 26 of 26 from inside a live run, where it passed 23 before.
+- **The item that settled the grade notification archived with no account, and
+  the review which queued that finding read its count the wrong way round.**
+  The item reached `## Complete` holding its `**Issue**`, its `**Goal**` and
+  its `From:` line and nothing else, which is the defect *The two items that
+  settled those sentences archived with no account of what was done*, above,
+  records being settled on 11-27-26, recurring at the next opportunity. It
+  carries a `- **Settled**:` paragraph now, naming the layer the decision went
+  to, the three labels, the one line beside `oneLine()`, and the two structural
+  cases that name no line against the wrapper any more. The second half of what
+  was queued does not survive a reading, though. The `**Issue**`'s two
+  parenthesized blocks over the message and its third over a verdict word and a
+  number are the routine as it stood on 11-29-26, the day that item went into
+  `TODO.md` at `9f68f1f`, and `cronjobs\.backups\automateTodo - 11-30-26.bat`,
+  a copy of it as of 16:07 that afternoon, reads three offending lines under the
+  structural test's own algorithm - the `notified` line among them, inside the
+  `else (` of a bracketed send test, which is where the third block went. The
+  11-30-26 rewrite that routed every message through `send-notify.bat` replaced
+  that send test with one-line `if "%_gradeSentAutomateTodo%"=="..."` tests,
+  and that is what left the two blocks and the two offending lines the bullet
+  above reports. So the item was overtaken between being queued and being fixed
+  rather than wrong about the code, and the paragraph written into
+  `## Complete` says so rather than the sentence the override asked for, which
+  would have put a false account of the routine into the per-item record. The
+  copy that override cited cannot be read back: the nightly backup overwrote
+  `..tmp - FOR BACKUPING UP\Batch Files.zip` at 12-02-26 00:31, and its
+  `cronjobs/automateTodo.bat` entry is the 12-01-26 05:54 post-fix file.
 
 Held in Node by the suite unchanged at 2,624 tests, since the turn moved no
 assertion, and by three mutants over `index.html` run to settle the claim each
@@ -175,23 +203,29 @@ the eight lines `grep -in six index.html` answers, and the six the
 `1.0.0-alpha.1.67.4` note still enumerates, which is what the clause is scoped
 around rather than over.
 
-No version applies: nothing any of the five turns changed runs - the first
-moved only comments, the second and third only `TODO.md`, and the fourth and
-fifth changed no file in this repository at all beyond `TODO.md` and this entry,
+No version applies: nothing any of the six turns changed runs - the first moved
+only comments, the second and third only `TODO.md`, and the fourth, fifth and
+sixth changed no file in this repository at all beyond `TODO.md` and this entry,
 their work having been in the automation tool and the wrapper above it. So the
 work sits here until a version-relevant turn comes along to ship it. Those last
-two turns left this repository's suite where they found it, at 2,624 tests, and
-ran no mutant over it, there being no assertion here in what either changed;
-the twelve cases they wrote are the tool's. The fourth turn's seven are proven
-against the wrapper as it stood rather than only against the wrapper as it now
-is; the fifth turn's five were run against the wrapper as it stood as well, on
-a copy, the live one being mid-run. Three of the five fail against it and two
-pass either way, which is the honest count: the bracket case leaves the log
-empty and sends nothing, the no-sender case records the sentence cut off at
-`worked` with its `)` gone, and the structural reading names both offending
-lines. The no-message case passes both ways, that branch expanding only a
-verdict word and a number, and the hand-off reading passes both ways, that
-routine having been settled on 11-30-26.
+three turns left this repository's suite where they found it, at 2,624 tests,
+and ran no mutant over it, there being no assertion here in what any of them
+changed; the twelve cases they wrote are the tool's, and the sixth turn wrote
+none of its own. The fourth turn's seven are proven against the wrapper as it
+stood rather than only against the wrapper as it now is; the fifth turn's five
+were run against the wrapper as it stood as well, on a copy, the live one being
+mid-run. Three of the five fail against it and two pass either way, which is
+the honest count: the bracket case leaves the log empty and sends nothing, the
+no-sender case records the sentence cut off at `worked` with its `)` gone, and
+the structural reading names both offending lines. The no-message case passes
+both ways, that branch expanding only a verdict word and a number, and the
+hand-off reading passes both ways, that routine having been settled on
+11-30-26. The sixth turn ran the two structural cases alone against the live
+wrapper, 2 of 2, and took its count off the 11-29-26 copy by running that
+test's own `expandedInsideBlock` over the same region: three lines there, none
+now. The three readings behind its account are that one, `git log -S` over
+`TODO.md` for the commit the item arrived in, and the zip entry's own length
+and stamp for the copy the override cited and which no longer exists.
 
 ## [1.0.0-alpha.1.67.5] - 2026-11-25
 
@@ -6279,93 +6313,3 @@ against a method body rather than against the guard inside it.
   `docs/api-reference.html` shipped a sentence ending mid-clause with no stop,
   followed by a one-item `<ul>` opening with the word "and". Reflowed so the
   dashes sit inside their lines, and the page regenerated.
-
-## [1.22.0-alpha] - 2026-10-02
-
-Five fixes in the two newest modes, four of them about a reading taken in one
-place and used as though it had been taken in another. A traffic pattern no
-longer stands a mast on the runway at each end of the strip, and the approach it
-reads every frame is finally marked. A canyon run measures the air in a cut
-across the span the cut is open over rather than at one point on its centre
-line, and opens at a height read against the ground it actually opens above.
-The fifth is an assertion that was matching a dot against any character.
-
-### Fixed
-
-- **A circuit puts a mast at the turns in open air and at no others.**
-  `standingMarks` in `js/main.js` mapped every leg of the circuit onto a mast,
-  and two of the five legs end on the strip itself - the takeoff at the
-  departure threshold and the final at the approach one, which is the threshold
-  the circuit opened from. Built in Node off the mode's own seed, `TRAFFIC
-  PATTERN` / `WIDE CIRCUIT` stood a 130-unit mast with a lit head on it 0.0
-  units from each of its runway's two thresholds: the takeoff roll ended at one
-  and the landing was flown onto the other. Nothing crashed, because `js/crash.js`
-  reads the terrain height and knows nothing about meshes, so the aircraft
-  passed through the pole rather than into it. But the reason the code gave for
-  the mast - that a turn in a circuit is a place in empty air with nothing drawn
-  at it - is true of the three middle turns and false of these two, which are
-  the ends of a drawn strip the approach guidance already marks. `buildPattern`
-  now says which turns stand on the strip, as `onStrip` on the leg, and the
-  renderer leaves those out.
-- **And the mast being waited on is still the right one.** Dropping two marks
-  from a list of five broke the lighting, because `beacon.setNext` is handed a
-  leg index while `RescueMarker.setNext` coloured `this.heads` by position - so
-  a shorter list would have lit the wrong head from then on. A mark may now
-  name the mark it stands for, as `at`, and is lit by that; a mark without one
-  is lit by its place in the list, which is what a survey's landmarks want
-  since they are drawn in the order they are shot.
-- **The final leg of a circuit is closed by the landing, and reported.**
-  `trackPattern` sampled whatever `nextLeg` answered, which is the final leg for
-  the whole of the approach, so the tally for that leg filled up with the height
-  and heading error flown down final - and nothing ever closed it. `trackLegs`
-  returns unless a turn was crossed, and `recordPatternLeg` refuses the final
-  leg by design, because the pilot crosses that threshold on every go-around
-  they fly. The pilot got `HELD n` for `TAKEOFF`, `CLIMB OUT`, `DOWNWIND` and
-  `BASE`, and nothing at all for `FINAL`. The landing now closes it, which is
-  the one event that means the circuit was flown out rather than crossed over,
-  and `circuitNotice` reports the leg's mark and the circuit's together -
-  `patternScore` was a published export the game never asked for.
-- **A cut's headroom is measured across the span the cut is open over.**
-  `MIN_HEADROOM` in `js/corridor.js` is the least room a stage may leave between
-  the ceiling and the ground under a section, and `buildCorridor` applied it
-  against the ground sampled at the section's centre line and nowhere else. A
-  cut whose centre falls in a gully had its lid measured off the gully floor
-  while the ground at its posts stood far higher. Built in Node off the mode's
-  own seed, `CANYON RUN` / `THE SLOT` left 40.4 units between the ground at a
-  post of cut 5 and the beam over it, against a declared minimum of 70 - and
-  nothing in the formula stopped the figure going negative on another seed,
-  which is the impossible cut the constant exists to refuse. A section now
-  carries `crest`, the highest ground it is open over, read at
-  `HEADROOM_SAMPLES` points from one post to the other, and the lid is held at
-  whichever is higher of the stage's own headroom over the floor and the least
-  room over the crest. All four shipped stages now clear the minimum, the worst
-  of them at exactly 70.
-- **A run opens at a height read against the ground it opens above.**
-  `corridorOpening` in `js/game-modes.js` put the aircraft a full `spacing` back
-  from the first cut and set its altitude to the midpoint of the air at the cut,
-  over ground sampled at the cut. The two places are a whole spacing apart and
-  the ground between them is not flat: `CANYON RUN` / `THE SLOT` opened 24.3
-  units over the ground beneath it, and `GROUND_CLEARANCE` in `js/crash.js` is
-  5, so the stage opened about four of its own clearances off the deck at cruise
-  speed. The first cut's floor was 92 units below the ground the aircraft was
-  actually put over, and that difference was the whole of the error. `stageStart`
-  now carries a `sampleHeight` in its world, and the opening is held half the
-  cut's air above whichever is higher of the cut's floor and the ground at the
-  opening - 115.7 units for that stage. A host that hands over no terrain gets
-  the height this always gave.
-- **A source-text assertion matched a dot against any character.**
-  `test/minimap.test.js` built its `runWorld` assertions as `new RegExp(` plus a
-  template literal reading `${mark}: this\.${mark}`. Inside a template literal
-  `\.` is not an escape, so it collapsed to a bare `.` before the `RegExp`
-  constructor saw it, and the assertion passed on text it was written to reject
-  - `course: thisXcourse` satisfied it. Every other span in the file is escaped
-  correctly, so this one read as a slip rather than a choice. The dot is escaped
-  now, and the suite checks each span rejects a non-dot in that position.
-
-### Changed
-
-- `docs/api.md` records the section's new `crest` reading and the rule the lid
-  is held by, the `onStrip` reading on a circuit's legs, what closes and reports
-  the final leg, and the `sampleHeight` a `stageStart` world carries.
-  `CHEATSHEET.md` and the cheatsheet page say that the landing closes `FINAL`
-  and that a mast stands only at the turns in open air.
