@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-    createDayNight, advanceDayNight, daylightAt, sunPositionAt, SUN_DISTANCE
+    createDayNight, advanceDayNight, daylightAt, sunPositionAt, SUN_DISTANCE, CYCLE_LENGTH
 } from './day-night.js';
 import { flashedSky, flashedAmbient } from './weather-math.js';
 
@@ -135,6 +135,28 @@ export class Sky {
      */
     setPhase(phase) {
         this.cycle.phase = createDayNight({ length: this.cycle.length, phase }).phase;
+        this.light = this.apply();
+        return this.cycle.phase;
+    }
+
+    /**
+     * Sets the day the world is flown on: `{ length, phase }`, as the
+     * constructor takes one - a length of 0 holding the world at the hour it
+     * is given, and any other length turning the day at that rate.
+     *
+     * It is the pair rather than two calls because the two are read together:
+     * `setPhase` works out its hour against the length the cycle is on, so a
+     * world that names an hour and holds its day still has to say both before
+     * either is read.
+     *
+     * Nothing changes for a day already on that pair, so a setting applied for
+     * any other reason does not put the sun back where the world started.
+     */
+    setDay({ length = CYCLE_LENGTH, phase = this.cycle.phase } = {}) {
+        const wanted = Math.max(Number(length) || 0, 0);
+        const running = wanted !== 0;
+        this.cycle = createDayNight({ length: running ? wanted : CYCLE_LENGTH, phase });
+        this.running = running;
         this.light = this.apply();
         return this.cycle.phase;
     }

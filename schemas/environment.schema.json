@@ -63,6 +63,18 @@
         { "type": "string", "pattern": "^asset:a-[0-9a-f]{16}$" }
       ]
     },
+    "conditions": {
+      "description": "The conditions this world is flown in. Each is optional, and one the world names outranks the pilot's setting for as long as this world is flown; the rest are left to those settings.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hour": { "description": "The hour of the day a flight on this world opens at, 0 to 24.", "type": "number", "minimum": 0, "maximum": 24 },
+        "dayTurns": { "description": "Whether the day moves on while this world is flown. False holds it at the hour above.", "type": "boolean" },
+        "weather": { "description": "The cloud, rain and lightning this world is flown in.", "enum": ["clear", "cloudy", "stormy"] },
+        "fog": { "description": "How far into the distance this world is visible: 0.25 is clear air and 2 is thick.", "type": "number", "minimum": 0.25, "maximum": 2 },
+        "seaLevel": { "description": "The height the sea rests at on this world, 0 to 600. It sets the level of the world's own water and leaves drawn water where its stroke settled.", "type": "number", "minimum": 0, "maximum": 600 }
+      }
+    },
     "assets": {
       "description": "The models the world uses that the pilot loaded, carried whole so the file opens on another computer. Nothing in them is run: they are decoded and read by the page's loaders.",
       "type": "array",

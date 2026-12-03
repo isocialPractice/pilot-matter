@@ -27,6 +27,7 @@ import {
     saveName, fileStatus, buildStartPoint, buildPlane, buildCityPrefab, buildCitySection,
     assetLibrary, assetStep, chosenLibraryAsset,
     canUndoBuild, canRedoBuild, buildSnap, placementSelectable, confirmOpen, editPending,
+    selectedIndices, manySelected, selectedPlacements, worldConditionValues, buildConditions,
     SNAP_GRID, SNAP_ANGLE
 } from './build-mode.js';
 import { placementHidden, placementLocked, placementNamed, PLACEMENT_NAME_LIMIT } from './outliner.js';
@@ -59,6 +60,7 @@ import {
 } from './asset-fit.js';
 import { planeIds } from './planes.js';
 import { environmentElements } from './environment/presets.js';
+import { WORLD_CONDITION_RANGES, conditionClock, withSeaLevel } from './world-conditions.js';
 
 /** What the dock is showing: the camera, or an edit in hand. */
 export const DOCK_SELECT = 'select';
@@ -66,6 +68,12 @@ export const DOCK_DRAFT  = 'draft';
 
 /** A section of Select's panel holding one of the environment's own elements. */
 export const DOCK_WORLD  = 'world';
+
+/**
+ * A section of Select's panel holding the rows several selected placements
+ * share, each row writing the value onto every one of them.
+ */
+export const DOCK_SELECTION = 'selection';
 
 /** What the dock shows with the lasso live: its tools, and the chosen one's fields. */
 export const DOCK_LASSO = 'lasso';
@@ -298,6 +306,28 @@ export function barSnap(id) {
 /** The id of the section holding the placement picked with Select. */
 export const PICK_SECTION = 'pick';
 
+/** The id of the section holding the rows several selected placements share. */
+export const SELECTION_SECTION = 'selection';
+
+/**
+ * The WORLD section of the SAVE / LOAD dock, and the kind it is drawn as: the
+ * conditions the world is flown in, each a switch and the value it turns on.
+ */
+export const CONDITIONS_SECTION = 'conditions';
+export const DOCK_CONDITIONS = 'conditions';
+
+/**
+ * The two answers a selection of several carries: a copy of each placement
+ * left where it stands, and every one of them taken off the canvas.
+ *
+ * They are on the panel as well as on the keys because the keys are not the
+ * only way in: a pilot on a tablet has a dock and no `Delete`, and an answer
+ * that exists only as a key combination is an answer half the pilots never
+ * find.
+ */
+export const DOCK_DUPLICATE = Object.freeze({ id: 'duplicate', label: 'DUPLICATE' });
+export const DOCK_ERASE_SELECTION = Object.freeze({ id: 'erase-selection', label: 'ERASE' });
+
 /**
  * The id of the outliner's section of Select's panel, and the three things a
  * row of it does besides selecting its placement.
@@ -352,7 +382,7 @@ function filesContent(state, context) {
                 max: ENVIRONMENT_NAME_LIMIT
             },
             status: fileStatus(state)
-        }, {
+        }, worldConditionsSection(state, context), {
             id: ASSETS_SECTION,
             kind: DOCK_FILES,
             heading: 'ASSETS',
@@ -582,6 +612,84 @@ export function panelRanges(placement) {
 }
 
 /**
+ * The ranges several placements share: every range declared under the same
+ * name, with the same declaration, by every one of them - in the order the
+ * first of them declares them.
+ *
+ * The declaration has to match and not merely the name, because two elements
+ * can both declare a `density` and mean a different span by it: a row written
+ * against one of their bounds and applied to the other would write a value
+ * outside what the second allows, and the panel's clamp is the declaration.
+ * Comparing them as written down is the whole test, since a declaration is
+ * data.
+ *
+ * A selection of unlike placements shares little, which is the honest answer:
+ * six houses share every row they have, and a house and a mountain share
+ * nothing but the heading they both face. An empty answer draws no rows, and
+ * the section says what is selected either way.
+ */
+export function sharedRanges(placements = []) {
+    const list = placements ?? [];
+    if (list.length === 0) return {};
+
+    const ranges = panelRanges(list[0]);
+    const others = list.slice(1).map(panelRanges);
+    const shared = {};
+    for (const [name, range] of Object.entries(ranges)) {
+        const written = JSON.stringify(range);
+        if (others.every(other => JSON.stringify(other[name]) === written)) shared[name] = range;
+    }
+    return shared;
+}
+
+/**
+ * What the rows several placements share read and write: the first selected
+ * placement's own values, held against the ranges they share.
+ *
+ * **The first of them, not an average and not a blank.** A row has to read
+ * something, and the three answers are the first member's value, a reading
+ * that says the members disagree, and nothing. The first member's value is the
+ * one a pilot can act on: the row reads what one of the selection is on, and
+ * moving it puts every member there - which is what "a change applied to each"
+ * means. The other two make a row that cannot be stepped, because there is no
+ * value for a step to move from.
+ *
+ * Null for a selection whose first placement the registry does not hold.
+ */
+export function selectionHolderFor(placements = []) {
+    const first = (placements ?? [])[0];
+    if (first == null) return null;
+
+    const held = draftHolderFor(first);
+    if (held == null) return null;
+
+    const shared = sharedRanges(placements);
+    const config = {};
+    for (const name of Object.keys(shared)) {
+        if (name in held.config) config[name] = structuredClone(held.config[name]);
+    }
+    const shades = {};
+    const base = {};
+    for (const name of Object.keys(shared)) {
+        if (name in (held.shades ?? {})) shades[name] = structuredClone(held.shades[name]);
+        if (name in (held.base ?? {})) base[name] = structuredClone(held.base[name]);
+    }
+    return { config, shades, base };
+}
+
+/**
+ * What a selection of several is headed: how many placements are selected.
+ *
+ * The count and nothing else. A heading naming the kind where they are all one
+ * kind reads well for a word that pluralises by an `S` and badly for every
+ * other, and the outliner beside it already says what each of them is - so the
+ * count is the one thing the heading has to carry that nothing else does.
+ */
+export function selectionHeading(placements = []) {
+    return `SELECTED ${(placements ?? []).length} PLACEMENTS`;
+}
+
+/**
  * A stroke tool's panel, in the artwork's order.
  *
  * The cover tool's is `DENSITY`, then the brush's three - `BUILD HEIGHT`,
@@ -739,6 +847,25 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
     // something was picked would be a list nobody could find twice.
     content.sections.push(outlinerSection(state, outliner));
 
+    // Several selected together: the rows they share, written onto each. It
+    // comes before the pick because the two never both hold - a selection of
+    // one *is* the pick - and before the world's own rows because it is what
+    // the pilot just pointed at.
+    if (manySelected(state)) {
+        const chosen = selectedPlacements(state);
+        const held = holder ?? selectionHolderFor(chosen);
+        if (held != null) {
+            content.sections.push(dockSection(
+                SELECTION_SECTION, DOCK_SELECTION, selectionHeading(chosen), sharedRanges(chosen), held, context
+            ));
+            // No accept and no cancel: a selection has no draft standing on
+            // it, so a row written here is a change to the world at once, and
+            // `UNDO` on the bar is what takes it back.
+            content.actions = [DOCK_DUPLICATE, DOCK_ERASE_SELECTION];
+        }
+        return content;
+    }
+
     if (picked) {
         const draft = buildDraft(state);
         const pick  = holder ?? draftHolderFor(draft);
@@ -746,6 +873,11 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
             content.sections.push(dockSection(
                 PICK_SECTION, DOCK_DRAFT, `SELECTED ${placementName(draft)}`, panelRanges(draft), pick, context
             ));
+            // The accept and the cancel alone. `DUPLICATE` and `ERASE` are the
+            // selection's, and a pick is a draft standing on its placement: a
+            // duplicate taken here would copy the placement as committed
+            // rather than as the panel has it, which is a copy of something
+            // the pilot is no longer looking at.
             content.actions = [DOCK_ACCEPT, DOCK_CANCEL];
         }
         return content;
@@ -953,6 +1085,42 @@ function runwayContent(state, holder, context) {
     };
 }
 
+/**
+ * The WORLD section of the SAVE / LOAD dock: the conditions the world is flown
+ * in, each as a switch saying whether the world sets it and the value it sets.
+ *
+ * It sits between the world's name and its assets, under the two file answers,
+ * because it is part of what a save writes: the name, the conditions and the
+ * models are the three things a file carries that are not ground.
+ *
+ * A condition's value row is gated shut behind its switch, so a row the world
+ * is not setting is drawn disabled - see `WORLD_CONDITION_RANGES`. The status
+ * line says what the section does, and reads the hour back as a clock, because
+ * a figure of 6.5 is not an hour anybody reads.
+ */
+function worldConditionsSection(state, context) {
+    const values = worldConditionValues(state);
+    const holder = { config: values, shades: {}, base: {} };
+    const section = dockSection(
+        CONDITIONS_SECTION, DOCK_CONDITIONS, 'WORLD', WORLD_CONDITION_RANGES, holder, context
+    );
+    section.status = { text: conditionsStatus(values) };
+    return section;
+}
+
+/**
+ * What the WORLD section says under its rows: the hour as a clock where the
+ * world sets one, and otherwise what the section is for.
+ *
+ * The hour is the one row whose reading a pilot cannot act on as written -
+ * every other condition reads as itself - so the clock goes here rather than
+ * into a row kind of its own.
+ */
+export function conditionsStatus(values) {
+    if (values?.setHour === true) return `flown at ${conditionClock(values.hour)} - a condition the world sets outranks the setting`;
+    return 'a condition the world sets outranks the pilot\'s setting for this world';
+}
+
 /** What a placement is called on the dock: a placed template by its card's name, and an element by its own. */
 function placementName(placement) {
     if (isObject(placement)) return prefabById(placement.prefab)?.label ?? 'OBJECT';
@@ -1009,7 +1177,10 @@ function outlinerLabels(placements) {
  */
 function outlinerSection(state, open = false) {
     const placements = state?.placements ?? [];
-    const picked = pickedIndex(state);
+    // Every selected placement is lit, not only the pick: with several
+    // selected the list is the one place a pilot can see which they are, and
+    // the two boxes on a lit row act on all of them.
+    const selected = new Set(selectedIndices(state));
     const labels = open ? outlinerLabels(placements) : [];
 
     return {
@@ -1026,7 +1197,7 @@ function outlinerSection(state, open = false) {
             name: placementNamed(placement, ''),
             hidden: placementHidden(placement),
             locked: placementLocked(placement),
-            live: index === picked,
+            live: selected.has(index),
             selectable: placementSelectable(state, index),
             limit: PLACEMENT_NAME_LIMIT
         })) : []
@@ -1050,7 +1221,11 @@ function dockSection(id, kind, heading, ranges, holder, context, open = true) {
  * the panel is the ground moving under it.
  */
 export function canvasElements(environment, state) {
-    const world = state?.world?.length > 0 ? worldPlacements(state) : environmentElements(environment, false);
+    const rows = state?.world?.length > 0 ? worldPlacements(state) : environmentElements(environment, false);
+    // The world's own sea level, where it names one, so the canvas shows the
+    // sea where the world being built will have it rather than where the
+    // canvas's preset put it. It is the one condition that is ground.
+    const world = withSeaLevel(rows, buildConditions(state));
     // A hidden placement is left out here and nowhere else: this is what the
     // canvas is drawn from, and `builtWorld` - what a flight and a file are
     // drawn from - keeps it, so hiding is a building aid rather than a change

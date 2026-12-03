@@ -11,6 +11,7 @@ import {
     CAMERA_GESTURES, CAMERA_ORBIT, CAMERA_PAN, BUILD_MOVE_KEYS, REFRAME_KEYS, FRAME_KEYS
 } from './build-camera.js';
 import { UNDO_COMBOS, REDO_COMBOS } from './build-history.js';
+import { COPY_COMBOS, PASTE_COMBOS, ERASE_SELECTION_KEYS } from './build-select.js';
 import { PHOTO_KEY } from './photo.js';
 import { MENU_SELECT_KEYS } from './menu.js';
 import { SETTINGS_OPEN_KEYS } from './settings.js';
@@ -130,6 +131,12 @@ export const BUILD_HELP_ROWS = Object.freeze([
     { id: 'undo',    label: 'Undo',               combos: UNDO_COMBOS },
     { id: 'redo',    label: 'Redo',               combos: REDO_COMBOS },
     { id: 'pick',    label: 'Pick a Built Element', click: SELECT_TOOL },
+    { id: 'select-add',     label: 'Add to the Selection, or Take It Out', click: SELECT_TOOL, held: 'Shift' },
+    { id: 'select-marquee', label: 'Select Within a Marquee', drag: SELECT_TOOL, held: 'Shift' },
+    { id: 'erase-selection', label: 'Erase the Selection', keys: [ERASE_SELECTION_KEYS] },
+    { id: 'duplicate',      label: 'Leave a Copy Behind', handle: true, held: 'Alt' },
+    { id: 'copy',           label: 'Copy the Selection', combos: COPY_COMBOS },
+    { id: 'paste',          label: 'Paste Under the Pointer', combos: PASTE_COMBOS },
     ...(isBuiltTool('lasso') ? [
         { id: 'lasso-draw',   label: 'Draw a Selection, or Within One', drag: 'lasso' },
         { id: 'lasso-add',    label: 'Add to the Selection', drag: 'lasso', held: 'Shift' },
@@ -225,7 +232,7 @@ export function buildHelpLines() {
             : row.presses ? pressText(row.presses)
             : row.click ? `${row.held ? `${row.held}+` : ''}Click${forTools([row.click])}`
             : row.drag ? `${row.held ? `${row.held}+` : ''}Drag${forTools([row.drag].flat())}${row.then ? `, then ${row.then}` : ''}`
-            : row.handle ? 'Drag a Handle'
+            : row.handle ? `${row.held ? `${row.held}+` : ''}Drag a Handle`
             : row.rightClick ? 'Right Click'
             : 'Wheel';
         return { id: row.id, input, action: row.label, text: `${input} - ${row.label}` };

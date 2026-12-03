@@ -20,6 +20,9 @@ import {
 import { CANVAS_LEAVE_KEYS, PICKER_CLOSE_KEYS } from '../js/build-mode.js';
 import { CAMERA_GESTURES, BUILD_MOVE_KEYS, REFRAME_KEYS, FRAME_KEYS } from '../js/build-camera.js';
 import { historyKey, UNDO_COMBOS, REDO_COMBOS } from '../js/build-history.js';
+import {
+    COPY_COMBOS, PASTE_COMBOS, ERASE_SELECTION_KEYS, isCopyKey, isPasteKey, isEraseSelectionKey
+} from '../js/build-select.js';
 import { PHOTO_KEY } from '../js/photo.js';
 import { MENU_SELECT_KEYS } from '../js/menu.js';
 import { SETTINGS_OPEN_KEYS } from '../js/settings.js';
@@ -232,7 +235,7 @@ test('every key row of the builder list is a key some builder handler reads', ()
 
     const read = new Set([
         ...CANVAS_LEAVE_KEYS, HELP_KEY, PHOTO_KEY, ...REFRAME_KEYS, ...FRAME_KEYS, ...MENU_SELECT_KEYS, ...SETTINGS_OPEN_KEYS,
-        ...Object.values(BUILD_MOVE_KEYS).flat()
+        ...ERASE_SELECTION_KEYS, ...Object.values(BUILD_MOVE_KEYS).flat()
     ]);
     for (const row of BUILD_HELP_ROWS.filter(row => row.keys)) {
         for (const code of row.keys.flat()) assert.ok(read.has(code), `${code} on the ${row.id} row is read by nothing`);
@@ -241,14 +244,27 @@ test('every key row of the builder list is a key some builder handler reads', ()
     // The history's rows carry whole combinations rather than codes, so they
     // are held to the tables `historyKey` reads them off.
     const combos = Object.fromEntries(BUILD_HELP_ROWS.filter(row => row.combos).map(row => [row.id, row.combos]));
-    assert.deepEqual(combos, { undo: UNDO_COMBOS, redo: REDO_COMBOS },
+    assert.deepEqual(combos, { undo: UNDO_COMBOS, redo: REDO_COMBOS, copy: COPY_COMBOS, paste: PASTE_COMBOS },
         'the list names the combinations the handler reads, and no others');
     for (const [id, list] of Object.entries(combos)) {
         for (const combo of list) {
-            assert.equal(historyKey({ code: combo.code, ctrlKey: combo.ctrl, shiftKey: combo.shift }), id,
-                `${combo.code} on the ${id} row is read by nothing`);
+            const press = { code: combo.code, ctrlKey: combo.ctrl, shiftKey: combo.shift };
+            if (id === 'copy' || id === 'paste') {
+                // The clipboard's two are read by their own predicates, which
+                // take whole presses the way `historyKey` does.
+                assert.equal(id === 'copy' ? isCopyKey(press) : isPasteKey(press), true,
+                    `${combo.code} on the ${id} row is read by nothing`);
+                assert.equal(historyKey(press), null, 'and never as a step of the history');
+                continue;
+            }
+            assert.equal(historyKey(press), id, `${combo.code} on the ${id} row is read by nothing`);
         }
     }
+
+    // `Delete` takes the selection off the canvas, and nothing else does.
+    assert.deepEqual(rows['erase-selection'].keys, [ERASE_SELECTION_KEYS]);
+    for (const code of ERASE_SELECTION_KEYS) assert.equal(isEraseSelectionKey(code), true);
+    assert.equal(isEraseSelectionKey('Backspace'), false, 'and Backspace does not, being the picker close key');
 });
 
 /**
@@ -280,6 +296,12 @@ test('the builder list reads as the input and then what it does', () => {
         'Ctrl+Z - Undo',
         'Ctrl+Shift+Z or Ctrl+Y - Redo',
         'Click (Select) - Pick a Built Element',
+        'Shift+Click (Select) - Add to the Selection, or Take It Out',
+        'Shift+Drag (Select) - Select Within a Marquee',
+        'Delete - Erase the Selection',
+        'Alt+Drag a Handle - Leave a Copy Behind',
+        'Ctrl+C - Copy the Selection',
+        'Ctrl+V - Paste Under the Pointer',
         'Drag (Lasso) - Draw a Selection, or Within One',
         'Shift+Drag (Lasso) - Add to the Selection',
         'Alt+Drag (Lasso) - Cut From the Selection',

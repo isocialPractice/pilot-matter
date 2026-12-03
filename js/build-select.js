@@ -254,6 +254,133 @@ export function framedBounds({ picked = null, selection = null, placements = [],
     return placementsBounds(placements, size) ?? canvasPickBounds(size);
 }
 
+// --- What a marquee reaches ---------------------------------------------------------
+
+/**
+ * A rectangle of screen from the two corners a drag was made between:
+ * `{ left, top, right, bottom }`, whichever way round the drag went - a
+ * marquee drawn up and to the left is the same rectangle as one drawn down and
+ * to the right.
+ */
+export function screenRect(from, to) {
+    const x1 = Number(from?.x) || 0, y1 = Number(from?.y) || 0;
+    const x2 = Number(to?.x) || 0,   y2 = Number(to?.y) || 0;
+    return {
+        left:   Math.min(x1, x2), right:  Math.max(x1, x2),
+        top:    Math.min(y1, y2), bottom: Math.max(y1, y2)
+    };
+}
+
+/** True where two screen rectangles share any of the screen, edges included. */
+export function rectsOverlap(a, b) {
+    if (a == null || b == null) return false;
+    return a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom;
+}
+
+/**
+ * The rectangle of screen a placement falls in: the box round its own middle
+ * and the four corners of the square of canvas it covers, each stood on the
+ * ground and projected. Null for a placement that covers nothing in
+ * particular, and for one no corner of which the camera can see.
+ *
+ * `project(x, z)` is the screen point the ground at `(x, z)` falls on, or null
+ * for a point behind the camera - the same reading the overlay projects an
+ * outline through, handed in so this stays a pure module.
+ *
+ * It is the box round five points rather than a traced contour because that is
+ * what a marquee is measured against: a rectangle. A square a little larger
+ * than the placement takes a marquee drawn just past a mountain's slope, which
+ * is the error a pilot can see and correct, where a tight contour would cost a
+ * trace per placement per pointer move.
+ */
+export function placementScreenRect(placement, size = 0, project = () => null) {
+    const box = placementBounds(placement, size);
+    if (box == null) return null;
+
+    const middle = { x: (box.minX + box.maxX) / 2, z: (box.minZ + box.maxZ) / 2 };
+    const points = [
+        project(box.minX, box.minZ), project(box.maxX, box.minZ),
+        project(box.minX, box.maxZ), project(box.maxX, box.maxZ),
+        project(middle.x, middle.z)
+    ].filter(point => point != null && Number.isFinite(point.x) && Number.isFinite(point.y));
+    if (points.length === 0) return null;
+
+    return {
+        left:   Math.min(...points.map(point => point.x)),
+        right:  Math.max(...points.map(point => point.x)),
+        top:    Math.min(...points.map(point => point.y)),
+        bottom: Math.max(...points.map(point => point.y))
+    };
+}
+
+/**
+ * The placements a marquee reaches, as their indices in `placements`, in the
+ * order they were committed.
+ *
+ * A placement is reached when the screen rectangle it falls in overlaps the
+ * marquee's - which takes a small marquee drawn inside a large mountain as
+ * well as a large one drawn round a row of houses, and is how a level editor's
+ * marquee has always read. A hidden or a locked placement is not reached, the
+ * same refusal `placementReach` makes of a click.
+ */
+export function marqueeIndices(placements, rect, project = () => null, { size = 0 } = {}) {
+    const reached = [];
+    (placements ?? []).forEach((placement, index) => {
+        if (!placementPickable(placement)) return;
+        if (rectsOverlap(rect, placementScreenRect(placement, size, project))) reached.push(index);
+    });
+    return reached;
+}
+
+// --- The selection's own keys ------------------------------------------------------
+
+/**
+ * The key that takes the selection off the canvas.
+ *
+ * `Delete` and not `Backspace`, which the picker reads as a close key and
+ * which a browser has historically read as the way back. One key, so a press
+ * that removes work is a press a pilot meant: the builder's keys are read only
+ * while it is open with nothing being flown behind it, so this has to miss the
+ * canvas's own keys and nothing else.
+ */
+export const ERASE_SELECTION_KEYS = Object.freeze(['Delete']);
+
+/** True for the key that takes the selection off the canvas. */
+export function isEraseSelectionKey(code) {
+    return ERASE_SELECTION_KEYS.includes(code);
+}
+
+/**
+ * The clipboard's two combinations, each written as the history's are - the
+ * modifiers and the code - so the control list reads them off the same table
+ * the canvas answers to and cannot describe a press the canvas never takes.
+ *
+ * Neither takes a `shift` or an `alt`, so a combination that means something
+ * else is left to whatever means it - `Ctrl+Shift+C`, which opens a browser's
+ * inspector, is not quietly swallowed by the canvas.
+ */
+export const COPY_COMBOS  = Object.freeze([Object.freeze({ ctrl: true, shift: false, code: 'KeyC' })]);
+export const PASTE_COMBOS = Object.freeze([Object.freeze({ ctrl: true, shift: false, code: 'KeyV' })]);
+
+/** True for a press matching one of a list of combinations. `Cmd` stands in for `Ctrl`, as a Mac expects. */
+function matchesCombo(combos, press) {
+    const held = press?.ctrlKey === true || press?.metaKey === true;
+    return combos.some(combo => combo.code === press?.code
+        && combo.ctrl === held
+        && combo.shift === (press?.shiftKey === true)
+        && press?.altKey !== true);
+}
+
+/** True for the press that copies the selection onto the canvas's clipboard. */
+export function isCopyKey(press) {
+    return matchesCombo(COPY_COMBOS, press);
+}
+
+/** True for the press that puts the clipboard down. */
+export function isPasteKey(press) {
+    return matchesCombo(PASTE_COMBOS, press);
+}
+
 /**
  * The box an object stands in, in the canvas's frame: `{ x, z, width, depth,
  * angle, bottom, top }` - its footprint, which is its recipe's reach across and

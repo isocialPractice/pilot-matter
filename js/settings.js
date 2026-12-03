@@ -497,6 +497,10 @@ export function createSettingsState(storage = null, environments = ENVIRONMENTS,
         // The start rows a world's own start point is setting while it is
         // flown, which the panel draws held. See `holdStartFields`.
         held: [],
+        // The option rows the world being flown is setting itself - its fog,
+        // its weather - which the panel draws held under a note of their own.
+        // See `holdWorldFields`.
+        heldWorld: [],
         // Which row is being typed into, what has been typed, and the range a
         // refused press was measured against. Not remembered between sessions:
         // a panel that opened half way through a figure would read the first
@@ -613,6 +617,44 @@ export function startFieldHeld(state, id) {
     return (state?.held ?? []).includes(id);
 }
 
+/** What a row the world being flown is setting says in place of what it does. */
+export const WORLD_CONDITION_NOTE = 'set by the world being flown';
+
+/**
+ * Holds the option rows the world being flown is setting - its fog, its
+ * weather - or lets them go.
+ *
+ * It is `holdStartFields` for the world's own conditions rather than its start
+ * point, and held in a list of its own because the two carry different notes:
+ * a start row says the environment set it, and these say the world did. A held
+ * row is drawn locked, and neither a step nor a typed figure moves it, because
+ * the world has already answered it.
+ *
+ * `ids` are option ids, so a condition that no row on the panel offers - the
+ * hour, the sea level - simply holds nothing, which is right: there is nothing
+ * there for the world to outrank.
+ *
+ * Returns true when what is held changed.
+ */
+export function holdWorldFields(state, ids = []) {
+    const next = (Array.isArray(ids) ? ids : []).filter(id => settingsOption(id, state?.options ?? SETTINGS_OPTIONS) != null);
+    if (JSON.stringify(next) === JSON.stringify(state.heldWorld ?? [])) return false;
+    state.heldWorld = next;
+    if (state.typing && next.includes(state.typing.id)) state.typing = null;
+    syncSettingsEntries(state);
+    return true;
+}
+
+/** True while the world being flown is setting an option row. */
+export function worldFieldHeld(state, id) {
+    return (state?.heldWorld ?? []).includes(id);
+}
+
+/** True while either a world's start point or a world's own conditions are setting an option row. */
+export function optionHeld(state, id) {
+    return startFieldHeld(state, id) || worldFieldHeld(state, id);
+}
+
 /**
  * Redraws the list from the choices behind it: the environment being flown is
  * marked, and every option carries the setting it is currently on.
@@ -648,8 +690,10 @@ export function syncSettingsEntries(state) {
         }
 
         if (entry.kind === OPTION_ENTRY) {
-            entry.locked = startFieldHeld(state, entry.id);
-            entry.note = entry.locked ? HELD_START_NOTE : settingsOption(entry.id, options)?.note ?? entry.note;
+            entry.locked = optionHeld(state, entry.id);
+            entry.note = startFieldHeld(state, entry.id) ? HELD_START_NOTE
+                : worldFieldHeld(state, entry.id) ? WORLD_CONDITION_NOTE
+                : settingsOption(entry.id, options)?.note ?? entry.note;
             entry.value = state.values[entry.id];
             entry.typing = state.typing?.id === entry.id;
             entry.valueLabel = entry.typing
@@ -765,7 +809,7 @@ export function adjustSetting(state, id, step) {
     if (entry?.kind === TOGGLE_ENTRY) return flipToggle(state, entry);
 
     const options = state.options ?? SETTINGS_OPTIONS;
-    if (!settingsOption(id, options) || startFieldHeld(state, id)) return null;
+    if (!settingsOption(id, options) || optionHeld(state, id)) return null;
 
     return applySetting(state, id, cycleOptionValue(id, state.values[id], step, options));
 }
@@ -862,7 +906,7 @@ export function chooseSetting(state, id, step = 1) {
  */
 export function isTypedSettingRow(state, id) {
     const entry = settingsEntry(state, id);
-    if (entry?.kind !== OPTION_ENTRY || startFieldHeld(state, id)) return false;
+    if (entry?.kind !== OPTION_ENTRY || optionHeld(state, id)) return false;
     return isRangeOption(settingsOption(id, state.options ?? SETTINGS_OPTIONS));
 }
 

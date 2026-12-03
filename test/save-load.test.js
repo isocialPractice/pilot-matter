@@ -19,7 +19,8 @@ import {
     BUILD_FROM_TITLE
 } from '../js/build-mode.js';
 import {
-    dockContent, DOCK_FILES, DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, FILES_SECTION, FILES_NAME_FIELD, ASSETS_SECTION, DOCK_DESELECT
+    dockContent, DOCK_FILES, DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, FILES_SECTION, FILES_NAME_FIELD, ASSETS_SECTION,
+    CONDITIONS_SECTION, DOCK_DESELECT
 } from '../js/build-panel.js';
 import { statusLines, statusToShow } from '../js/panel-view.js';
 import { createEditorState, canvasWorld, keepBuiltWorld, builtWorld, setEditorWorld, releaseBuiltWorld } from '../js/element-editor.js';
@@ -377,7 +378,8 @@ test('SAVE / LOAD\'s panel is the world\'s name, what the last answer came to, a
     // question the content answers: the one whose words changed, and the
     // refused one first. ASSETS always says something, which is why a
     // section's first line is never news - see `js/panel-view.js`.
-    assert.deepEqual(statusLines(content).map(line => line.id), [FILES_SECTION, ASSETS_SECTION]);
+    assert.deepEqual(statusLines(content).map(line => line.id), [FILES_SECTION, CONDITIONS_SECTION, ASSETS_SECTION],
+        'three sections carry a line now that the world\'s own conditions are between them');
     const said = new Map(statusLines(content).map(line => [line.id, line.text]));
     assert.equal(statusToShow(content, said), null, 'nothing changed, so nothing is scrolled to');
     setFileStatus(state, 'could not load nope.json: the file is not JSON', { refused: true });

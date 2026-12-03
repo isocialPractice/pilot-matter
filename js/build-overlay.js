@@ -260,6 +260,45 @@ export function strokeOutline(ctx, drawn, style) {
     }
 }
 
+/**
+ * The marquee, the rectangle a shifted drag on the canvas draws to select what
+ * it reaches: the selection's own blue, dashed, over a wash of it so the
+ * rectangle reads over ground of any colour.
+ *
+ * Dashed because it is not a thing on the ground. Every other outline the
+ * overlay draws is a placement's own edge, drawn solid and standing on the
+ * terrain; the marquee is a gesture on the screen, and the dashes are what say
+ * so without a second colour.
+ */
+export const MARQUEE_OUTLINE = Object.freeze({
+    width: 1.5,
+    colour: '#7fd8ff',
+    dash: Object.freeze([6, 4]),
+    fill: 'rgba(127, 216, 255, 0.12)'
+});
+
+/**
+ * Draws the marquee: `rect` is `{ left, top, right, bottom }` in screen
+ * pixels, as `screenRect` in `js/build-select.js` answers it, and null draws
+ * nothing - which is the usual state of the overlay.
+ */
+export function strokeMarquee(ctx, rect, style = MARQUEE_OUTLINE) {
+    if (rect == null || style == null) return;
+
+    const width  = rect.right - rect.left;
+    const height = rect.bottom - rect.top;
+    if (!(width > 0) && !(height > 0)) return;
+
+    ctx.save();
+    ctx.fillStyle = style.fill;
+    ctx.fillRect(rect.left, rect.top, width, height);
+    ctx.setLineDash([...style.dash]);
+    ctx.lineWidth = style.width;
+    ctx.strokeStyle = style.colour;
+    ctx.strokeRect(rect.left, rect.top, width, height);
+    ctx.restore();
+}
+
 // --- The gumball -------------------------------------------------------------------
 
 /**

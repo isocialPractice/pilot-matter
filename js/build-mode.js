@@ -52,6 +52,8 @@ import {
     createHistory, clearHistory, pushHistory, endHistoryRun, stepBack, stepForward, canUndo, canRedo, historyDepth
 } from './build-history.js';
 import { placementHidden, placementLocked, withPlacementField } from './outliner.js';
+import { copiedPlacements, takenNames } from './build-clipboard.js';
+import { cleanWorldConditions, conditionRowValues, conditionsFromRows, noConditions } from './world-conditions.js';
 
 /**
  * The one name, on the menu entry and on the picker that entry opens. A pilot
@@ -163,6 +165,19 @@ export function createBuildState() {
         // How many placements this canvas has handed a seed, so each one it
         // drops draws from a stream of its own.
         dropped: 0,
+        // The committed placements selected together, as their indices in
+        // `placements`, in the order they were committed. Empty for nothing
+        // selected that way, and never one: one placement selected is the
+        // pick, held as the draft - `selectedIndices` is where the two are
+        // read as the one selection. A selection is session state and not the
+        // world, so it is neither saved, kept nor stepped by the history, and
+        // it is let go of whenever the indices it holds could have moved.
+        selected: [],
+        // The placements `Ctrl+C` took, as copies, and `Ctrl+V` puts down
+        // again. The canvas's rather than the browser's: a placement is not
+        // text, and a clipboard the page shared with everything else would be
+        // a place for one to arrive from.
+        clipboard: [],
         // The region the lasso has drawn, and null while nothing is selected:
         // a footprint in the canvas's frame. It is not a placement - nothing
         // is built from it and nothing keeps it - but session state that
@@ -198,6 +213,13 @@ export function createBuildState() {
         // the session's rather than placements, and kept and saved with it.
         start: null,
         plane: null,
+        // The world's own conditions - the hour it is flown at, whether its
+        // day turns, its weather, its fog and its sea level - as
+        // `js/world-conditions.js` holds them, with every condition the world
+        // does not name left out. One set per world, as the start point and
+        // the plane are, so they are the session's rather than placements, and
+        // kept and saved with it.
+        conditions: {},
         // While an eye dropper is armed, what it fills: true for Free Paint's
         // brush, or the name of the colour an extrusion's surface is painted;
         // the next click on the ground takes the colour there for it.
@@ -440,6 +462,13 @@ export function answerConfirm(state, answer) {
     const pick = asked.then?.pick;
     if (Number.isInteger(pick)) pickUpPlacement(state, pick);
 
+    // What the click the question interrupted was on its way to selecting -
+    // a marquee's catch, or a shifted click's placement added or taken out.
+    // Written after the draft is settled, because the draft is what one of
+    // those indices may have been standing on.
+    const wanted = asked.then?.select;
+    if (Array.isArray(wanted)) writeSelection(state, selectableIndices(state, wanted));
+
     return { settled: answer === CONFIRM_YES ? ACCEPTED : CANCELLED, tool: state.tool, picked: pickedIndex(state) };
 }
 
@@ -463,13 +492,17 @@ export function sessionWorld(state) {
 function sessionFlight(state) {
     return {
         ...(state.start ? { start: { ...state.start, at: [...state.start.at] } } : {}),
-        ...(state.plane ? { plane: state.plane } : {})
+        ...(state.plane ? { plane: state.plane } : {}),
+        ...(noConditions(state.conditions) ? {} : { conditions: cleanWorldConditions(state.conditions) })
     };
 }
 
 /** What a canvas opened with, written down, so a change since can be told from none. */
 function openedKey(state) {
-    return JSON.stringify({ world: state.world ?? [], start: state.start ?? null, plane: state.plane ?? null });
+    return JSON.stringify({
+        world: state.world ?? [], start: state.start ?? null, plane: state.plane ?? null,
+        conditions: cleanWorldConditions(state.conditions)
+    });
 }
 
 /**
@@ -517,6 +550,49 @@ export function loadCanvas(state, world, name = '') {
 }
 
 // --- Insert Plane ----------------------------------------------------------------
+
+// --- The world's own conditions ----------------------------------------------------
+
+/**
+ * The conditions the canvas's world names - the hour it is flown at, whether
+ * its day turns, its weather, its fog and its sea level - with every condition
+ * it does not name left out. `{}` off a canvas, which is a world naming none.
+ */
+export function buildConditions(state) {
+    return buildModeDrawing(state) ? cleanWorldConditions(state.conditions) : {};
+}
+
+/**
+ * The conditions as the WORLD section of the SAVE / LOAD dock holds them:
+ * every switch and every value, each switch on for a condition the world names
+ * - see `conditionRowValues`.
+ */
+export function worldConditionValues(state) {
+    return conditionRowValues(buildConditions(state));
+}
+
+/**
+ * Writes the world's conditions from the dock's row values: every condition
+ * whose switch is on, at the value its row holds, and nothing for the rest.
+ *
+ * A step goes onto the history for it, because the conditions are part of the
+ * world a step holds - the same reading the start point and the plane get, and
+ * the reason `worldSnapshot` carries them. `run` names a sequence of writes
+ * that is one step, as a row stepped and stepped again is.
+ *
+ * Refused off a canvas and under a question. Returns true when what the world
+ * names changed.
+ */
+export function setWorldConditions(state, values, run = null) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+
+    const wanted = conditionsFromRows(values);
+    if (JSON.stringify(wanted) === JSON.stringify(buildConditions(state))) return false;
+
+    markBuildEdit(state, run);
+    state.conditions = wanted;
+    return true;
+}
 
 /** Where a flight on the canvas's world starts, or null while it has no start point. */
 export function buildStartPoint(state) {
@@ -757,8 +833,341 @@ export function selectPlacement(state, index = null) {
     }
 
     state.draft = null;
+    state.selected = [];
     if (target != null) pickUpPlacement(state, target);
     return { picked: target };
+}
+
+// --- More than one selected --------------------------------------------------------
+
+/**
+ * The committed placements selected, as their indices, in the order they were
+ * committed.
+ *
+ * **One selection, read off two fields.** A selection of one is the pick - the
+ * draft standing on the placement, with the dock drawing its rows and the
+ * accept and cancel that settle them - and a selection of several is
+ * `state.selected`. Holding one placement in both would be two descriptions of
+ * the same thing that could disagree, and the one thing the builder cannot
+ * afford is two answers to "what is selected": the gumball, the dock, the
+ * outliner, Erase and the clipboard all read this.
+ *
+ * So the invariant is that at most one of the two is ever filled, and the
+ * writes below keep it: a selection falling to one becomes a pick, and a pick
+ * added to becomes a selection.
+ */
+export function selectedIndices(state) {
+    if (!buildModeDrawing(state)) return [];
+
+    // Read rather than pruned, and this is the one place it is read: a
+    // placement hidden, locked or taken off the canvas since it was selected
+    // is not selected now, and nothing has to remember to say so.
+    const several = (state.selected ?? []).filter(index => placementSelectable(state, index));
+
+    // **A list come down to one selects nothing.** It is no longer a selection
+    // of several, and it cannot become the pick either - a pick is a draft
+    // standing on its placement, and there is none here. Reading it as one
+    // would light a row of the outliner with no gumball over it and no panel
+    // under it, which is a selection a pilot can neither see nor act on.
+    if (several.length > 1) return [...several].sort((a, b) => a - b);
+
+    const picked = pickedIndex(state);
+    return picked == null ? [] : [picked];
+}
+
+/** True while several placements are selected together, which is the selection the gumball moves as one. */
+export function manySelected(state) {
+    return selectedIndices(state).length > 1;
+}
+
+/**
+ * The placements selected, as they stand on the canvas, as copies a caller may
+ * read without changing them.
+ *
+ * As they stand and not as they were committed: a pick is a draft standing on
+ * its placement, so a selection of one read off the committed list would be
+ * the placement before the panel moved it - which is what a copy taken of it
+ * would then be a copy of, and what the dock would draw the rows of.
+ */
+export function selectedPlacements(state) {
+    const shown = pickablePlacements(state);
+    return selectedIndices(state).map(index => own(shown[index]));
+}
+
+/**
+ * Lets go of a selection of several, leaving the committed placements exactly
+ * as they are. Returns true when there was one to let go of.
+ *
+ * A pick is not let go of here: that is `selectPlacement` with nothing under
+ * the click, which may have an edit to ask about first.
+ */
+export function clearSelected(state) {
+    if (!((state?.selected ?? []).length > 0)) return false;
+    state.selected = [];
+    return true;
+}
+
+/**
+ * The indices a selection may hold: each one a committed placement that is
+ * neither hidden nor locked, in the order they were committed, with no
+ * repeats.
+ */
+function selectableIndices(state, indices) {
+    const seen = new Set();
+    for (const index of indices ?? []) {
+        if (!Number.isInteger(index) || !placementSelectable(state, index)) continue;
+        seen.add(index);
+    }
+    return [...seen].sort((a, b) => a - b);
+}
+
+/**
+ * Selects exactly these committed placements, which is what a marquee does
+ * with what it reached.
+ *
+ * - **Several** become the selection, and whatever was picked is let go of.
+ * - **One** becomes the pick, since a selection of one is the pick.
+ * - **None** leaves nothing selected.
+ *
+ * An edit in hand is work that has to be settled first, so `ACCEPT EDITS` is
+ * asked and the selection waits on the answer.
+ *
+ * Returns `{ selected }` for the indices now selected, `{ confirm }` when the
+ * question is now asking, or null off a canvas, under a question, for any tool
+ * but Select, or when nothing changed.
+ */
+export function selectPlacements(state, indices = []) {
+    if (!buildModeDrawing(state) || confirmOpen(state) || state.tool !== SELECT_TOOL) return null;
+
+    const wanted = selectableIndices(state, indices);
+    if (sameSelection(selectedIndices(state), wanted)) return null;
+
+    if (editPending(state)) {
+        state.confirm = { ask: ACCEPT_EDITS, then: { select: wanted } };
+        return { confirm: ACCEPT_EDITS };
+    }
+
+    writeSelection(state, wanted);
+    return { selected: selectedIndices(state) };
+}
+
+/**
+ * Adds a committed placement to the selection, or takes it out again, which is
+ * what `Shift+Click` does.
+ *
+ * Pressing the only selected placement takes it out and leaves nothing
+ * selected, rather than being read as a press that means to keep it: a shifted
+ * click says "this one too, or not", and that answer is the same whether it is
+ * the first or the fifth.
+ *
+ * Returns what `selectPlacements` returns.
+ */
+export function togglePlacementSelected(state, index = null) {
+    if (!buildModeDrawing(state) || confirmOpen(state) || state.tool !== SELECT_TOOL) return null;
+    if (!Number.isInteger(index) || !placementSelectable(state, index)) return null;
+
+    const held = selectedIndices(state);
+    const wanted = held.includes(index) ? held.filter(each => each !== index) : [...held, index];
+    return selectPlacements(state, wanted);
+}
+
+/** True for two selections holding the same indices. */
+function sameSelection(a, b) {
+    return a.length === b.length && a.every((index, at) => index === b[at]);
+}
+
+/**
+ * Writes a settled selection into the session, having already decided there is
+ * no edit to ask about: several into `state.selected`, one as the pick, and
+ * none as neither.
+ */
+function writeSelection(state, wanted) {
+    state.draft = null;
+    state.selected = wanted.length > 1 ? wanted : [];
+    if (wanted.length === 1) pickUpPlacement(state, wanted[0]);
+}
+
+/**
+ * Writes the selected placements back, as a drag of the selection's gumball
+ * moved, turned or scaled them: `placements` is one per selected index, in the
+ * order `selectedIndices` gives them.
+ *
+ * **This writes the committed list, not a draft.** A selection of several has
+ * no draft - there is no one placement in hand - so a drag of it is a change
+ * to the world and is stepped onto the history like any other: `run` names the
+ * drag, so every pointer move of it is one step rather than one each, and
+ * whatever ends the drag calls `endBuildEditRun`.
+ *
+ * Refused off a canvas, under a question, and for a list that is not one per
+ * selected placement. Returns true when the placements were written.
+ */
+export function writeSelectedPlacements(state, placements = [], run = null) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+
+    const indices = selectedIndices(state);
+    if (!Array.isArray(placements) || placements.length !== indices.length || indices.length === 0) return false;
+    if (!placements.every(isPlacement)) return false;
+
+    markBuildEdit(state, run);
+    indices.forEach((index, at) => { state.placements[index] = own(placements[at]); });
+    // A selection written over is not what auto accept last kept, so nothing
+    // kept after it is joined to the batch before it.
+    state.kept = null;
+    return true;
+}
+
+/**
+ * Writes one value onto every selected placement, which is what a row of the
+ * selection's panel does: `config` is the values the row wrote, merged over
+ * what each placement holds.
+ *
+ * The rows a selection's panel draws are the ones its placements share, so a
+ * value written here is one every member declares - and it is merged rather
+ * than replacing the configuration, so a member's other values are its own.
+ *
+ * Returns true when the placements were written.
+ */
+export function reviseSelected(state, config = null, run = null) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+
+    const indices = selectedIndices(state);
+    if (indices.length === 0 || config == null || Object.keys(config).length === 0) return false;
+
+    markBuildEdit(state, run);
+    for (const index of indices) {
+        const placement = state.placements[index];
+        state.placements[index] = { ...placement, config: { ...placement.config, ...own(config) } };
+    }
+    // A pick is held as a draft standing on its placement, so the draft is
+    // brought up to what was just written - otherwise accepting it would put
+    // back the placement as it was before the row moved.
+    const picked = pickedIndex(state);
+    if (picked != null && indices.includes(picked)) state.draft.placement = own(state.placements[picked]);
+    state.kept = null;
+    return true;
+}
+
+/**
+ * Takes every selected placement off the canvas, which is what `Delete` and
+ * the panel's `ERASE` do, and leaves nothing selected.
+ *
+ * It is one step of the history however many placements went, because it was
+ * one press. The selection is let go of rather than moved on to what is left:
+ * the indices after a removed placement have all shifted, and a selection that
+ * quietly came to hold its neighbours would be the worst kind of wrong.
+ *
+ * Refused off a canvas, under a question, and with nothing selected. Returns
+ * how many went.
+ */
+export function eraseSelected(state) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return 0;
+
+    const indices = selectedIndices(state);
+    if (indices.length === 0) return 0;
+
+    markBuildEdit(state);
+    const going = new Set(indices);
+    state.placements = state.placements.filter((placement, index) => !going.has(index));
+    state.draft = null;
+    state.selected = [];
+    state.kept = null;
+    return going.size;
+}
+
+/**
+ * Leaves a copy of every selected placement where it stands, which is what
+ * `Alt` held at a gumball press does: the copies are committed where the
+ * originals are and the originals stay selected, so the drag that follows
+ * carries the selection off its own copies.
+ *
+ * Each copy is a new placement with a stream of its own and its name numbered
+ * - see `js/build-clipboard.js` - so a copied mountain is a second mountain
+ * and not the same peak drawn twice.
+ *
+ * Returns how many copies were left, and 0 for a press with nothing selected.
+ */
+export function duplicateSelected(state) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return 0;
+
+    const taken = selectedPlacements(state);
+    if (taken.length === 0) return 0;
+
+    markBuildEdit(state);
+    const copies = copiedPlacements(taken, {
+        seeds: at => placementSeed(state.dropped + at),
+        taken: takenNames(state.placements)
+    });
+    state.placements.push(...copies);
+    state.dropped += copies.length;
+    state.kept = null;
+    return copies.length;
+}
+
+/**
+ * Takes a copy of every selected placement onto the canvas's clipboard, which
+ * is what `Ctrl+C` does. Nothing is changed by it, so it is no step of the
+ * history.
+ *
+ * Returns how many were copied, and 0 with nothing selected - which leaves
+ * what the clipboard already held, so a copy pressed by mistake on bare ground
+ * does not empty it.
+ */
+export function copySelected(state) {
+    if (!buildModeDrawing(state)) return 0;
+
+    const taken = selectedPlacements(state);
+    if (taken.length === 0) return 0;
+    state.clipboard = taken;
+    return taken.length;
+}
+
+/** The placements the clipboard holds, as copies. */
+export function buildClipboard(state) {
+    return (state?.clipboard ?? []).map(own);
+}
+
+/**
+ * Puts the clipboard down with its middle at `point`, which is what `Ctrl+V`
+ * does, and selects what it put down - so the paste can be carried on from the
+ * gumball straight away.
+ *
+ * The set keeps its shape: the offset from its own middle to the point is
+ * worked out once and every member is carried by it, so two houses pasted
+ * stand the same distance apart as the two they were copied from. Each is a
+ * new placement with a stream of its own and its name numbered.
+ *
+ * `moved` is how a member is carried - `(placement, dx, dz) => placement` -
+ * handed in because carrying a placement across a canvas is the gumball's
+ * arithmetic and this module does not do geometry. `middle` is where the
+ * clipboard's own middle is, as the gumball reads a selection's.
+ *
+ * Refused off a canvas, under a question, with an edit in hand, with an empty
+ * clipboard, and for any tool but Select. Returns how many were put down.
+ */
+export function pasteClipboard(state, point, { middle = null, moved = (placement) => placement } = {}) {
+    if (!buildModeDrawing(state) || confirmOpen(state) || draftPending(state)) return 0;
+    if (state.tool !== SELECT_TOOL) return 0;
+
+    const held = buildClipboard(state);
+    if (held.length === 0) return 0;
+    if (!Array.isArray(point) && !(Number.isFinite(point?.x) && Number.isFinite(point?.z))) return 0;
+
+    const dx = middle == null ? 0 : point.x - middle.x;
+    const dz = middle == null ? 0 : point.z - middle.z;
+
+    markBuildEdit(state);
+    const copies = copiedPlacements(held, {
+        seeds: at => placementSeed(state.dropped + at),
+        taken: takenNames(state.placements)
+    }).map(placement => moved(placement, dx, dz)).filter(isPlacement);
+
+    const from = state.placements.length;
+    state.placements.push(...copies.map(own));
+    state.dropped += copies.length;
+    state.draft = null;
+    state.kept = null;
+    writeSelection(state, copies.map((placement, at) => from + at));
+    return copies.length;
 }
 
 /** The placement being drawn or changed, and null while nothing is pending. */
@@ -1045,7 +1454,13 @@ export function removeAssetFromCanvas(state, id) {
     if ('plane' in world) state.plane = world.plane;
     if (state.assetChosen === id) state.assetChosen = null;
     const went = state.placements.length !== before || 'plane' in world;
-    if (went) clearBuildHistory(state);
+    // The indices a selection held have shifted with the placements that went,
+    // as they do after a step of the history, so it is let go of rather than
+    // left pointing at whatever moved up.
+    if (went) {
+        state.selected = [];
+        clearBuildHistory(state);
+    }
     return went;
 }
 
@@ -1510,7 +1925,8 @@ export function worldSnapshot(state) {
         placements: committedPlacements(state),
         world: worldRows(state),
         start: state.start ? { ...state.start, at: [...state.start.at] } : null,
-        plane: state.plane ?? null
+        plane: state.plane ?? null,
+        conditions: cleanWorldConditions(state.conditions)
     };
 }
 
@@ -1598,7 +2014,13 @@ function applySnapshot(state, snapshot) {
     state.world = snapshot.world.map(own);
     state.start = snapshot.start ? { ...snapshot.start, at: [...snapshot.start.at] } : null;
     state.plane = snapshot.plane ?? null;
+    state.conditions = cleanWorldConditions(snapshot.conditions);
     state.draft = null;
+    // A step back or forward is a different list of placements, so the indices
+    // a selection held may now be other placements or none. Nothing is lost by
+    // letting it go - a selection is never part of the world a step holds - and
+    // a selection that quietly came to hold its neighbours would be.
+    state.selected = [];
     state.kept = null;
     return true;
 }
@@ -1661,14 +2083,14 @@ export function buildSnapSteps(state, sizes = {}) {
  * Refused off a canvas, under a question, with an edit in hand, and for an
  * index the committed list does not hold. Returns true when something changed.
  */
-export function writePlacementField(state, index, field, value) {
+export function writePlacementField(state, index, field, value, run = null) {
     if (!buildModeDrawing(state) || confirmOpen(state) || editPending(state)) return false;
     if (!Number.isInteger(index) || index < 0 || index >= state.placements.length) return false;
 
     const written = withPlacementField(state.placements[index], field, value);
     if (JSON.stringify(written) === JSON.stringify(state.placements[index])) return false;
 
-    markBuildEdit(state);
+    markBuildEdit(state, run);
     state.placements[index] = written;
     if (pickedIndex(state) !== index) return true;
 
@@ -1682,14 +2104,51 @@ export function renamePlacement(state, index, name) {
     return writePlacementField(state, index, 'name', name);
 }
 
-/** Hides the committed placement at `index` from the canvas, or shows it again. */
+/**
+ * Hides the committed placement at `index` from the canvas, or shows it again
+ * - and every other placement selected with it, since the outliner acts on the
+ * whole selection.
+ */
 export function hidePlacement(state, index, hidden = true) {
-    return writePlacementField(state, index, 'hidden', hidden === true);
+    return writeSelectedField(state, index, 'hidden', hidden === true);
 }
 
-/** Locks the committed placement at `index` against Select and Erase, or unlocks it. */
+/**
+ * Locks the committed placement at `index` against Select and Erase, or
+ * unlocks it - and every other placement selected with it.
+ */
 export function lockPlacement(state, index, locked = true) {
-    return writePlacementField(state, index, 'locked', locked === true);
+    return writeSelectedField(state, index, 'locked', locked === true);
+}
+
+/**
+ * Writes one of the outliner's two boxes on a placement, and on every other
+ * placement selected with it.
+ *
+ * **A row outside the selection is written on its own.** The box belongs to the
+ * row it was pressed on, so pressing one on a placement nothing selected with
+ * is the one placement changing; pressing one on a row that is part of the
+ * selection is the selection changing, which is what makes hiding six houses
+ * one press rather than six.
+ *
+ * The name is not written this way, which `renamePlacement` is the whole of:
+ * a name is typed into one field and six placements cannot share one. The two
+ * boxes are the same answer applied to each, and a name is not.
+ *
+ * It is one step of the history however many placements it reached, because it
+ * was one press, so every write after the first joins the first's run.
+ */
+function writeSelectedField(state, index, field, value) {
+    const selected = selectedIndices(state);
+    if (!selected.includes(index)) return writePlacementField(state, index, field, value);
+
+    const run = `outliner:${field}:${index}`;
+    let written = false;
+    for (const each of selected) {
+        if (writePlacementField(state, each, field, value, run)) written = true;
+    }
+    endBuildEditRun(state);
+    return written;
 }
 
 /**
@@ -1780,6 +2239,8 @@ function openCanvas(state, environmentId, kept, world, flight = null) {
     state.toolValues = {};
     state.dropped = state.placements.length;
     // A canvas opens with nothing selected and the lasso on its first tool.
+    state.selected = [];
+    state.clipboard = [];
     state.selection = null;
     state.selectionTool = null;
     state.lassoTool = DEFAULT_LASSO_TOOL;
@@ -1801,6 +2262,7 @@ function openCanvas(state, environmentId, kept, world, flight = null) {
     state.snap = { grid: false, angle: false };
     state.start = cleanStartPoint(flight?.start);
     state.plane = isPlaneId(flight?.plane) || refAsset(flight?.plane) ? flight.plane : null;
+    state.conditions = cleanWorldConditions(flight?.conditions);
     // The environment's own rows and flight as the canvas opened with them,
     // so a change made to them since is something a file loaded over it would
     // replace.
@@ -1853,6 +2315,12 @@ export function chooseBuildTool(state, id) {
     }
 
     state.draft = null;
+    // A selection of several is Select's own - it is what its gumball moves
+    // and what its panel draws the shared rows of - so leaving Select lets go
+    // of it, the way leaving it lets go of a pick. The lasso's region is the
+    // other selection and outlives every tool, because every tool that minds
+    // it works inside it; this one is worked *on*, which is the difference.
+    if (id !== SELECT_TOOL) state.selected = [];
     state.tool = id;
     state.dropper = false;
     state.popup = null;

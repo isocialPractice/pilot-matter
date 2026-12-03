@@ -169,7 +169,7 @@ export class PanelView {
      * `onColor(entry, rgb)` for a colour chosen at a colour row,
      * `onDropper(entry)` for its eye dropper pressed,
      * `onText(id, text, section)` for a section's line of text let go of, and
-     * the outliner's three - `onOutlinerPick(index)`,
+     * the outliner's three - `onOutlinerPick(index, { shift })`,
      * `onOutlinerName(index, text)` and `onOutlinerBox(index, field)`.
      */
     constructor(root, handlers = {}) {
@@ -804,7 +804,10 @@ export class PanelView {
         if (outlined) {
             const index = Number(outlined.dataset.outliner);
             if (button.dataset.outlinerBox) this.handlers.onOutlinerBox?.(index, button.dataset.outlinerBox);
-            else if (button.dataset.outlinerPick) this.handlers.onOutlinerPick?.(index);
+            // `shift` on the row that selects it adds the placement to the
+            // selection or takes it out, exactly as a shifted click on the
+            // canvas does - the row is the other way to the same answer.
+            else if (button.dataset.outlinerPick) this.handlers.onOutlinerPick?.(index, { shift: event.shiftKey === true });
             return;
         }
 

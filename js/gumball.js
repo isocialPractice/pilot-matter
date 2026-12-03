@@ -446,6 +446,157 @@ function keepOnCanvas(value, size) {
     return size > 0 ? wrapOffset(value, size) : value;
 }
 
+// --- More than one at a time --------------------------------------------------------
+
+/**
+ * The handles the gumball on a selection of several placements carries: the
+ * centre, the two ground arrows, the two squares and the blue arc.
+ *
+ * It is the Flat gumball less its blue arrow and less the two arcs that tip a
+ * body over. A selection is moved, turned and scaled on the ground as one
+ * body, and the three left out each ask a question a set of placements has no
+ * answer to: there is no one height to raise, and a set tipped about a ground
+ * axis would stand its members in the air, which nothing here can draw.
+ */
+export const SELECTION_HANDLE_IDS = Object.freeze([
+    'move-uniform', 'move-3', 'move-2', 'scale-x', 'scale-y', 'rotate-blue'
+]);
+
+/** The handles a selection's gumball draws, in the order the art lists them. */
+export function selectionHandles() {
+    return GUMBALL_HANDLES.filter(handle => SELECTION_HANDLE_IDS.includes(handle.id));
+}
+
+/**
+ * Where a selection's gumball stands on the ground, in the canvas's frame: the
+ * middle of its members' own middles, or null for a selection no member of
+ * which is anywhere in particular.
+ *
+ * The middle of the middles rather than the middle of the box round them, so a
+ * mountain and a bench weigh the same: a set's middle moves when a member
+ * moves and not when a member grows, which is what makes the widget stay put
+ * while the set is being scaled through it.
+ */
+export function selectionCentre(placements) {
+    const middles = (placements ?? []).map(gumballCentre).filter(point => point != null);
+    if (middles.length === 0) return null;
+    return {
+        x: middles.reduce((sum, point) => sum + point.x, 0) / middles.length,
+        z: middles.reduce((sum, point) => sum + point.z, 0) / middles.length
+    };
+}
+
+/**
+ * A placement with a drag's changes written onto a copy of it: `config` merged
+ * over what is there, and a `footprint` replacing the old one, which is the
+ * same reading `reviseDraft` makes of the pair. A drag that wrote nothing
+ * leaves a copy exactly as it was.
+ */
+function withChanges(placement, changes) {
+    const next = structuredClone(placement);
+    if (changes == null) return next;
+    if (changes.config != null && Object.keys(changes.config).length > 0) {
+        next.config = { ...next.config, ...structuredClone(changes.config) };
+    }
+    if (changes.footprint !== undefined) {
+        if (changes.footprint == null) delete next.footprint;
+        else next.footprint = structuredClone(changes.footprint);
+    }
+    return next;
+}
+
+/** A placement carried across the ground by `(dx, dz)`, through the one path a drag moves one by. */
+function movedBy(placement, dx, dz, size) {
+    if (!(Math.abs(dx) > 0) && !(Math.abs(dz) > 0)) return structuredClone(placement);
+    return withChanges(placement, dragHandle(placement, 'move-uniform', { ground: { dx, dz } }, { size, snap: {} }));
+}
+
+/** The first of a placement's own handles that scales it, or null for one nothing scales. */
+function scalingHandle(placement) {
+    for (const handle of boundHandles(placement)) {
+        if (handleBinding(handle, placement)?.mode === 'scale') return handle;
+    }
+    return null;
+}
+
+/**
+ * What a drag of a selection's gumball writes: every placement in `placements`
+ * as it stands after the drag, in the order they were handed over, or null for
+ * a handle the selection's gumball does not carry.
+ *
+ * The set is moved, turned and scaled **about its middle as one body**, so the
+ * placements keep their places relative to each other:
+ *
+ * - **A move** carries every member by the same offset. The offset is read off
+ *   the middle, which is also what lands on the snapping grid - snapping each
+ *   member to its own nearest line would pull a row of houses apart.
+ * - **A turn** turns every member where it stands and carries it round the
+ *   middle by the same sweep. A member with no angle of its own - a disc
+ *   footprint, a peak dropped at a point - only travels, which is the whole of
+ *   what turning it could mean.
+ * - **A scale** stretches every member by the same factor and moves its middle
+ *   out from the selection's by that factor. Each member is stretched through
+ *   its own scale handles with `uniform` set, so a peak grows in height as well
+ *   as in girth and a building grows evenly: the factor is the set's, and what
+ *   it reaches is each member's own declaration.
+ *
+ * Every write goes through `dragHandle`, so a value moved here is clamped
+ * exactly where the panel clamps it and a handle bound to nothing on a member
+ * leaves that member alone. `drag` is read as `dragHandle` reads it, and
+ * `centre` is the selection's middle at the press - handed in rather than
+ * worked out again, so a set being moved is measured from where it started.
+ */
+export function dragSelection(placements, handleOrId, drag = {}, { size = 0, snap = {}, centre = null } = {}) {
+    const handle = typeof handleOrId === 'string' ? gumballHandle(handleOrId) : handleOrId;
+    if (handle == null || !SELECTION_HANDLE_IDS.includes(handle.id)) return null;
+
+    const list = Array.isArray(placements) ? placements : [];
+    const middle = centre ?? selectionCentre(list);
+    if (middle == null) return null;
+
+    if (handle.kind === 'centre' || handle.kind === 'arrow') {
+        let dx = Number(drag.ground?.dx) || 0;
+        let dz = Number(drag.ground?.dz) || 0;
+        if (handle.kind === 'arrow') {
+            const direction = GUMBALL_AXES[handle.axis];
+            const reach = dx * direction.x + dz * direction.z;
+            dx = reach * direction.x;
+            dz = reach * direction.z;
+        }
+        const moveX = snapTo(middle.x + dx, snap.grid) - middle.x;
+        const moveZ = snapTo(middle.z + dz, snap.grid) - middle.z;
+        return list.map(placement => movedBy(placement, moveX, moveZ, size));
+    }
+
+    if (handle.kind === 'turn') {
+        const sweep = Number(drag.turn) || 0;
+        // The sweep is snapped once, as the set's own turn, and then every
+        // member turns by it: a member snapped to its own nearest angle would
+        // leave the set no longer rigid.
+        const turn = snap.angle > 0 ? snapTo(sweep * 180 / Math.PI, snap.angle) * Math.PI / 180 : sweep;
+        const cos = Math.cos(turn), sin = Math.sin(turn);
+        return list.map(placement => {
+            const spun = withChanges(placement, dragHandle(placement, 'rotate-blue', { turn }, { size, snap: {} }));
+            const own = gumballCentre(placement);
+            if (own == null) return spun;
+            const ox = own.x - middle.x, oz = own.z - middle.z;
+            return movedBy(spun, (ox * cos - oz * sin) - ox, (ox * sin + oz * cos) - oz, size);
+        });
+    }
+
+    const factor = Math.exp((Number(drag.along) || 0) / SCALE_PIXELS);
+    return list.map(placement => {
+        const scaled = scalingHandle(placement);
+        const grown = scaled == null
+            ? structuredClone(placement)
+            : withChanges(placement, dragHandle(placement, scaled, { along: drag.along, uniform: true }, { size, snap: {} }));
+        const own = gumballCentre(placement);
+        if (own == null) return grown;
+        const ox = own.x - middle.x, oz = own.z - middle.z;
+        return movedBy(grown, ox * (factor - 1), oz * (factor - 1), size);
+    });
+}
+
 /**
  * Turns a press on a handle into a drag, or refuses it. `ctrl` and a press on
  * the centre is left unbound: the art's walkthrough gave it a meaning on one

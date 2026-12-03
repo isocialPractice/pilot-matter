@@ -292,6 +292,12 @@ is for in brackets.
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 | Click (Select) | Pick a Built Element |
+| Shift+Click (Select) | Add to the Selection, or Take It Out |
+| Shift+Drag (Select) | Select Within a Marquee |
+| Delete | Erase the Selection |
+| Alt+Drag a Handle | Leave a Copy Behind |
+| Ctrl+C | Copy the Selection |
+| Ctrl+V | Paste Under the Pointer |
 | Drag (Lasso) | Draw a Selection, or Within One |
 | Shift+Drag (Lasso) | Add to the Selection |
 | Alt+Drag (Lasso) | Cut From the Selection |

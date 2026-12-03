@@ -56,6 +56,8 @@ import { readAsset, assetForFile, assetsUsed, refAsset, ASSET_FILE_LIMIT } from 
 import { OBJECT_TYPE, OBJECT_RANGES } from './objects.js';
 import { readRecipe } from './prefabs.js';
 import { cleanPlacementName, PLACEMENT_NAME_LIMIT } from './outliner.js';
+import { CONDITION_NAMES, cleanWorldConditions, noConditions } from './world-conditions.js';
+import { isPrecipitationId } from './weather-math.js';
 
 /** What a file says it is, so a JSON file that is something else is refused by name. */
 export const ENVIRONMENT_FORMAT = 'pilot-matter.environment';
@@ -78,12 +80,20 @@ export const ENVIRONMENT_NAME_LIMIT = 60;
 
 /** The fields a file may carry at its top, the first three of which it must. */
 export const DOCUMENT_FIELDS = Object.freeze([
-    '$schema', 'format', 'version', 'name', 'savedAt', 'base', 'elements', 'placements', 'start', 'plane', 'assets'
+    '$schema', 'format', 'version', 'name', 'savedAt', 'base', 'elements', 'placements',
+    'start', 'plane', 'conditions', 'assets'
 ]);
 export const DOCUMENT_REQUIRED = Object.freeze(['format', 'version', 'base']);
 
 /** The fields a start point carries in a file. */
 export const START_FIELDS = Object.freeze(['at', 'heading', 'heightFeet']);
+
+/**
+ * The fields the world's own conditions carry in a file, which is every
+ * condition `js/world-conditions.js` declares. Each is optional: a world names
+ * the conditions it sets and leaves the rest to the pilot's settings.
+ */
+export const CONDITION_FIELDS = CONDITION_NAMES;
 
 /** The fields an element's row carries in a file. Its label and note are read off the element. */
 export const ROW_FIELDS = Object.freeze(['id', 'type', 'config', 'base', 'shades']);
@@ -147,6 +157,7 @@ export function environmentDocument(world, { name = '', savedAt = new Date().toI
         placements: (world?.placements ?? []).map(placement => withoutDrawnDeep(structuredClone(placement))),
         ...(start ? { start } : {}),
         ...(isPlaneId(world?.plane) || assets.some(asset => asset.id === refAsset(world?.plane)) ? { plane: world.plane } : {}),
+        ...(noConditions(world?.conditions) ? {} : { conditions: cleanWorldConditions(world.conditions) }),
         ...(assets.length > 0 ? { assets } : {})
     };
 }
@@ -232,6 +243,7 @@ export function readEnvironmentDocument(text) {
         const rows = readRows(document.elements, problems);
         const placements = readPlacements(document.placements, 'placements', problems, true);
         const start = readStart(document.start, problems);
+        const conditions = readConditions(document.conditions, problems);
         const assets = readAssets(document.assets, problems);
         const carried = new Set(assets.map(asset => asset.id));
         const planeAsset = refAsset(document.plane);
@@ -249,6 +261,7 @@ export function readEnvironmentDocument(text) {
                 environment: document.base, placements, world: rows,
                 ...(start ? { start } : {}),
                 ...(document.plane != null ? { plane: document.plane } : {}),
+                ...(noConditions(conditions) ? {} : { conditions }),
                 ...(assets.length > 0 ? { assets } : {})
             },
             name: cleanName(name) || defaultEnvironmentName(document.base),
@@ -283,6 +296,37 @@ function readStart(start, problems) {
         if (start[key] != null && !Number.isFinite(start[key])) problems.push(`start: ${key} is not a number`);
     }
     return cleanStartPoint(start);
+}
+
+/**
+ * The world's own conditions, each held to what it may be, or `{}` for a file
+ * naming none - which is every file written before they existed.
+ *
+ * A condition whose value is not one it can take is named as a problem and the
+ * file is refused, rather than being held to the nearest: a `weather` of
+ * `drizzle` is a world asking for something this build cannot fly, and
+ * quietly flying it clear is worse than saying so. A figure outside its bounds
+ * is clamped, as every range a file sets is.
+ */
+function readConditions(conditions, problems) {
+    if (conditions == null) return {};
+    if (!isObject(conditions)) {
+        problems.push('conditions: not a set of conditions');
+        return {};
+    }
+    for (const key of Object.keys(conditions)) {
+        if (!CONDITION_FIELDS.includes(key)) problems.push(`conditions: ${key} is not a condition a world has`);
+    }
+    for (const key of ['hour', 'fog', 'seaLevel']) {
+        if (conditions[key] != null && !Number.isFinite(conditions[key])) problems.push(`conditions: ${key} is not a number`);
+    }
+    if (conditions.dayTurns != null && typeof conditions.dayTurns !== 'boolean') {
+        problems.push('conditions: dayTurns is not true or false');
+    }
+    if (conditions.weather != null && !isPrecipitationId(conditions.weather)) {
+        problems.push(`conditions: no weather is called ${JSON.stringify(conditions.weather)}`);
+    }
+    return cleanWorldConditions(conditions);
 }
 
 /** The most assets a file may carry. */

@@ -25,6 +25,7 @@ import { getEnvironment, environmentElements } from './environment/presets.js';
 import { cleanStartPoint } from './start-point.js';
 import { isPlaneId } from './planes.js';
 import { refAsset } from './asset-fit.js';
+import { cleanWorldConditions, noConditions } from './world-conditions.js';
 import {
     rangePlaces, label, rowValue, rangeEntryText,
     writeRowValue, stepRow, isTypedRow, typedRowValue, rangeNotice, panelRows, coarseStep
@@ -167,6 +168,12 @@ export function createEditorState(environmentId, runway = false) {
         // is a start where every world's is, in the trainer.
         start: null,
         plane: null,
+        // The world's own conditions kept with what was built - the hour it is
+        // flown at, whether its day turns, its weather, its fog and its sea
+        // level, with every condition the world does not name left out, as
+        // `js/world-conditions.js` holds them. `{}` for a world naming none,
+        // which leaves every one of them to the pilot's settings.
+        conditions: {},
         // The element types the generated world had to hold off the strip, as
         // the strip itself reported them. Filled in by the caller after the
         // ground is built, because only the built ground knows.
@@ -270,6 +277,7 @@ export function keepBuiltWorld(
     state.built = (Array.isArray(placements) ? placements : []).map(placement => structuredClone(placement));
     state.start = cleanStartPoint(flight?.start);
     state.plane = isPlaneId(flight?.plane) || refAsset(flight?.plane) ? flight.plane : null;
+    state.conditions = cleanWorldConditions(flight?.conditions);
     state.typing = null;
     syncEditorEntries(state);
     return state;
@@ -286,6 +294,7 @@ export function releaseBuiltWorld(state) {
     state.built = [];
     state.start = null;
     state.plane = null;
+    state.conditions = {};
     state.chosen = null;
     state.runway = null;
     return state;
@@ -309,7 +318,8 @@ export function keptFlight(state, environmentId) {
     if (state?.environmentId == null || state.environmentId !== getEnvironment(environmentId).id) return {};
     return {
         ...(state.start ? { start: structuredClone(state.start) } : {}),
-        ...(state.plane ? { plane: state.plane } : {})
+        ...(state.plane ? { plane: state.plane } : {}),
+        ...(noConditions(state.conditions) ? {} : { conditions: cleanWorldConditions(state.conditions) })
     };
 }
 
@@ -322,7 +332,8 @@ export function keptFlight(state, environmentId) {
  */
 export function builtWorld(state) {
     if (state?.environmentId == null) return null;
-    if (!(state.built?.length > 0) && state.start == null && state.plane == null) return null;
+    if (!(state.built?.length > 0) && state.start == null && state.plane == null
+        && noConditions(state.conditions)) return null;
     return {
         environment: state.environmentId,
         placements: keptPlacements(state, state.environmentId),
@@ -345,6 +356,19 @@ export function flownStartPoint(state, chosen) {
 export function flownPlane(state, chosen) {
     if (state?.chosen !== getEnvironment(chosen).id) return null;
     return state.plane ?? null;
+}
+
+/**
+ * The conditions a free flight on the settings' chosen world is flown in -
+ * `{}` for a world naming none, which is every generated world and every
+ * build that was kept without setting one.
+ *
+ * Read off the settings' choice the way the start point and the plane are, so
+ * a condition set on one world says nothing about the next world chosen there.
+ */
+export function flownConditions(state, chosen) {
+    if (state?.chosen !== getEnvironment(chosen).id) return {};
+    return cleanWorldConditions(state.conditions);
 }
 
 /**

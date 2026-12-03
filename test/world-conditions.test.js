@@ -1,0 +1,423 @@
+/**
+ * A world's own settings - the hour it is flown at, whether its day turns, its
+ * weather, its fog and its sea level: named on the WORLD section of the
+ * SAVE / LOAD dock, carried in the environment file, and in force over the
+ * pilot's settings for as long as that world is flown.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+    WORLD_CONDITIONS, CONDITION_NAMES, WORLD_CONDITION_RANGES, DAY_HOURS, DEFAULT_HOUR, DEFAULT_FOG,
+    FOG_RANGE, SEA_RANGE, cleanWorldConditions, noConditions, conditionRowValues, conditionsFromRows,
+    conditionClock, flownDay, flownFog, flownWeather, withSeaLevel
+} from '../js/world-conditions.js';
+import {
+    createBuildState, openBuildMode, beginCanvas, chooseBuildTool, startDraft, acceptDraft,
+    buildConditions, worldConditionValues, setWorldConditions, sessionWorld, replacesBuild,
+    undoBuild, redoBuild, loadCanvas, committedPlacements,
+    BUILD_FROM_TITLE
+} from '../js/build-mode.js';
+import {
+    dockContent, canvasElements, CONDITIONS_SECTION, DOCK_CONDITIONS, conditionsStatus
+} from '../js/build-panel.js';
+import { FILES_TOOL } from '../js/build-tools.js';
+import {
+    environmentDocument, readEnvironmentDocument, environmentText, DOCUMENT_FIELDS, CONDITION_FIELDS
+} from '../js/environment-file.js';
+import {
+    createEditorState, keepBuiltWorld, builtWorld, flownConditions, releaseBuiltWorld, editorPlacements
+} from '../js/element-editor.js';
+import {
+    createSettingsState, holdWorldFields, worldFieldHeld, optionHeld, startFieldHeld,
+    syncSettingsEntries, settingsEntries, WORLD_CONDITION_NOTE, FOG_OPTION, WEATHER_OPTION, adjustSetting,
+    OPTION_ENTRY, currentOption
+} from '../js/settings.js';
+import { CYCLE_LENGTH, CYCLE_START } from '../js/day-night.js';
+import { DEFAULT_PRECIPITATION, PRECIPITATION_IDS } from '../js/weather-math.js';
+import { getEnvironment } from '../js/environment/presets.js';
+
+const SCHEMA = JSON.parse(readFileSync(
+    fileURLToPath(new URL('../schemas/environment.schema.json', import.meta.url)), 'utf8'));
+
+// --- The five conditions -------------------------------------------------------
+
+test('every condition is a switch saying whether the world sets it and the value it sets', () => {
+    assert.deepEqual(CONDITION_NAMES, ['hour', 'dayTurns', 'weather', 'fog', 'seaLevel']);
+
+    for (const { name, set } of WORLD_CONDITIONS) {
+        assert.equal(WORLD_CONDITION_RANGES[set].kind, 'toggle', `${set} is a switch`);
+        assert.equal(WORLD_CONDITION_RANGES[set].default, false, 'off, so a world names nothing until it is asked to');
+        assert.deepEqual(WORLD_CONDITION_RANGES[name].when, { [set]: true },
+            `${name} is gated shut behind its own switch, so a value the world is not setting is drawn disabled`);
+    }
+
+    assert.deepEqual(Object.keys(WORLD_CONDITION_RANGES),
+        WORLD_CONDITIONS.flatMap(condition => [condition.set, condition.name]),
+        'and the rows run switch, value, switch, value, as a gated span does');
+});
+
+test('the hour is read in hours and the fog and the sea over the spans their own rows cover', () => {
+    assert.equal(DAY_HOURS, 24);
+    assert.equal(DEFAULT_HOUR, Number((CYCLE_START * 24).toFixed(2)), 'the hour every flight has opened at');
+    assert.deepEqual([WORLD_CONDITION_RANGES.hour.low, WORLD_CONDITION_RANGES.hour.high], [0, 24]);
+    assert.deepEqual([WORLD_CONDITION_RANGES.fog.low, WORLD_CONDITION_RANGES.fog.high], [FOG_RANGE.low, FOG_RANGE.high]);
+    assert.deepEqual([WORLD_CONDITION_RANGES.seaLevel.low, WORLD_CONDITION_RANGES.seaLevel.high], [SEA_RANGE.low, SEA_RANGE.high]);
+    assert.deepEqual(WORLD_CONDITION_RANGES.weather.values, [...PRECIPITATION_IDS],
+        'and the weather offers the conditions the layer declares, so the row cannot name one it has never heard of');
+
+    assert.equal(conditionClock(6.5), '06:30');
+    assert.equal(conditionClock(0), '00:00');
+    assert.equal(conditionClock(23.75), '23:45');
+});
+
+test('a condition is named or not, on its own, and what is not named is left out', () => {
+    assert.deepEqual(cleanWorldConditions({}), {});
+    assert.deepEqual(cleanWorldConditions(null), {});
+    assert.deepEqual(cleanWorldConditions([1, 2]), {}, 'and a list is no set of conditions');
+    assert.equal(noConditions(undefined), true, 'which is every world built before they existed');
+
+    assert.deepEqual(cleanWorldConditions({ weather: 'stormy' }), { weather: 'stormy' },
+        'a world may name one and say nothing about the other four');
+    assert.equal(noConditions({ weather: 'stormy' }), false);
+
+    assert.deepEqual(cleanWorldConditions({ hour: 6.5, dayTurns: false, weather: 'cloudy', fog: 1.5, seaLevel: 20 }),
+        { hour: 6.5, dayTurns: false, weather: 'cloudy', fog: 1.5, seaLevel: 20 });
+});
+
+test('a value outside its bounds is clamped, and one the condition cannot take is dropped', () => {
+    assert.deepEqual(cleanWorldConditions({ fog: 9, seaLevel: -40, hour: 30 }),
+        { fog: FOG_RANGE.high, seaLevel: SEA_RANGE.low, hour: 0 },
+        'an hour held to the day comes round to 0 rather than resting at 24');
+    assert.deepEqual(cleanWorldConditions({ hour: 8.666 }), { hour: 8.67 }, 'and is written to the hundredth');
+
+    assert.deepEqual(cleanWorldConditions({ weather: 'drizzle' }), {},
+        'a condition this build cannot fly is one nobody set, not one held to the nearest');
+    assert.deepEqual(cleanWorldConditions({ dayTurns: 'yes' }), {});
+    assert.deepEqual(cleanWorldConditions({ hour: 'noon', fog: null }), {});
+});
+
+test('the dock reads every row, and reads them back as the conditions the world names', () => {
+    const values = conditionRowValues({ weather: 'stormy' });
+    assert.equal(values.setWeather, true);
+    assert.equal(values.weather, 'stormy');
+    assert.equal(values.setFog, false, 'the switch of a condition the world does not name is off');
+    assert.equal(values.fog, DEFAULT_FOG, 'and its row still reads something, so turning the switch on is no surprise');
+    assert.equal(values.hour, DEFAULT_HOUR);
+    assert.equal(values.dayTurns, true);
+
+    assert.deepEqual(conditionsFromRows(values), { weather: 'stormy' }, 'read back, only the switched-on conditions');
+    assert.deepEqual(conditionsFromRows({ ...values, setFog: true }), { weather: 'stormy', fog: DEFAULT_FOG },
+        'a switch turned on names its condition at whatever the row was showing');
+    assert.deepEqual(conditionsFromRows({ ...values, setWeather: false }), {},
+        'and turned off takes it out of the world while the row keeps its figure');
+    assert.deepEqual(conditionsFromRows(null), {});
+});
+
+// --- What a flight reads them as -----------------------------------------------
+
+test('the day a world is flown on is its hour, and a length of nothing holds it there', () => {
+    assert.deepEqual(flownDay({}), { length: CYCLE_LENGTH, phase: CYCLE_START },
+        'a world naming neither opens where every flight has');
+    assert.deepEqual(flownDay({ hour: 6 }), { length: CYCLE_LENGTH, phase: 0.25 });
+    assert.deepEqual(flownDay({ hour: 6, dayTurns: false }), { length: 0, phase: 0.25 },
+        'a day that does not turn is a length of 0, which is how the sky holds the world at an hour');
+    assert.deepEqual(flownDay({ dayTurns: false }), { length: 0, phase: CYCLE_START });
+});
+
+test('the fog and the weather are the world\'s where it names them and the pilot\'s where it does not', () => {
+    assert.equal(flownFog({}, 0.5), 0.5, 'the setting');
+    assert.equal(flownFog({ fog: 2 }, 0.5), 2, 'and the world outranks it');
+    assert.equal(flownFog({}), DEFAULT_FOG);
+
+    assert.equal(flownWeather({}, 'cloudy'), 'cloudy');
+    assert.equal(flownWeather({ weather: 'stormy' }, 'cloudy'), 'stormy');
+    assert.equal(flownWeather({}), DEFAULT_PRECIPITATION);
+});
+
+test('the sea level sets the world\'s own water and leaves drawn water where its stroke settled', () => {
+    const rows = [
+        { type: 'water', config: { level: 4 } },
+        { type: 'water', config: {}, footprint: { kind: 'disc', x: 0, z: 0, radius: 400 } },
+        { type: 'grass', config: { band: [0, 300] } }
+    ];
+
+    assert.equal(withSeaLevel(rows, {}), rows, 'a world naming no sea level hands the rows straight back');
+    assert.equal(withSeaLevel(rows, null), rows);
+
+    const raised = withSeaLevel(rows, { seaLevel: 40 });
+    assert.equal(raised[0].config.level, 40, 'the sea is the water drawn over the whole world');
+    assert.deepEqual(raised[1], rows[1], 'and a lake drawn through a footprint rests where its ground settled');
+    assert.deepEqual(raised[2], rows[2]);
+    assert.equal(rows[0].config.level, 4, 'the rows handed in are left as they were');
+
+    // A world with no sea of its own is given one, since a row that only ever
+    // set an existing level would read as live and do nothing on Blank Canvas.
+    const dry = [{ type: 'grass', config: { band: [0, 300] } }];
+    assert.deepEqual(withSeaLevel(dry, { seaLevel: 40 }),
+        [dry[0], { type: 'water', config: { level: 40 } }]);
+    assert.deepEqual(withSeaLevel([], { seaLevel: 40 }), [{ type: 'water', config: { level: 40 } }]);
+    assert.deepEqual(withSeaLevel(null, { seaLevel: 40 }), [{ type: 'water', config: { level: 40 } }]);
+    assert.deepEqual(withSeaLevel([rows[1]], { seaLevel: 40 }),
+        [rows[1], { type: 'water', config: { level: 40 } }],
+        'a world whose only water is drawn still has no sea, so it is given one');
+});
+
+// --- The session, the dock and the canvas --------------------------------------
+
+function onCanvas(id = 'river-basin') {
+    const state = createBuildState();
+    openBuildMode(state, BUILD_FROM_TITLE);
+    beginCanvas(state, id);
+    return state;
+}
+
+test('a canvas opens naming no condition, and the WORLD section writes what it names', () => {
+    const state = onCanvas();
+    assert.deepEqual(buildConditions(state), {});
+    assert.deepEqual(buildConditions(createBuildState()), {}, 'and off a canvas there are none to read');
+
+    const values = worldConditionValues(state);
+    assert.equal(setWorldConditions(state, { ...values, setWeather: true, weather: 'stormy' }), true);
+    assert.deepEqual(buildConditions(state), { weather: 'stormy' });
+
+    assert.equal(setWorldConditions(state, { ...values, setWeather: true, weather: 'stormy' }), false,
+        'writing what the world already names is no change');
+    assert.equal(setWorldConditions(createBuildState(), values), false, 'and off a canvas nothing is written');
+});
+
+test('the conditions are part of the world a step of the history holds', () => {
+    const state = onCanvas();
+    const values = worldConditionValues(state);
+    setWorldConditions(state, { ...values, setHour: true, hour: 6 });
+    assert.deepEqual(buildConditions(state), { hour: 6 });
+
+    setWorldConditions(state, { ...values, setHour: true, hour: 18 });
+    assert.deepEqual(buildConditions(state), { hour: 18 });
+
+    undoBuild(state);
+    assert.deepEqual(buildConditions(state), { hour: 6 }, 'a step back is the hour the world had');
+    undoBuild(state);
+    assert.deepEqual(buildConditions(state), {}, 'and back again is the world naming none');
+    redoBuild(state);
+    assert.deepEqual(buildConditions(state), { hour: 6 });
+});
+
+test('a condition named is something a file loaded over the canvas would replace', () => {
+    const state = onCanvas();
+    assert.equal(replacesBuild(state), false, 'nothing built and nothing named');
+
+    setWorldConditions(state, { ...worldConditionValues(state), setFog: true, fog: 2 });
+    assert.equal(replacesBuild(state), true, 'the world has been changed, so a load asks first');
+});
+
+test('the world a session hands over carries its conditions, and a world naming none carries no field', () => {
+    const state = onCanvas();
+    assert.ok(!('conditions' in sessionWorld(state)), 'a world naming none says nothing about them');
+
+    setWorldConditions(state, { ...worldConditionValues(state), setSeaLevel: true, seaLevel: 25 });
+    assert.deepEqual(sessionWorld(state).conditions, { seaLevel: 25 });
+});
+
+test('a world loaded over the canvas brings its conditions with it', () => {
+    const state = onCanvas();
+    assert.equal(loadCanvas(state, {
+        environment: 'highlands', placements: [], world: [], conditions: { weather: 'cloudy', hour: 7 }
+    }, 'Sample Valley'), true);
+    assert.deepEqual(buildConditions(state), { weather: 'cloudy', hour: 7 });
+});
+
+test('the WORLD section is on the SAVE / LOAD dock, between the name and the models', () => {
+    const state = onCanvas();
+    chooseBuildTool(state, FILES_TOOL);
+    const content = dockContent(state);
+
+    const ids = content.sections.map(section => section.id);
+    assert.deepEqual(ids, ['environment', CONDITIONS_SECTION, 'assets'],
+        'the name, the conditions and the models - the three things a file carries that are not ground');
+
+    const section = content.sections.find(each => each.id === CONDITIONS_SECTION);
+    assert.equal(section.kind, DOCK_CONDITIONS);
+    assert.equal(section.heading, 'WORLD');
+    assert.equal(section.rows.length, Object.keys(WORLD_CONDITION_RANGES).length + 0,
+        'one row per switch and one per value');
+    assert.deepEqual(section.rows.map(row => row.name), Object.keys(WORLD_CONDITION_RANGES));
+
+    const gated = section.rows.find(row => row.name === 'weather');
+    assert.equal(gated.live, false, 'a value the world is not setting is drawn disabled');
+    const own = section.rows.find(row => row.name === 'setWeather');
+    assert.equal(own.live, true, 'and its switch is always live');
+});
+
+test('the WORLD section says what it does, and reads the hour back as a clock', () => {
+    const state = onCanvas();
+    chooseBuildTool(state, FILES_TOOL);
+    assert.match(dockContent(state).sections.find(each => each.id === CONDITIONS_SECTION).status.text,
+        /outranks the pilot/);
+
+    setWorldConditions(state, { ...worldConditionValues(state), setHour: true, hour: 6.5 });
+    const status = dockContent(state).sections.find(each => each.id === CONDITIONS_SECTION).status.text;
+    assert.match(status, /06:30/, 'a figure of 6.5 is not an hour anybody reads');
+    assert.equal(conditionsStatus({ setHour: false }).includes(':'), false);
+});
+
+test('the canvas is drawn with the world\'s own sea, so the builder shows the sea the world will have', () => {
+    const state = onCanvas('river-basin');
+    const before = canvasElements(getEnvironment('river-basin'), state);
+    const sea = before.find(row => row.type === 'water' && row.footprint == null);
+    assert.ok(sea, 'the canvas this test uses has a sea');
+
+    setWorldConditions(state, { ...worldConditionValues(state), setSeaLevel: true, seaLevel: 44 });
+    const after = canvasElements(getEnvironment('river-basin'), state);
+    assert.equal(after.find(row => row.type === 'water' && row.footprint == null).config.level, 44);
+
+    // And a canvas with no sea is given one, so the builder draws the flood a
+    // pilot has just asked for rather than nothing at all.
+    const blank = onCanvas('blank-canvas');
+    assert.equal(canvasElements(getEnvironment('blank-canvas'), blank)
+        .some(row => row.type === 'water'), false, 'Blank Canvas has no water of its own');
+    setWorldConditions(blank, { ...worldConditionValues(blank), setSeaLevel: true, seaLevel: 40 });
+    assert.equal(canvasElements(getEnvironment('blank-canvas'), blank)
+        .find(row => row.type === 'water')?.config.level, 40);
+});
+
+// --- The file and the schema ---------------------------------------------------
+
+test('the file carries the conditions a world names, between its plane and its models', () => {
+    assert.deepEqual(DOCUMENT_FIELDS.slice(-3), ['plane', 'conditions', 'assets']);
+    assert.deepEqual(CONDITION_FIELDS, CONDITION_NAMES);
+
+    const bare = environmentDocument({ environment: 'highlands', placements: [], world: [] });
+    assert.ok(!('conditions' in bare), 'a world naming none writes no field, as it always did');
+
+    const document = environmentDocument({
+        environment: 'highlands', placements: [], world: [],
+        conditions: { hour: 6.5, dayTurns: false, weather: 'stormy', fog: 1.5, seaLevel: 30 }
+    });
+    assert.deepEqual(document.conditions, { hour: 6.5, dayTurns: false, weather: 'stormy', fog: 1.5, seaLevel: 30 });
+
+    const read = readEnvironmentDocument(environmentText(document));
+    assert.equal(read.ok, true, read.problems.join('; '));
+    assert.deepEqual(read.world.conditions, document.conditions, 'and reads back exactly what was written');
+
+    const old = readEnvironmentDocument(environmentText(bare));
+    assert.equal(old.ok, true);
+    assert.ok(!('conditions' in old.world), 'a file written before they existed brings none');
+});
+
+test('a file naming a condition it cannot take is refused whole, with the condition named', () => {
+    const document = environmentDocument({ environment: 'highlands', placements: [], world: [] });
+
+    const wrong = readEnvironmentDocument(environmentText({ ...document, conditions: { weather: 'drizzle' } }));
+    assert.equal(wrong.ok, false);
+    assert.ok(wrong.problems.some(problem => /conditions: no weather is called "drizzle"/.test(problem)), wrong.problems.join('; '));
+
+    const extra = readEnvironmentDocument(environmentText({ ...document, conditions: { season: 'winter' } }));
+    assert.equal(extra.ok, false);
+    assert.ok(extra.problems.some(problem => /conditions: season is not a condition a world has/.test(problem)));
+
+    const kind = readEnvironmentDocument(environmentText({ ...document, conditions: { hour: 'noon' } }));
+    assert.equal(kind.ok, false);
+    assert.ok(kind.problems.some(problem => /conditions: hour is not a number/.test(problem)));
+
+    const turns = readEnvironmentDocument(environmentText({ ...document, conditions: { dayTurns: 'yes' } }));
+    assert.equal(turns.ok, false);
+    assert.ok(turns.problems.some(problem => /conditions: dayTurns is not true or false/.test(problem)));
+
+    const list = readEnvironmentDocument(environmentText({ ...document, conditions: [1] }));
+    assert.equal(list.ok, false);
+    assert.ok(list.problems.some(problem => /conditions: not a set of conditions/.test(problem)));
+});
+
+test('a figure a file sets outside its bounds is clamped, as every range a file sets is', () => {
+    const document = environmentDocument({ environment: 'highlands', placements: [], world: [] });
+    const read = readEnvironmentDocument(environmentText({ ...document, conditions: { fog: 9, seaLevel: 9000 } }));
+    assert.equal(read.ok, true, read.problems.join('; '));
+    assert.deepEqual(read.world.conditions, { fog: FOG_RANGE.high, seaLevel: SEA_RANGE.high });
+});
+
+test('the schema names every condition, and nothing the file does not read', () => {
+    assert.deepEqual(Object.keys(SCHEMA.properties), DOCUMENT_FIELDS);
+    assert.deepEqual(Object.keys(SCHEMA.properties.conditions.properties), CONDITION_NAMES);
+    assert.equal(SCHEMA.properties.conditions.additionalProperties, false);
+    assert.deepEqual(SCHEMA.properties.conditions.properties.weather.enum, [...PRECIPITATION_IDS]);
+    assert.deepEqual(
+        [SCHEMA.properties.conditions.properties.fog.minimum, SCHEMA.properties.conditions.properties.fog.maximum],
+        [FOG_RANGE.low, FOG_RANGE.high]);
+    assert.deepEqual(
+        [SCHEMA.properties.conditions.properties.seaLevel.minimum, SCHEMA.properties.conditions.properties.seaLevel.maximum],
+        [SEA_RANGE.low, SEA_RANGE.high]);
+    assert.deepEqual(
+        [SCHEMA.properties.conditions.properties.hour.minimum, SCHEMA.properties.conditions.properties.hour.maximum],
+        [0, DAY_HOURS]);
+});
+
+// --- Kept with the build, and flown --------------------------------------------
+
+test('the editor keeps a world\'s conditions with its build and hands them back to a flight on it', () => {
+    const state = createEditorState('highlands');
+    assert.deepEqual(flownConditions(state, 'highlands'), {}, 'nothing kept names nothing');
+
+    keepBuiltWorld(state, 'highlands', false, [], 'highlands', null, { conditions: { weather: 'stormy', hour: 6 } });
+    assert.deepEqual(flownConditions(state, 'highlands'), { weather: 'stormy', hour: 6 });
+    assert.deepEqual(builtWorld(state).conditions, { weather: 'stormy', hour: 6 },
+        'and the builder goes back to the world with them on it');
+
+    assert.deepEqual(flownConditions(state, 'river-basin'), {},
+        'a condition set on one world says nothing about the next world chosen');
+
+    releaseBuiltWorld(state);
+    assert.deepEqual(flownConditions(state, 'highlands'), {});
+});
+
+test('a world whose only change is a condition is still a built world to go back to', () => {
+    const state = createEditorState('highlands');
+    keepBuiltWorld(state, 'highlands', false, [], 'highlands', null, { conditions: { fog: 2 } });
+    assert.ok(builtWorld(state) != null,
+        'nothing was placed, but the world is no longer the preset as it is');
+    assert.deepEqual(editorPlacements(state).length > 0, true, 'and its ground is still the preset\'s');
+});
+
+// --- The rows the world outranks -----------------------------------------------
+
+test('a row the world is setting is drawn locked, under a note saying the world set it', () => {
+    const state = createSettingsState(null);
+    assert.equal(worldFieldHeld(state, FOG_OPTION), false);
+
+    assert.equal(holdWorldFields(state, [FOG_OPTION, WEATHER_OPTION]), true);
+    assert.equal(worldFieldHeld(state, FOG_OPTION), true);
+    assert.equal(optionHeld(state, FOG_OPTION), true);
+    assert.equal(startFieldHeld(state, FOG_OPTION), false, 'held by the world, not by a start point');
+
+    const fog = state.entries.find(entry => entry.kind === OPTION_ENTRY && entry.id === FOG_OPTION);
+    assert.equal(fog.locked, true);
+    assert.equal(fog.note, WORLD_CONDITION_NOTE);
+
+    assert.equal(holdWorldFields(state, [FOG_OPTION, WEATHER_OPTION]), false, 'holding the same rows is no change');
+    assert.equal(holdWorldFields(state, []), true);
+    assert.equal(state.entries.find(entry => entry.id === FOG_OPTION).locked, false);
+    assert.notEqual(state.entries.find(entry => entry.id === FOG_OPTION).note, WORLD_CONDITION_NOTE,
+        'and let go, the row is its own description again');
+});
+
+test('a held row cannot be stepped, so the world has the last word while it is flown', () => {
+    const state = createSettingsState(null);
+    const was = currentOption(state, FOG_OPTION);
+    holdWorldFields(state, [FOG_OPTION]);
+
+    assert.equal(adjustSetting(state, FOG_OPTION, 1), null, 'a press at it moves nothing');
+    assert.equal(currentOption(state, FOG_OPTION), was);
+
+    holdWorldFields(state, []);
+    assert.notEqual(adjustSetting(state, FOG_OPTION, 1), null, 'and let go, it steps again');
+});
+
+test('a condition with no row on the panel holds nothing, there being nothing there to outrank', () => {
+    const state = createSettingsState(null);
+    assert.equal(holdWorldFields(state, ['hour', 'seaLevel', 'dayTurns']), false,
+        'none of the three is an option the panel offers');
+    assert.deepEqual(state.heldWorld, []);
+    assert.ok(settingsEntries().every(entry => entry.id !== 'hour'));
+    syncSettingsEntries(state);
+});
