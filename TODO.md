@@ -131,6 +131,81 @@ from, so its context survives being archived.
     held row, `#settings-options` among them, so the next list to gain one is
     caught rather than shipped undimmed.
   - From: UI/UX Override - A world's own conditions
+- [ ] A paste handed a point as a list is taken rather than refused, and lands
+  where the copy was taken from
+  - **Issue**: `js/build-mode.js:1153`, the guard in `pasteClipboard`, reads
+    `if (!Array.isArray(point) && !(Number.isFinite(point?.x) &&
+    Number.isFinite(point?.z))) return 0;`. The first clause is the wrong way
+    round: a list is refused only when it is *also* not an `{ x, z }`, which
+    it never is, so `pasteClipboard(state, [1200, -400], ...)` passes the
+    guard. `point.x` is then undefined, `dx` and `dz` are `NaN`, and
+    `dragSelection` reads them back through `Number(drag.ground?.dx) || 0`, so
+    the paste goes down at the middle the copy was taken from and reports its
+    count as though it had landed under the pointer. Run against the modules:
+    a peak copied at `x: 100, z: -200` and pasted with `[1200, -400]` returns
+    1 and keeps `{ kind: 'disc', x: 100, z: -200, radius: 600 }`. Nothing on
+    the page reaches it - `pasteSelection` in `js/main.js` hands over
+    `{ x, z }`, and `pickCanvasPoint` answers in that shape - so this is the
+    guard being wrong rather than a paste being wrong today. It matters because
+    `[x, z]` is the shape this repository carries a point in everywhere else:
+    `state.start.at` is a pair, `config.at` is a pair, and the next caller to
+    hand one over is refused by nothing.
+  - **Goal**: `if (Array.isArray(point) || !(Number.isFinite(point?.x) &&
+    Number.isFinite(point?.z))) return 0;`, so a list is refused by name, which
+    is what the clause was written to do. Decide whether it should instead be
+    *read* - `[x, z]` taken as a point, the way `placeStartPoint` in
+    `js/start-point.js` takes its `at` - and say which in the comment over the
+    guard, since a point in two shapes
+    with one refused is the reading a later caller will get wrong again. Hold
+    it in `test/multi-select.test.js`, beside `and nowhere is no point`, which
+    already pins `pasteClipboard(state, null)` at 0.
+  - From: UI/UX Override - A world's own conditions
+- [ ] `Sky.setDay`'s docstring claims a guard that is not in it
+  - **Issue**: `js/sky.js:152` reads "Nothing changes for a day already on that
+    pair, so a setting applied for any other reason does not put the sun back
+    where the world started." `setDay` has no such test: it runs
+    `this.cycle = createDayNight({ length: ..., phase })` every call, so a
+    second call with the pair it is already on puts the phase back to the
+    `phase` it is handed. Handed `this.cycle.phase`, as the default does, that
+    is a no-op; handed the pair a world named, as `applyWorldDay` in
+    `js/main.js` hands it, it rewinds the day to the world's own hour however
+    far the flight has flown. The guard the sentence describes is
+    `applyWorldDay`'s `if (this.worldDay === key) return;`, in the caller and
+    not here, and `setDay` names neither it nor the caller. A reader given this
+    docstring has been told the method is safe to call on every settings
+    change, which is the one thing `applyWorldDay` exists to stop.
+  - **Goal**: say what `setDay` does - sets the pair, every call - and name
+    where the once-per-world reading lives, so the two accounts are one
+    sentence apart rather than contradicting. Nothing in the code has to move:
+    the guard is in the right place, because only the caller knows which world
+    is being flown. Comment text in `js/sky.js` only, and no assertion to add.
+  - From: UI/UX Override - A world's own conditions
+- [ ] The reason a pick carries no `DUPLICATE` is one the code contradicts
+  - **Issue**: `js/build-panel.js:878`, the comment over a pick's two dock
+    answers, says `DUPLICATE` and `ERASE` are the selection's because "a
+    duplicate taken here would copy the placement as committed rather than as
+    the panel has it, which is a copy of something the pilot is no longer
+    looking at". It would not. `duplicateSelected` in `js/build-mode.js` reads
+    its placements through `selectedPlacements`, which reads
+    `pickablePlacements` - the draft stood in for the placement it replaces -
+    and whose own docstring at `js/build-mode.js:888` says exactly why: "a
+    selection of one read off the committed list would be the placement before
+    the panel moved it - which is what a copy taken of it would then be a copy
+    of". So a pick's indices are `[picked]`, `selectedPlacements` hands back the
+    draft, and a duplicate taken on a pick copies it as the panel has it.
+    Reproduced against the modules: a peak picked, its footprint revised to
+    `x: 900` without being accepted, then `duplicateSelected` - the copy is at
+    `x: 900`, not the `x: 100` it was committed at. The two comments are one
+    module and the other, each giving the opposite account of the same call.
+  - **Goal**: the real reason the two answers are the selection's, or the
+    answers offered on a pick as well. Both are defensible - `Alt` with a
+    handle already duplicates a pick, through the same call, so the panel
+    refusing what the key allows is the inconsistency - and whichever is
+    chosen, the comment has to stop giving a reason `selectedPlacements`
+    refutes. If the answers do move onto a pick, `test/build-panel.test.js:327`
+    pins a pick's answers at `[DOCK_ACCEPT, DOCK_CANCEL]`, so that assertion is
+    what has to be rewritten to the new state.
+  - From: UI/UX Override - A world's own conditions
 
 ## Game UI/UX
 

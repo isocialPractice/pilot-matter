@@ -5,9 +5,9 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 43 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 44 earlier entries in `CHANGELOG-2026.md`, newest first.
 
-## [Unreleased]
+## [1.0.0-alpha.1.68.0] - 2026-12-03
 
 The three sentences the last turn's own comments got wrong about the suite it
 had just added to, in the file a reader of those assertions reads first, the
@@ -21,6 +21,110 @@ settling turn saw and left: the grade notification, safe only because a
 different composer stripped the character that would have broken it. Then the
 per-item account that instance's own item reached `## Complete` without, and
 the count the review which queued that account read the wrong way round.
+
+Then the three Editor Workflow and Starter Worlds items the last refill
+queued, and the one thing all three turn on: more than one placement selected
+at a time. Select's pick was one placement held as the edit in hand, which is
+why the gumball moved one thing, the dock drew one thing's rows and the
+outliner lit one row. A selection of several is now its own list beside that
+pick, the two never both filled, and the gumball, the dock, the outliner,
+Erase and a new clipboard all read it through one function. Then the copies
+that only make sense once a set can be held - a copy left behind by `Alt`,
+`Ctrl+C` and `Ctrl+V`, and `Delete` - and the world's own conditions, which
+take the hour, the weather, the fog and the sea out of the pilot's settings
+for as long as a built world is the world being flown.
+
+### Added
+
+- **Select more than one.** `Shift+Click` adds the placement under it to the
+  selection or takes it out; a `Shift` drag draws a marquee and selects every
+  placement whose own square of screen it overlaps, and `Escape` in the middle
+  of one lets it go as it does any other drag on the canvas. A selection of one
+  *is* the pick, held as the edit in hand with its own rows and its accept and
+  cancel, and one that comes back down to one becomes the pick again - so there
+  is one description of what is selected and never two that could disagree.
+  `selectedIndices` is where the two fields are read as one selection, and
+  `js/build-select.js` carries the marquee: `screenRect`, `rectsOverlap`,
+  `placementScreenRect` and `marqueeIndices`, the last two handed the page's
+  own projection so what a marquee reaches can be unit tested in Node. The
+  shifted left press was free to take: the camera's gesture table gives
+  Select's plain left press to the orbit and takes no shifted left press at
+  all.
+- **The gumball on a selection**, which moves, turns and scales it about its
+  middle as one body. `SELECTION_HANDLE_IDS`, `selectionHandles`,
+  `selectionCentre` and `dragSelection` in `js/gumball.js`: the Flat gumball
+  less its blue arrow and its two ground arcs, which ask a question a set of
+  placements has no answer to. A move carries every member by the same offset
+  and it is the *middle* that lands on the snapping grid; a turn turns each
+  member where it stands and carries it round the middle; a scale stretches
+  each through its own scale handles with `uniform` set and moves its middle
+  out from the selection's. Every write goes through `dragHandle`, so a value
+  moved on a selection is clamped exactly where the panel clamps it, and a
+  whole drag is one step of the history through the run the press opens.
+- **The rows a selection shares**, `sharedRanges` and `selectionHolderFor` in
+  `js/build-panel.js`, drawn under `SELECTED N PLACEMENTS` as `DOCK_SELECTION`.
+  A range is shared only where every member declares it under the same name
+  *with the same declaration*, since two elements can both declare a density
+  and mean a different span by it. The rows read the first member's values and
+  the row that moved is applied to each, through `reviseSelected` - that row
+  and no other, since the holder the panel is drawn from reads one member, and
+  handing the whole of it over would put the rest of the selection on that
+  member's figures for every row they share. No accept and no
+  cancel: a selection has no draft standing on it, so a row is a change to the
+  world at once with `UNDO` to take it back. `DUPLICATE` and `ERASE` sit under
+  them, because an answer that exists only as a key is one half the pilots
+  never find.
+- **Duplicate, copy and paste.** `js/build-clipboard.js` says what a copy is:
+  a clone with a stream of its own, since a mountain copied beside its original
+  would otherwise be the same peak to the metre, and its name numbered one past
+  the highest number any name on that stem already carries. `Alt` held as a
+  gumball handle is pressed leaves a copy where each selected placement stands
+  and carries the originals off them; `Ctrl+C` takes the selection onto the
+  canvas's own clipboard and `Ctrl+V` puts it down with its middle under the
+  pointer, keeping the set's shape, snapping a pasted road, and selecting what
+  it put down; `Delete` takes the selection away as one step. The two
+  combinations are declared as `COPY_COMBOS` and `PASTE_COMBOS` so the control
+  list reads them off the same table the canvas answers to.
+- **A world's own conditions** - `js/world-conditions.js`, and a `WORLD`
+  section of the `SAVE / LOAD` dock between the world's name and its models.
+  Five of them, each named or left to the pilot's settings on its own: the
+  `HOUR` a flight on it opens at, whether its `DAY TURNS`, its `WEATHER`, its
+  `FOG` and its `SEA LEVEL`. Each is a pair of rows, a switch and the value it
+  gates, which is the only shape that can say "leave this alone" - every value
+  a condition can take is a value somebody might mean, and one switch over the
+  whole section would have a world wanting a storm setting the fog too. They
+  are carried in the environment file under `conditions`, named in
+  `schemas/environment.schema.json`, kept with what the builder keeps, and put
+  back by a step of the history.
+
+### Changed
+
+- **The outliner acts on the whole selection.** Either of a row's two boxes,
+  pressed on a row that is part of the selection, hides or locks every selected
+  placement as one step; pressed on a row outside it, the one row. A name is
+  not written that way - six placements cannot share one typed field. Every
+  selected row is lit rather than only the pick, which is the one place a pilot
+  can see which they are, and `Shift` on a row is the shifted click reached
+  from the list.
+- **The fog, the weather and the day are read off the world being flown
+  first**, falling back to the pilot's settings - `flownFog`, `flownWeather`
+  and `flownDay`, applied through `applyWorldConditions` in `js/main.js`. A
+  world naming an hour opens at it and one whose day does not turn is held
+  there, through a new `Sky.setDay`. The settings panel draws each row a flown
+  world is setting locked under *set by the world being flown*, through
+  `holdWorldFields`, as a world's start point already holds the start rows it
+  answers. A game mode brings its own world and its own conditions, so the
+  panel's world has nothing to say about one.
+- **A world's sea level is ground rather than a setting**, so it is applied
+  where the elements are: `withSeaLevel` sets the level of the world's own sea
+  and gives a world without one a sea, since "the sea rests at 40" is a thing a
+  pilot can mean on flat ground as readily as on a coast. Drawn water is left
+  where its stroke settled. It is the one condition the canvas shows as it is
+  set, so the builder draws the sea the world will have.
+- The builder's control list gains six rows - the shifted click and drag,
+  `Delete`, `Alt` with a handle, and the two clipboard combinations - carried
+  line for line into `CHEATSHEET.md`, `docs/cheatsheet.html` and
+  `docs/controls/index.html`.
 
 ### Internal
 
@@ -226,6 +330,35 @@ test's own `expandedInsideBlock` over the same region: three lines there, none
 now. The three readings behind its account are that one, `git log -S` over
 `TODO.md` for the commit the item arrived in, and the zip entry's own length
 and stamp for the copy the override cited and which no longer exists.
+
+- Held in Node by the new `test/multi-select.test.js`, 40 assertions over the
+  two selection items, and `test/world-conditions.test.js`, 25 over the third,
+  with nine pins added to `test/page.test.js` for the wiring and
+  `test/controls-help.test.js` and `test/save-load.test.js` brought up to date.
+  2,698 tests pass. A mutation run of 46 exact-string mutants caught all 46,
+  after four survivors showed that the selection's read-side filter, its
+  one-member reading, and the two places a selection is let go of when the
+  placements under it move were all untested. The prune in `writeSelectedField`
+  was taken out for it, so the filter in `selectedIndices` is the one place the
+  rule is enforced and the only place it has to be held, and three cases were
+  added for the readings the survivors named.
+- Settled in Chromium in 35 checks on one page: three buildings placed,
+  shift-clicked, marqueed, dragged by the selection's gumball as one body, read
+  off the dock's shared rows, duplicated, copied, pasted and erased; then the
+  five conditions set on `SAVE / LOAD`, written to a file and read back, and
+  the world flown in them - phase 0.271 for 06:30, the day held still, the fog
+  at 1.5, the sea resting at 40, and the panel holding its fog and weather
+  rows.
+- The review corrected two of the above before it shipped. **A row of the
+  selection's panel wrote every row the members share**, not the one that
+  moved: `applyDockValue` handed `reviseSelected` the whole holder, and that
+  holder reads the first member, so stepping `GIRTH` on two mountains of
+  different heights put the second one's `count` and `height` on the first
+  one's figures as well. It is handed the row that moved alone now.
+  **`Escape` in the middle of a marquee asked to leave the canvas** rather
+  than letting the marquee go, because the marquee was the one drag left off
+  the list the leave key steps out of first - which is the rule the comment
+  over that list states.
 
 ## [1.0.0-alpha.1.67.5] - 2026-11-25
 
@@ -6229,87 +6362,3 @@ list is still there, one row down the panel.
   axis settings reaching the tilt input, whether tilt flies at all, the tilt
   deadzone, which controls end a level off, the two keys that are not control
   surfaces, and whether the reference list is remembered open.
-
-## [1.23.0-alpha] - 2026-10-03
-
-A canyon run is held under the lid of its first cut as well as over the ground
-beneath it, which is the half of that guard that was never written. The other
-three are readings that agreed with the code without being able to disagree
-with it: the lid rule was pinned by two bounds a materially different rule
-cleared more generously, and the landing that closes a circuit was matched
-against a method body rather than against the guard inside it.
-
-### Added
-
-- **`HEADROOM_SAMPLES` is published through `js/api/index.js`.** The constant
-  was exported from `js/corridor.js` and read by the suite, and the entry point
-  a host imports did not carry it. Documenting it is what surfaced that: the
-  check in `test/docs.test.js` holds every name the reference presents as an
-  export to one the API actually publishes, and it refused the row until the
-  export was there.
-
-### Fixed
-
-- **A run opens under the lid of its first cut, not only over the ground.**
-  `corridorOpening` in `js/game-modes.js` put the aircraft at
-  `Math.max(first.floor, ground) + margin`, which is the floor side of a guard
-  with no ceiling side: the ground at the opening raises the height wanted and
-  leaves the lid where it is, so ground standing higher over the cut's floor
-  than half the cut's air opens the run above the ceiling it is meant to be
-  flown under, with the first section already failed. The two are now a band,
-  `Math.min(first.ceiling - OPENING_CLEARANCE, ...)`, and the clearance is half
-  of `MIN_HEADROOM` rather than a figure of its own - no cut is laid with less
-  air in it than `MIN_HEADROOM`, so the cap can never ask for a height below
-  the cut's own floor. Flown as it stood, all four stages were fine; `THE SLOT`
-  opened 22.1 units under its first lid against a margin of 115.0, and the
-  remaining 22.9 was the seed's to spend.
-- **A band held at both edges, so the cap cannot lower a run into the hill
-  behind its first cut.** `MIN_HEADROOM` bounds the lid against the ground
-  *under the cut*, and the opening is a whole spacing back from that cut, so
-  nothing holds the ground at the opening below the same lid. Where it stands
-  within `OPENING_CLEARANCE` of that lid, the band the entry above describes
-  has no width left and lowering to the lid put the aircraft underground: with
-  `GROUND_CLEARANCE` at 5 units and the opening flying at 105 knots, that is a
-  wreck on the frame the pilot is handed rather than a stage. The opening is now
-  held `OPENING_CLEARANCE` over whichever is higher of the cut's floor and the
-  ground beneath it as well as that far under the lid, and where the two cannot
-  both be met the ground takes it - a run opened over its first lid has the
-  whole spacing in which to come down. Reachable on the stages as they ship
-  rather than only in principle: over the preset `CANYON RUN` draws its ground
-  from, `THE SLOT` opened below the terrain on 204 of the first 400 world seeds
-  and by as much as 453 units, and `THE RIM` on 29 of them. The mode's own seed
-  is not one of them, which is why the suite stayed green.
-- **The lid rule is pinned against itself rather than against bounds it
-  clears.** `test/corridor.test.js` read the lid three ways and none of them
-  separated `Math.max(floor + plan.ceiling, crest + MIN_HEADROOM)` from the
-  rule that measures both halves off the crest - the level-ground case runs
-  where `crest === floor` and every candidate agrees, and the other two assert
-  floors the crest version clears more generously while standing hundreds of
-  units too high on the steeper cuts. Substituting it ran the suite green. A
-  case over rolling and over steep ground now asserts the formula itself, with
-  a count on each side so both halves of the `Math.max` are shown to win
-  somewhere.
-- **The landing that closes a circuit is matched inside the guard that counts
-  it.** `the landing closes the final leg, and reports the circuit with it` in
-  `test/pattern.test.js` matched `this.closeFinalLeg();` against the whole
-  `onLanding` body under a message about the guard, so it said nothing about
-  where in the method the call sat. Moved above
-  `if (recordLanding(this.run, runway))` it still matched, and a landing the
-  run refuses by design - the takeoff roll, or a pass down the strip left by a
-  go-around - would have closed `FINAL` and reported a circuit the pilot never
-  flew out. The span is now bounded to the guard with `[^}]*?`, the way
-  `test/input-map.test.js` bounds its spans.
-- **Two enumerations in `docs/api.md` carry what was added to them.** The leg
-  shape gains `onStrip`, the one field a host has to read to draw a circuit
-  without standing a mast on the runway, and which the prose two paragraphs
-  below already described; the corridor module's constants row gains
-  `HEADROOM_SAMPLES` and a phrase saying what it is. Both propagate to
-  `docs/api-reference.html`. The `1.22.0-alpha` entry's sentence about
-  `patternScore` was also missing its last word.
-- **A dash that began a line is no longer read as a bullet.** The new
-  `stageStart` paragraph in `docs/api.md` wrapped a parenthetical so that its
-  closing ` - ` fell at the start of a line, which is a list marker in
-  markdown: `tools/build-api-reference.mjs` split the paragraph there and
-  `docs/api-reference.html` shipped a sentence ending mid-clause with no stop,
-  followed by a one-item `<ul>` opening with the word "and". Reflowed so the
-  dashes sit inside their lines, and the page regenerated.
