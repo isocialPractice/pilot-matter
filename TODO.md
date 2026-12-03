@@ -13,35 +13,124 @@ time, by the plan items rule in `.claude/constants.md`.
 
 ## Current
 
-The work queued for the next run, copied here from the roadmap sections below.
-Each item carries a nested `From:` line recording the section it came from, so
-its context survives being archived.
+The work queued for the next run, moved here from the roadmap sections
+below. Each item carries a nested `From:` line recording the section it came
+from, so its context survives being archived.
 
-- [ ] **Select more than one**: `Shift+Click` adds a placement to the
-  selection or takes it out, a drag on empty ground draws a marquee that
-  selects what it reaches, and the gumball moves, turns and scales the
-  selection about its middle as one
-  - The dock shows the rows the selection's placements share, a change applied
-    to each. Erase and the outliner act on the whole selection. Shift already
-    places a road free under Insert City; the two never meet, since Select is
-    its own tool.
-  - After: The outliner
+- [ ] **Dock Label Column 2**: the two 19 character labels still read as two
+  lines under a mouse, where the fix for a finger does not reach
+  - **Issue**: the label column was given the whole row under
+    `@media (pointer: coarse)`, which settles every label a finger meets. A
+    mouse is not in that block, so `.dock-row` keeps `1fr 24px 84px 24px` and
+    the label keeps the 130 px the row's three fixed columns and its three
+    gaps leave it. `BUILDING HEIGHT MIN` and `BUILDING HEIGHT MAX` want 144.4
+    px at 7.602 a character, so both read as two lines there. Measured in
+    Chromium at 1280 x 800 on `LAKESIDE` with every `WORLD:` section open:
+    the 76 other labels Select writes are one line, nothing is cut, and the
+    row grows from 18 px to 24 to hold the second line rather than clipping
+    it. This is the older half of the defect the coarse fix was queued for,
+    and the only half left.
+  - **Goal**: decide whether a mouse should pay for it, and record the
+    decision either way rather than leaving the column undescribed. The row
+    is 18 px under a mouse against 32 under a finger, so giving the label its
+    own line there costs proportionally more and buys less: a 24 px row that
+    reads correctly is not the same defect as a label that cannot be read.
+    The three other ways are the same ones the coarse column had - restore
+    the label's 16 px by narrowing something else, drop the label's
+    letter-spacing to 0 and take 19 characters to 125.4 px, or keep the wrap
+    and say so in the comment over the rule. The assertion in
+    `every label the dock can write fits the column a finger is given` records
+    the shortfall today and fails when it is settled, which is the prompt to
+    close this item; whatever is chosen, that line is what has to be rewritten
+    to the new state.
+  - From: Interactive Build Mode `->` Closing the Builder's Gaps
+- [ ] `ctrl-holds-select`: Holding `Ctrl` on a canvas reaches Select without leaving the live tool
+  - **Issue**: Select is only reached by pressing its tile in the palette, so
+    picking a placement in the middle of a stroke or a run of road costs two
+    presses to leave the tool and two to come back. `SELECT_TOOL` is named in
+    `js/build-tools.js` and the live tool is `state.tool` in
+    `js/build-mode.js`, written by a palette press in `js/main.js` and by
+    nothing else: no held modifier on a canvas reads as a tool of its own.
+  - **Goal**: `Ctrl` held on a canvas makes Select live for as long as it is
+    down, and puts the tool that was live back when it is released, so a pick
+    costs one press. The hold is a field beside `state.tool` rather than a
+    write over it, so the tool it interrupted is not lost, and `canvasCursor`
+    in `js/main.js` and the dock both follow whichever is live. The builder's
+    undo and redo are `Ctrl+Z` and `Ctrl+Y` in `js/build-history.js`, and
+    `Ctrl+C` and `Ctrl+V` are queued for Duplicate, copy and paste, so the hold
+    stands only while no other key goes down with it. A switch for it and the
+    key it is held on go in `js/builder-settings.js` under a heading of their
+    own, and it gains a row in `js/controls-help.js`, mirrored in
+    `CHEATSHEET.md`, `docs/cheatsheet.html` and `docs/controls/index.html`.
+  - **Done when**: A test holds the key, reads Select live, releases it and
+    reads the first tool back; a second holds the key with `Z` and reads an
+    undo rather than a tool change; and the control list test holds the new row
+    across the four files.
   - From: Interactive Build Mode `->` Editor Workflow
-- [ ] **Duplicate, copy and paste**: `Alt` held while dragging the gumball
-  leaves a copy behind, as engines' editors do; `Ctrl+C` and `Ctrl+V` copy the
-  selection and paste it under the pointer; `Delete` takes the selection away
-  - A copy is a new placement with an id of its own and its name numbered; a
-    pasted road snaps as a placed one does.
-  - After: Select more than one
+- [ ] `tool-hot-keys`: A key of its own for each tool on the palette
+  - **Issue**: Every tool is chosen by pointing at its tile. `BUILD_TOOLS` in
+    `js/build-tools.js` lists them in palette order and `js/build-palette.js`
+    draws the marks, but nothing on a canvas answers a key with a tool:
+    `BUILD_HELP_ROWS` in `js/controls-help.js` carries keys for moving,
+    reframing, framing, undo, the builder settings, the help list and the
+    photo, and not one for choosing a tool.
+  - **Goal**: Each built tool carries a key, read on a canvas where no edit is
+    in hand, and its tile shows that key beside the name it already carries on
+    `title` and `aria-label`. The key is declared with the tool in
+    `js/build-tools.js`, so a tool added later brings its own, and the set is
+    held clear of what a canvas already answers to through
+    `js/key-bindings.js` and `js/reserved-keys.js`. A switch and the key for
+    each tool go in `js/builder-settings.js`, and each tool gains a row in
+    `js/controls-help.js`, mirrored in `CHEATSHEET.md`, `docs/cheatsheet.html`
+    and `docs/controls/index.html`.
+  - **Done when**: A test presses each built tool's key and reads that tool
+    live, a second reads no key colliding with the canvas keys already bound,
+    and the control list test holds the new rows across the four files.
   - From: Interactive Build Mode `->` Editor Workflow
-- [ ] **A world's own settings**: a WORLD section of the SAVE / LOAD dock
-  setting the time of day a world is flown at and whether the day turns, its
-  weather, its fog and its sea level, written to the environment file and
-  applied when it is flown
-  - Today these come from the pilot's settings alone. A world naming one
-    outranks the setting for that world, and the Settings screen says so on
-    each row it overrides.
+- [ ] **Starter worlds on SAVE / LOAD**: a STARTER WORLDS list on the SAVE /
+  LOAD dock and the Settings environment rows, reading environment files
+  shipped under `worlds/` - each with its name, a line saying what it is and a
+  picture - and loading one as a file the pilot chose would load
+  - The files are tracked, built and saved by the builder itself, and held by
+    a test that reads every one through `readEnvironmentDocument` without a
+    refusal.
+  - After: A world's own settings
   - From: Interactive Build Mode `->` Starter Worlds
+
+### UI/UX Override - A world's own conditions
+
+#### Found Issues
+
+- [ ] A settings row the world holds is not drawn any dimmer than one the
+  pilot may still move
+  - **Issue**: `holdWorldFields` marks `FOG DENSITY` and `WEATHER` locked
+    while a world that names them is flown, and `syncSettingsEntries` writes
+    `WORLD_CONDITION_NOTE` under each, so both carry `class="locked"` and the
+    note `set by the world being flown`, and both refuse a press -
+    `adjustSetting` returns null for either. They are not drawn held. The
+    dim-when-held rule in `index.html` reads
+    `#builder-settings-auto li.locked, #settings-start li.locked,
+    #element-editor-menu li.locked { opacity: 0.6 }` - the three lists that
+    could hold a row before this change - and these two rows are in
+    `#settings-options`, which is not on it. Read in Chromium at 1400 x 900
+    after flying a Blank Canvas world naming hour 6.5, dayTurns false,
+    stormy, fog 1.5 and sea level 40: `getComputedStyle` gives `FOG DENSITY`
+    and `WEATHER` an opacity of 1, the same as `ORBIT SWEEP` beside them,
+    which the pilot may still step. The rows still carry their own chevrons,
+    so the only thing saying they are held is the note, and a press on them
+    is silent. The builder's own side is right - `.dock-row.locked` dims the
+    WORLD section's value rows, and the five with their switch off read
+    visibly grey against the two switched on.
+  - **Goal**: add `#settings-options li.locked` to that rule in `index.html`,
+    beside the three already on it, so a row the world holds reads the way a
+    row a start point holds already does. The comment over the rule names
+    "a box another setting is holding on", which covers this case as written
+    and needs no change. Hold it with a test in `test/page.test.js`, which
+    already reads `index.html` as text and asserts a rule exists for a given
+    id: assert the dim rule's selector list names every list that can carry a
+    held row, `#settings-options` among them, so the next list to gain one is
+    caught rather than shipped undimmed.
+  - From: UI/UX Override - A world's own conditions
 
 ## Game UI/UX
 
@@ -309,85 +398,18 @@ needs all of it.
 What the Post Interactive Build plan finished without, each named in its
 record, and anything left behind in the builder by a turn that closed - a
 defect measured after the work that caused it was archived belongs here rather
-than in a queue of new features.
-
-- [ ] **Dock Label Column 2**: the two 19 character labels still read as two
-  lines under a mouse, where the fix for a finger does not reach
-  - **Issue**: the label column was given the whole row under
-    `@media (pointer: coarse)`, which settles every label a finger meets. A
-    mouse is not in that block, so `.dock-row` keeps `1fr 24px 84px 24px` and
-    the label keeps the 130 px the row's three fixed columns and its three
-    gaps leave it. `BUILDING HEIGHT MIN` and `BUILDING HEIGHT MAX` want 144.4
-    px at 7.602 a character, so both read as two lines there. Measured in
-    Chromium at 1280 x 800 on `LAKESIDE` with every `WORLD:` section open:
-    the 76 other labels Select writes are one line, nothing is cut, and the
-    row grows from 18 px to 24 to hold the second line rather than clipping
-    it. This is the older half of the defect the coarse fix was queued for,
-    and the only half left.
-  - **Goal**: decide whether a mouse should pay for it, and record the
-    decision either way rather than leaving the column undescribed. The row
-    is 18 px under a mouse against 32 under a finger, so giving the label its
-    own line there costs proportionally more and buys less: a 24 px row that
-    reads correctly is not the same defect as a label that cannot be read.
-    The three other ways are the same ones the coarse column had - restore
-    the label's 16 px by narrowing something else, drop the label's
-    letter-spacing to 0 and take 19 characters to 125.4 px, or keep the wrap
-    and say so in the comment over the rule. The assertion in
-    `every label the dock can write fits the column a finger is given` records
-    the shortfall today and fails when it is settled, which is the prompt to
-    close this item; whatever is chosen, that line is what has to be rewritten
-    to the new state.
+than in a queue of new features. Its one item, the dock's label column under a
+mouse, was queued into `## Current` on 12.03.2026, so the section is empty
+until the next turn that closes leaves something in it.
 
 ### Editor Workflow
 
 The habits every game engine's level editor shares, which the builder still
-lacks. Four of its six are built - undo and redo, the outliner, snapping and
-framing the selection - and the last two, multi-select and duplicating, were
-queued into `## Current` on 11.20.2026. What is listed below came from this
-repository's feedback inbox on 11.21.2026: the ways a tool is reached without
-pointing at it.
-
-- [ ] `ctrl-holds-select`: Holding `Ctrl` on a canvas reaches Select without leaving the live tool
-  - **Issue**: Select is only reached by pressing its tile in the palette, so
-    picking a placement in the middle of a stroke or a run of road costs two
-    presses to leave the tool and two to come back. `SELECT_TOOL` is named in
-    `js/build-tools.js` and the live tool is `state.tool` in
-    `js/build-mode.js`, written by a palette press in `js/main.js` and by
-    nothing else: no held modifier on a canvas reads as a tool of its own.
-  - **Goal**: `Ctrl` held on a canvas makes Select live for as long as it is
-    down, and puts the tool that was live back when it is released, so a pick
-    costs one press. The hold is a field beside `state.tool` rather than a
-    write over it, so the tool it interrupted is not lost, and `canvasCursor`
-    in `js/main.js` and the dock both follow whichever is live. The builder's
-    undo and redo are `Ctrl+Z` and `Ctrl+Y` in `js/build-history.js`, and
-    `Ctrl+C` and `Ctrl+V` are queued for Duplicate, copy and paste, so the hold
-    stands only while no other key goes down with it. A switch for it and the
-    key it is held on go in `js/builder-settings.js` under a heading of their
-    own, and it gains a row in `js/controls-help.js`, mirrored in
-    `CHEATSHEET.md`, `docs/cheatsheet.html` and `docs/controls/index.html`.
-  - **Done when**: A test holds the key, reads Select live, releases it and
-    reads the first tool back; a second holds the key with `Z` and reads an
-    undo rather than a tool change; and the control list test holds the new row
-    across the four files.
-- [ ] `tool-hot-keys`: A key of its own for each tool on the palette
-  - **Issue**: Every tool is chosen by pointing at its tile. `BUILD_TOOLS` in
-    `js/build-tools.js` lists them in palette order and `js/build-palette.js`
-    draws the marks, but nothing on a canvas answers a key with a tool:
-    `BUILD_HELP_ROWS` in `js/controls-help.js` carries keys for moving,
-    reframing, framing, undo, the builder settings, the help list and the
-    photo, and not one for choosing a tool.
-  - **Goal**: Each built tool carries a key, read on a canvas where no edit is
-    in hand, and its tile shows that key beside the name it already carries on
-    `title` and `aria-label`. The key is declared with the tool in
-    `js/build-tools.js`, so a tool added later brings its own, and the set is
-    held clear of what a canvas already answers to through
-    `js/key-bindings.js` and `js/reserved-keys.js`. A switch and the key for
-    each tool go in `js/builder-settings.js`, and each tool gains a row in
-    `js/controls-help.js`, mirrored in `CHEATSHEET.md`, `docs/cheatsheet.html`
-    and `docs/controls/index.html`.
-  - **Done when**: A test presses each built tool's key and reads that tool
-    live, a second reads no key colliding with the canvas keys already bound,
-    and the control list test holds the new rows across the four files.
+lacks. All six are built: undo and redo, the outliner, snapping, framing the
+selection, and - on 12.03.2026 - selecting more than one and duplicating,
+copying and pasting. The two that came from this repository's feedback inbox
+on 11.21.2026, the ways a tool is reached without pointing at it, were queued
+into `## Current` on 12.03.2026, so the section is empty.
 
 ### Sculpt Environment
 
@@ -506,19 +528,12 @@ tool after them needs all three; the tools are in the order they are most used.
 Worlds shipped with the simulator as environment files, built with the
 builder's own tools, so a pilot has something to fly and to take apart on the
 first day - and the quest mode's towns and airports are ready for it. The
-first of them, a world's own settings, was queued into `## Current` on
-11.20.2026, ahead of the sculpt tools the three worlds themselves are laid
-with - it is the file and the dock rather than content, so it needs none of
-them.
+first of them, a world's own settings, was built on 12.03.2026, and the list
+that reads the shipped files was queued into `## Current` the same day - both
+ahead of the sculpt tools the three worlds themselves are laid with, being the
+file and the dock rather than content. The three worlds below wait on those
+tools.
 
-- [ ] **Starter worlds on SAVE / LOAD**: a STARTER WORLDS list on the SAVE /
-  LOAD dock and the Settings environment rows, reading environment files
-  shipped under `worlds/` - each with its name, a line saying what it is and a
-  picture - and loading one as a file the pilot chose would load
-  - The files are tracked, built and saved by the builder itself, and held by
-    a test that reads every one through `readEnvironmentDocument` without a
-    refusal.
-  - After: A world's own settings
 - [ ] **Valley airfield**: a starter world of an airfield in a river valley,
   a town of a dozen buildings and its roads beside it, fields of grass and
   paint, and hills all round
@@ -889,109 +904,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 465 earlier items in `TODO-archive.md`, newest last.
+> 468 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The name field's own column is the one declaration of this change that
-  no test reads
-  - **Issue**: `test/page.test.js` derives the coarse `.dock-row`'s
-    `grid-template-columns` and `grid-template-areas`, and asserts
-    `.dock-row > .dock-label` is `grid-area: label` and
-    `.dock-row > .dock-field` is `grid-area: reading`. Nothing asserts
-    `.dock-text-row > .dock-text { grid-column: 1 / -1 }`. Proved by removing
-    that rule from `index.html` and running the suite: 2,624 tests, 2,624
-    pass, while the field narrows from 274 px to 238 and moves 36 px right -
-    the reading above. The page was restored byte for byte afterwards. The
-    rule's own `min-height` floor is held, and the block's source-order test
-    reads `.dock-text-row .dock-text`, the descendant selector of the floor,
-    rather than this one, so neither covers it.
-  - **Goal**: one assertion beside the two the same test already makes, in
-    `the dock's label column is what the stylesheet leaves it, under a mouse
-    and under a finger`: `figure('.dock-text-row > .dock-text', 'grid-column',
-    { inside: '(pointer: coarse)' })` is `1 / -1`, with the base rule's
-    `2 / -1` named as what it displaces and why. It is arithmetic off the
-    stylesheet, needs no browser, and would have failed on the turn that
-    dropped the rule.
-  - **Settled**: three assertions beside the two the test already made: the
-    base rule's `2 / -1`, the coarse rule's `1 / -1`, and the 238 px that
-    `2 / -1` would leave, summed off the coarse tracks, which is the 36 px of
-    field the rule buys. Proved by mutation - the coarse `1 / -1` put back to
-    `2 / -1` fails this test and nothing else, where before this turn it failed
-    nothing at all. The item's own proof is off by one test: removing the rule
-    outright also fails `the stylesheet reader answers about the rule and the
-    declaration it was asked for`, whose fixture asks for that selector with no
-    condition and expects the at-rule refusal, so a selector declared nowhere
-    throws the wrong message. What nothing read was the value, which is what
-    the value mutant shows and what the new assertion holds.
-  - From: UI/UX Override - SAVE / LOAD's name field under a finger
-- [x] The coarse `.dock-row` comment counts six wrapped labels where the dock
-  writes eight, and names the wrong four as fitting the old column
-  - **Issue**: two figures in the comment over `.dock-row` inside
-    `@media (pointer: coarse)` in `index.html`, both of them the panel-walk
-    arithmetic this turn was sent to replace. First, "Six labels read as two
-    lines in the 114 px column - the two above, `GIRTH RANGE MIN` and `MAX`
-    and `TREE HEIGHT MIN` and `MAX`" leaves out `DUNE HEIGHT MIN` and `MAX`,
-    which the desert element writes and which are 15 characters like the
-    girth and tree pairs, so 114.03 px against the 114 px column. The turn's
-    own `dockLabels()` walk finds eight labels over 114 px, not six - run it
-    and filter on `text.length * 7.602 > 114`. The six is the LAKESIDE
-    reading, and the comment's own paragraph credits the derived walk, so the
-    one figure in it still taken off a canvas is the one a later reader would
-    trust most. Second, "the first four of those read as one line in the 130
-    it had" names `BUILDING HEIGHT MIN` and `MAX` among the four, and the
-    sentence before it gives them as 19 characters and 144 px - over the 130.
-    The four that fit 130 are the 15 character ones, which is the last four of
-    the list as written, and the clause after it ("the widening caused four of
-    the six") depends on that reading.
-  - **Goal**: rewrite both from the walk rather than the canvas. The count
-    wants the eight labels over 114 px with the desert pair named, or wants
-    saying that six is what LAKESIDE shows and eight is what the dock can
-    write; the second wants "the last four" with the 15 character pairs named,
-    so it cannot be read as including the 19 character pair the sentence above
-    it has just excluded. Six of the eight are then the widening's and two are
-    older than it. The 274 px, the 130 px of clearance and the 19 character
-    longest were all re-derived in review and hold, so it is these two figures
-    alone.
-  - **Settled**: both rewritten from the walk, which finds eight labels over
-    114 px: `BUILDING HEIGHT MIN` and `MAX` at 19 characters and 144.44 px, and
-    `GIRTH RANGE MIN`, `DUNE HEIGHT MIN` and `TREE HEIGHT MIN` with their `MAX`
-    at 15 and 114.03 px. Six of the eight fit the 130 px column a mouse leaves,
-    so the widening caused six and uncovered two older than it. "The first
-    four" is now "the last six, the three 15 character pairs", which cannot be
-    read as including the 19 character pair the sentence above it excludes. The
-    six is named as a reading of a canvas with no desert on it rather than by
-    naming that canvas: `the picker leaves its two lists empty for the registry
-    to fill` fails on any preset's label appearing anywhere in `index.html`,
-    comments included, which is how the first draft of this fix was caught.
-  - From: UI/UX Override - SAVE / LOAD's name field under a finger
-- [x] The 45 px row the trade is quoted in is derived from nothing
-  - **Issue**: the same comment prices the fix at "13 px a row, 45 against 32,
-    which is 3.2 rows of the panel at 320 x 664 against 4.5", and the
-    `CHANGELOG` entry repeats it. That figure is `line-height: 13px` on
-    `.dock-row > .dock-label` plus the 32 px control row plus `row-gap: 0` on
-    `.dock-row`, and no test reads any of the three - neither `row-gap` nor
-    `line-height` appears in `test/page.test.js` at all. Drop `row-gap: 0` and
-    every coarse row gains the base rule's 4 px gap - 49 px a row, 2.9 rows at
-    320 x 664 - and the suite stays at 2,624 passing while the comment and the
-    release note both state 45. This is the shape of fault the turn was sent
-    to fix, on the figure the turn's own trade is argued from.
-  - **Goal**: one assertion in `the dock's label column is what the stylesheet
-    leaves it, under a mouse and under a finger` deriving the coarse row's
-    height the way the column is derived beside it: the label's `line-height`,
-    the `min-height` the controls are floored at and `row-gap` off the coarse
-    `.dock-row`, summed to the 45 px the comment states, with the 32 px a
-    mouse row comes to as the figure it is traded against. Arithmetic off the
-    stylesheet, no browser, and it fails on any of the three being dropped.
-  - **Settled**: three assertions in the same test - the coarse `.dock-step`
-    floor at 32, and the label's 13 px line plus the coarse `row-gap` of 0 plus
-    that floor summed to the 45 px the comment trades against it. Proved by
-    mutation: dropping `row-gap: 0`, moving the label's `line-height` off 13,
-    and moving the floor off 32 each fail this test. The 32 is named as what a
-    row came to with its label beside its controls, which is the coarse row
-    before this change rather than a mouse row - a mouse row stands on the base
-    `.dock-step` floor of 24, so the Goal's phrase for it is the one figure in
-    this group that was not re-read. The comment now says the test sums the
-    three rules, as the paragraph above it already said of the column.
-  - From: UI/UX Override - SAVE / LOAD's name field under a finger
 - [x] The docstring over the two label column tests still counts six wrapped
   labels where this turn settled eight
   - **Issue**: `test/page.test.js:4389`, in the docstring that heads both `the
@@ -1379,3 +1293,62 @@ how the simulator got here rather than as a list still to be worked.
     no version applies here.
   - From: Code Review Override - the archived grade item has no account, and
     the one it has miscounts the blocks
+- [x] **Select more than one**: `Shift+Click` adds a placement to the
+  selection or takes it out, a drag on empty ground draws a marquee that
+  selects what it reaches, and the gumball moves, turns and scales the
+  selection about its middle as one
+  - The dock shows the rows the selection's placements share, a change applied
+    to each. Erase and the outliner act on the whole selection. Shift already
+    places a road free under Insert City; the two never meet, since Select is
+    its own tool.
+  - After: The outliner
+  - **Settled**: the selection is a list of committed indices beside the pick,
+    `state.selected`, and the two are never both filled - a selection of one
+    *is* the pick, so there is one description of what is selected rather than
+    two that could disagree, and `selectedIndices` is where the two fields are
+    read as one. `Shift+Click` toggles and a `Shift` drag marquees, the shifted
+    left press having been free: the camera's table takes no shifted left press
+    with Select. A marquee takes every placement whose screen square it
+    overlaps, which is what lets a small one inside a mountain take it. The
+    gumball is the Flat one less its blue arrow and its two ground arcs, moving,
+    turning and scaling about the middle of the members' own middles, every
+    write through `dragHandle` and the whole drag one step. The dock shows the
+    ranges every member declares under the same name with the same declaration,
+    read off the first member, written onto each; the outliner lights every
+    selected row and either of its boxes on a selected row reaches them all.
+  - From: Interactive Build Mode `->` Editor Workflow
+- [x] **Duplicate, copy and paste**: `Alt` held while dragging the gumball
+  leaves a copy behind, as engines' editors do; `Ctrl+C` and `Ctrl+V` copy the
+  selection and paste it under the pointer; `Delete` takes the selection away
+  - A copy is a new placement with an id of its own and its name numbered; a
+    pasted road snaps as a placed one does.
+  - After: Select more than one
+  - **Settled**: a copy is a clone with a stream of its own and its name
+    numbered one past the highest number any name on that stem already carries,
+    in the new `js/build-clipboard.js`. `Alt` at a gumball press leaves copies
+    where the originals stand and drags the originals off them; `Ctrl+C` and
+    `Ctrl+V` use a clipboard of the canvas's own, pasting with the set's shape
+    kept, a road snapped and the paste selected; `Delete` erases the selection
+    as one step. The two combinations are declared as tables the control list
+    reads, so it cannot describe a press the canvas does not answer to.
+  - From: Interactive Build Mode `->` Editor Workflow
+- [x] **A world's own settings**: a WORLD section of the SAVE / LOAD dock
+  setting the time of day a world is flown at and whether the day turns, its
+  weather, its fog and its sea level, written to the environment file and
+  applied when it is flown
+  - Today these come from the pilot's settings alone. A world naming one
+    outranks the setting for that world, and the Settings screen says so on
+    each row it overrides.
+  - **Settled**: five conditions in the new `js/world-conditions.js` - the hour,
+    whether the day turns, the weather, the fog and the sea level - each a
+    switch and the value it gates, so a world names the ones it sets and leaves
+    the rest. One switch over the whole section was rejected: a world wanting a
+    storm would then be setting the fog at whatever its row happened to read.
+    Four are settings of the flight, read through `flownDay`, `flownFog` and
+    `flownWeather` and applied by `applyWorldConditions`; the sea level is
+    ground, so `withSeaLevel` writes it into the world's own water and gives a
+    world without a sea one - which is what makes the row mean something on
+    Blank Canvas. They are carried in the file under `conditions`, named in the
+    schema, kept with the build and stepped by the history, and the settings
+    panel draws each row a flown world sets locked under its own note.
+  - From: Interactive Build Mode `->` Starter Worlds
