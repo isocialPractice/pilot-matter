@@ -1514,8 +1514,8 @@ test('the weather condition is asked for rather than written into the module', (
         'and hold none of its own');
 
     const main = scripts.find(entry => entry.name === 'main.js').source;
-    assert.match(main, /setPrecipitation\(currentOption\([^)]*WEATHER_OPTION\)\)/,
-        'and js/main.js should hand it whatever the settings panel is on');
+    assert.match(main, /setPrecipitation\(flownWeather\(named, currentOption\(this\.settings, WEATHER_OPTION\)\)\)/,
+        'and js/main.js should hand it the world\'s own condition, falling back to whatever the settings panel is on');
 });
 
 /**
@@ -3791,14 +3791,16 @@ test('a finger on a canvas is a gesture and not a scroll, and only on a canvas',
 // where it is rather than the builder being left from under it.
 test('Escape ends a drag before it asks to leave', () => {
     const keyed = methodBody(mainSource, 'onBuilderKey');
-    const ends  = keyed.indexOf('if ((this.canvasDrag || this.gumballDrag || this.lassoDrawing || this.strokeDrawing) && isCanvasLeaveKey(e.code))');
+    const ends  = keyed.indexOf('if ((this.canvasDrag || this.gumballDrag || this.lassoDrawing || this.strokeDrawing || this.marquee)');
     const leave = keyed.indexOf('leavesBuilder(this.builder');
 
     assert.ok(ends >= 0, 'the builder should end a drag on the leave key');
     assert.ok(ends < leave, 'ahead of the way out');
+    // A marquee is one of the drags. Left off the list it is the one gesture
+    // Escape walks out of the canvas from the middle of rather than out of.
     assert.match(keyed.slice(ends),
-        /^if \(\(this\.canvasDrag \|\| this\.gumballDrag \|\| this\.lassoDrawing \|\| this\.strokeDrawing\) && isCanvasLeaveKey\(e\.code\)\) \{\s*this\.endCanvasDrag\(\);\s*this\.endGumballDrag\(\);\s*this\.cancelLasso\(\);\s*this\.cancelStroke\(\);\s*return;/,
-        'the view\'s drag, a handle\'s, a shape half drawn and a stroke half laid alike');
+        /^if \(\(this\.canvasDrag \|\| this\.gumballDrag \|\| this\.lassoDrawing \|\| this\.strokeDrawing \|\| this\.marquee\)\s*&& isCanvasLeaveKey\(e\.code\)\) \{\s*this\.endCanvasDrag\(\);\s*this\.endGumballDrag\(\);\s*this\.cancelLasso\(\);\s*this\.cancelStroke\(\);\s*this\.endMarquee\(\);\s*return;/,
+        'the view\'s drag, a handle\'s, a shape half drawn, a stroke half laid and a marquee alike');
 });
 
 test('a held key moves the view by the frame, and leaving lets go of it', () => {
@@ -3983,12 +3985,14 @@ test('F frames what is selected, and the key alone so Ctrl+F is still the browse
 });
 
 test('the outliner\'s three answers are wired to the three the session writes', () => {
-    assert.match(mainSource, /onOutlinerPick:\s*\(index\) => this\.onOutlinerPick\(index\)/);
+    assert.match(mainSource, /onOutlinerPick:\s*\(index, press\) => this\.onOutlinerPick\(index, press\)/);
     assert.match(mainSource, /onOutlinerName:\s*\(index, text\) => this\.onOutlinerName\(index, text\)/);
     assert.match(mainSource, /onOutlinerBox:\s*\(index, field\) => this\.onOutlinerBox\(index, field\)/);
 
     assert.match(methodBody(mainSource, 'onOutlinerPick'), /selectPlacement\(this\.builder, index\)/,
         'a row picks the way a click on the canvas picks');
+    assert.match(methodBody(mainSource, 'onOutlinerPick'), /press\?\.shift === true\s*\?\s*togglePlacementSelected\(this\.builder, index\)/,
+        'and with shift held it adds the placement to the selection or takes it out, as a shifted click does');
     assert.match(methodBody(mainSource, 'onOutlinerName'), /renamePlacement\(this\.builder, index, text\)/);
 
     // Either box is the ground drawn again: hiding takes it off the canvas, and
@@ -4047,7 +4051,7 @@ test('a press inside an outliner row is read as a box before it is read as the r
     const click = methodBody(panelViewSource, 'onClick');
     const outlined = click.indexOf("const outlined = button.closest('.dock-outliner-row');");
     const box = click.indexOf('if (button.dataset.outlinerBox) this.handlers.onOutlinerBox?.(index, button.dataset.outlinerBox);');
-    const pick = click.indexOf('else if (button.dataset.outlinerPick) this.handlers.onOutlinerPick?.(index);');
+    const pick = click.indexOf('else if (button.dataset.outlinerPick) this.handlers.onOutlinerPick?.(index, { shift: event.shiftKey === true });');
     assert.ok(outlined >= 0 && box > outlined && pick > box, 'the row, then the box, then the press');
 
     // And the row's branch is read after the bar's, so the bar's own answers
@@ -4615,7 +4619,10 @@ test('the outliner\'s fold is the page\'s, and it comes off with the canvas', ()
  * either one of them directly.
  */
 test('a drag of a handle is snapped by the switch read against the setting', () => {
-    assert.match(methodBody(mainSource, 'dragGumball'), /\}, \{ size: this\.terrain\.size, snap: this\.snapSteps\(\) \}\);/);
+    assert.match(methodBody(mainSource, 'dragGumball'), /made, \{ size: this\.terrain\.size, snap: this\.snapSteps\(\) \}\)/);
+    assert.match(methodBody(mainSource, 'dragGumball'),
+        /dragSelection\(drag\.grab, drag\.handle, made, \{\s*size: this\.terrain\.size, snap: this\.snapSteps\(\), centre: drag\.centre\s*\}\)/,
+        'and a selection of several reads the same two, about the middle it was grabbed by');
     assert.match(methodBody(mainSource, 'snapSteps'),
         /return buildSnapSteps\(this\.builder, builderSnapSizes\(this\.builderSettings\)\);/);
 });
@@ -5024,7 +5031,8 @@ test('a press on a gumball handle drags it before anything else can take the pre
         'any main-button press on a handle is the gumball\'s, and one refused - ctrl on the centre - does nothing');
 
     const begin = methodBody(mainSource, 'beginGumballDrag');
-    assert.match(begin, /grab: structuredClone\(draft\),/, 'from the edit as it stood at the press');
+    assert.match(begin, /grab: many \?\? structuredClone\(draft\),/,
+        'from the edit, or the selection, as it stood at the press');
     assert.match(begin, /setPointerCapture\(e\.pointerId\)/);
 });
 
@@ -5033,7 +5041,8 @@ test('a handle dragged writes the drag as a whole, through the holder the dock s
         /if \(this\.gumballDrag && e\.pointerId === this\.gumballDrag\.pointer\) \{\s*this\.dragGumball\(e\);\s*return;/);
 
     const drag = methodBody(mainSource, 'dragGumball');
-    assert.match(drag, /dragHandle\(drag\.grab, drag\.handle, \{/, 'worked out from the grab');
+    assert.match(drag, /dragHandle\(drag\.grab, drag\.handle, made, \{ size: this\.terrain\.size, snap: this\.snapSteps\(\) \}\)/,
+        'worked out from the grab');
     assert.match(drag, /along: alongAxis\(drag\.layout, drag\.handle, drag\.start, now\)/);
     assert.match(drag, /turn: sweepAround\(drag\.layout\.centre, drag\.start, now\)/);
 
@@ -5060,14 +5069,19 @@ test('the ground under a drag catches up at a pace, and once more when it ends',
 
 test('the gumball is drawn on the edit in hand, lying in the scene, with only its bound handles', () => {
     const draw = methodBody(mainSource, 'drawBuildOverlay');
-    assert.match(draw, /this\.gumball = held \? this\.gumballFor\(chosen, width, height\) : null;/,
-        'on whatever is in hand, picked or dropped');
+    assert.match(draw, /this\.gumball = many\s*\? this\.gumballAt\(selectionCentre\(many\), selectionHandles\(\), width, height\)\s*: held \? this\.gumballFor\(chosen, width, height\) : null;/,
+        'on whatever is in hand, picked or dropped - or on the middle of a selection of several');
     assert.match(draw, /const held = chosen && \(!extruding \|\| buildDraft\(this\.builder\) == null \|\| stage === EXTRUDE_EXTRUDING \|\| this\.builder\.draft\?\.replaces != null\);/,
         'and on Extrude\'s draft only while it is being pulled up');
     assert.match(draw, /strokeGumball\(ctx, this\.gumball, this\.gumballDrag\?\.handle \?\? this\.gumballHover\)/);
 
-    const laid = methodBody(mainSource, 'gumballFor');
-    assert.match(laid, /const handles = boundHandles\(placement\);/);
+    assert.match(methodBody(mainSource, 'gumballFor'),
+        /this\.gumballAt\(gumballCentre\(placement\), boundHandles\(placement\), width, height\)/,
+        'one placement is its own centre and its own bound handles');
+
+    // The layout itself is one method, whether the gumball stands on one
+    // placement or on the middle of a selection of several.
+    const laid = methodBody(mainSource, 'gumballAt');
     assert.match(laid, /for \(const \[name, direction\] of Object\.entries\(GUMBALL_AXES\)\)/, 'its axes projected from the camera');
     assert.match(laid, /return gumballLayout\(middle, axes, handles\);/);
 });
@@ -5252,7 +5266,8 @@ test('a click-per-vertex tool places a point a click, and closes on the first or
 });
 
 test('a shape half drawn is let go by Escape, a tool change, a question and leaving', () => {
-    assert.match(methodBody(mainSource, 'onBuilderKey'), /this\.cancelLasso\(\);\s*this\.cancelStroke\(\);\s*return;/);
+    assert.match(methodBody(mainSource, 'onBuilderKey'),
+        /this\.cancelLasso\(\);\s*this\.cancelStroke\(\);\s*this\.endMarquee\(\);\s*return;/);
     assert.match(methodBody(mainSource, 'onPaletteClick'), /if \(buildModeTool\(this\.builder\) !== this\.lassoDrawing\?\.mode\) this\.cancelLasso\(\);/,
         'a shape half drawn with the lasso or with Extrude, by a tool other than the one it was begun with');
     assert.match(methodBody(mainSource, 'confirmOpened'), /this\.cancelLasso\(\);/);
@@ -5614,8 +5629,9 @@ test('Extrude\'s region is drawn red over the canvas, and its gumball is out onl
 
 test('an extrusion pulled up is previewed on the overlay and the ground drawn once, on release', () => {
     const begin = methodBody(mainSource, 'beginGumballDrag');
-    assert.match(begin, /const preview = draft\.type === 'extrude' && handleBinding\(pressed\.handle, draft\)\?\.mode === 'lift';/);
-    assert.match(begin, /top: preview \? this\.liftedTop\(draft\) : null,\s*lifted: Number\(draft\.config\?\.height\) \|\| 0,/);
+    assert.match(begin, /const preview = draft != null && draft\.type === 'extrude' && handleBinding\(pressed\.handle, draft\)\?\.mode === 'lift';/,
+        'and never for a selection of several, which has no draft to pull up');
+    assert.match(begin, /top: preview \? this\.liftedTop\(draft\) : null,\s*lifted: Number\(draft\?\.config\?\.height\) \|\| 0,/);
     const prism = methodBody(mainSource, 'drawPrism');
     assert.match(prism, /const top = drag\.top \+ \(Number\(placement\.config\?\.height\) \|\| 0\) - drag\.lifted;/,
         'the top the region stood at when the drag began, moved by however far the height has moved since');
@@ -6042,4 +6058,150 @@ test('a file row that is both refused and under the cursor says why in a colour 
             selector.startsWith(`#${list} `) && selector.includes('.refused'))),
             `#${list} carries no refusal rule, so a row on it is never amber on green`);
     }
+});
+
+
+// --- Select more than one, and the clipboard ----------------------------------
+
+/**
+ * A shifted left press with Select was left unbound for exactly this: the
+ * camera's table gives Select's plain left press to the orbit and takes no
+ * shifted left press at all, so the selection can have it without anything
+ * being taken away from the camera.
+ */
+test('a shifted left press with Select is the selection\'s, and comes before the camera\'s table', () => {
+    const press = methodBody(mainSource, 'onCanvasPress');
+    const marquee = press.indexOf('e.button === 0 && e.shiftKey && buildModeTool(this.builder) === SELECT_TOOL');
+    assert.ok(marquee >= 0, 'the shifted press is read');
+    assert.ok(marquee < press.indexOf('cameraGesture(e, tool)'), 'before the camera is asked');
+    assert.ok(marquee > press.indexOf('gumballHit(this.gumball, e.clientX, e.clientY)'),
+        'and after the gumball, whose handles are the edit in hand\'s');
+    assert.match(press, /if \(this\.marquee\) return;/, 'and nothing else is taken while one is being drawn');
+    assert.match(press, /travelled: false/);
+
+    // Dragged it is a marquee; let go of where it began it is a shifted click.
+    const release = methodBody(mainSource, 'onCanvasRelease');
+    assert.match(release,
+        /if \(drawn\.travelled\) this\.selectInMarquee\(screenRect\(drawn\.start, drawn\.at\)\);\s*else this\.toggleSelectionAt\(e\.clientX, e\.clientY\);/);
+    assert.match(release, /if \(e\.type !== 'pointerup'\) return;/,
+        'one cancelled or taken away selects nothing and lets go of nothing');
+
+    const drag = methodBody(mainSource, 'onCanvasDrag');
+    assert.match(drag, /travelledPast\(this\.marquee\.start, this\.marquee\.at, this\.marquee\.type\)/,
+        'read past the same travel a click is told from an orbit by');
+});
+
+test('the marquee is measured against the placements as they stand on the canvas', () => {
+    const inside = methodBody(mainSource, 'selectInMarquee');
+    assert.match(inside, /marqueeIndices\(pickablePlacements\(this\.builder\), rect, project, \{ size: this\.terrain\.size \}\)/,
+        'the same list a click is measured against');
+    assert.match(inside, /selectPlacements\(this\.builder, reached\)/);
+    assert.match(inside, /if \(answer\?\.confirm\) this\.confirmOpened\(\);/,
+        'and an edit in hand is asked about first');
+
+    assert.match(methodBody(mainSource, 'toggleSelectionAt'),
+        /togglePlacementSelected\(this\.builder, this\.pickPlacementAt\(clientX, clientY\)\)/);
+    assert.match(methodBody(mainSource, 'marqueeRect'), /if \(!this\.marquee\?\.travelled\) return null;/,
+        'a press that has not travelled draws no rectangle');
+});
+
+test('every selected placement is outlined, and the marquee is drawn over everything', () => {
+    const draw = methodBody(mainSource, 'drawBuildOverlay');
+    assert.match(draw, /const many = manySelected\(this\.builder\) \? selectedPlacements\(this\.builder\) : null;/);
+    assert.match(draw,
+        /for \(const placement of many\) \{\s*strokeOutline\(ctx, this\.screenOutline\(placement, width, height\), CHOSEN_OUTLINE\);/,
+        'each in the selection\'s own blue');
+
+    const marquee = draw.indexOf('strokeMarquee(ctx, this.marqueeRect());');
+    assert.ok(marquee >= 0, 'and the marquee is drawn');
+    assert.ok(marquee > draw.indexOf('strokeGumball(ctx, this.gumball'),
+        'over the gumball: it is a gesture on the screen rather than anything on the ground');
+});
+
+test('a drag of the selection is one step, and alt at the press leaves a copy behind', () => {
+    const begin = methodBody(mainSource, 'beginGumballDrag');
+    assert.match(begin, /if \(many != null && !SELECTION_HANDLE_IDS\.includes\(pressed\.handle\)\) return;/,
+        'a handle a selection\'s gumball does not carry drags nothing');
+    assert.match(begin, /if \(e\.altKey\) duplicateSelected\(this\.builder\);/);
+    assert.match(begin, /run: many \? `gumball:\$\{e\.pointerId\}` : null,/,
+        'and a run so every move of the drag is one step rather than one each');
+    assert.match(begin, /centre: many \? \{ \.\.\.centre \} : null,/, 'from the middle it was grabbed by');
+
+    assert.match(methodBody(mainSource, 'dragGumball'),
+        /writeSelectedPlacements\(this\.builder, moved, drag\.run\)/);
+    assert.match(methodBody(mainSource, 'endGumballDrag'), /if \(drag\.selection\) endBuildEditRun\(this\.builder\);/,
+        'and letting go closes the step, so the next drag is one of its own');
+});
+
+test('the selection\'s keys are read on a canvas, and ahead of the history\'s', () => {
+    const keys = methodBody(mainSource, 'onBuilderKey');
+    const erase = keys.indexOf('isEraseSelectionKey(e.code)');
+    const copy = keys.indexOf('isCopyKey(e)');
+    const paste = keys.indexOf('isPasteKey(e)');
+    const history = keys.indexOf('const step = historyKey(e);');
+    assert.ok(erase >= 0 && copy >= 0 && paste >= 0 && history >= 0, 'all four are read');
+    assert.ok(copy < history && paste < history,
+        'the clipboard before the history, which also reads a modified key');
+    assert.match(keys, /isEraseSelectionKey\(e\.code\) && !e\.ctrlKey && !e\.metaKey && !e\.shiftKey && !e\.altKey && !e\.repeat/,
+        'and the key alone: a modified Delete belongs to whatever reads the modifier');
+
+    assert.match(methodBody(mainSource, 'eraseSelection'), /eraseSelected\(this\.builder\) === 0/);
+    assert.match(methodBody(mainSource, 'copySelection'), /copySelected\(this\.builder\) === 0/);
+    const pasted = methodBody(mainSource, 'pasteSelection');
+    assert.match(pasted, /middle: selectionCentre\(buildClipboard\(this\.builder\)\)/);
+    assert.match(pasted, /const point = under \?\? \{ x: this\.buildCamera\.target\.x, z: this\.buildCamera\.target\.z \};/,
+        'over the sky a paste lands on what the view is looking at, which is always on the canvas');
+    assert.match(methodBody(mainSource, 'movedForPaste'), /snapRoad\(moved, this\.builder\.placements\)\?\.placement \?\? moved/,
+        'and a pasted road snaps as a placed one does');
+});
+
+test('a row of the selection\'s panel writes every member, and its two answers are wired', () => {
+    const apply = methodBody(mainSource, 'applyDockValue');
+    // The row that moved and no other: the holder a selection's panel is drawn
+    // from reads the first member's values, so the whole of it would put every
+    // other member on the first one's figures for every shared row.
+    assert.match(apply, /if \(kind === DOCK_SELECTION\) \{\s*if \(reviseSelected\(this\.builder, \{ \[name\]: holder\.config\[name\] \}, `selection:\$\{name\}`\)\)/);
+
+    const action = methodBody(mainSource, 'onDockAction');
+    assert.match(action, /if \(id === DOCK_DUPLICATE\.id\) \{\s*if \(duplicateSelected\(this\.builder\) > 0\)/);
+    assert.match(action, /if \(id === DOCK_ERASE_SELECTION\.id\) \{\s*if \(eraseSelected\(this\.builder\) > 0\)/);
+});
+
+// --- A world\'s own settings ---------------------------------------------------
+
+test('the WORLD section writes the conditions, and only a sea level draws the canvas again', () => {
+    const apply = methodBody(mainSource, 'applyDockValue');
+    assert.match(apply, /const sea = buildConditions\(this\.builder\)\.seaLevel;\s*setWorldConditions\(this\.builder, holder\.config, `conditions:\$\{name\}`\);\s*if \(buildConditions\(this\.builder\)\.seaLevel !== sea\) this\.redrawCanvas\(\);/,
+        'the sea is ground; the other four are read when the world is flown');
+});
+
+test('the world being flown sets the fog, the weather and the day, and the panel says which rows it set', () => {
+    const applied = methodBody(mainSource, 'applyWorldConditions');
+    assert.match(applied, /flownWeather\(named, currentOption\(this\.settings, WEATHER_OPTION\)\)/);
+    assert.match(applied, /flownFog\(named, currentOption\(this\.settings, FOG_OPTION\)\)/);
+    assert.match(applied, /this\.applyWorldDay\(named\)/);
+    assert.match(applied, /if \(buildModeDrawing\(this\.builder\)\) \{\s*this\.sky\.setFogDensity\(CANVAS_FOG\);/,
+        'and a canvas looks at its world through the builder\'s own fog, not the world\'s');
+
+    const day = methodBody(mainSource, 'applyWorldDay');
+    assert.match(day, /if \(!Object\.hasOwn\(named, 'hour'\) && !Object\.hasOwn\(named, 'dayTurns'\)\) \{/,
+        'a world naming neither leaves the day exactly as it is');
+    assert.match(day, /if \(this\.worldDay === key\) return;/,
+        'and one that does is applied once, so the day runs on rather than being reset under the flight');
+
+    assert.match(mainSource, /holdWorldFields\(this\.settings, this\.heldConditionRows\(\)\)/,
+        'read off the source rather than the method, whose parameters carry a brace methodBody cannot read past');
+    const held = methodBody(mainSource, 'heldConditionRows');
+    assert.match(held, /Object\.hasOwn\(named, 'fog'\) \? \[FOG_OPTION\] : \[\]/);
+    assert.match(held, /Object\.hasOwn\(named, 'weather'\) \? \[WEATHER_OPTION\] : \[\]/);
+
+    assert.match(methodBody(mainSource, 'worldConditions'), /if \(isRunning\(this\.run\)\) return \{\};/,
+        'a game mode brings its own world, so the panel\'s world has nothing to say about it');
+});
+
+test('the world\'s own sea is in the ground a flight is drawn from, and in the key that rebuilds it', () => {
+    assert.match(methodBody(mainSource, 'buildWorld'),
+        /elements: withSeaLevel\(editorPlacements\(this\.editor\), this\.worldConditions\(\)\)/);
+    assert.match(methodBody(mainSource, 'flightWorldKey'), /conditions: this\.worldConditions\(\)/,
+        'so a condition changed is a world rebuilt');
 });

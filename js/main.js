@@ -38,7 +38,10 @@ import {
     setAssetLibrary, assetStep, beginAssetStep, writeAssetStep, setAssetStepName, finishAssetStep, cancelAssetStep,
     chooseLibraryAsset, chosenLibraryAsset, requestRemoveAsset, removeAssetFromCanvas, runwayCard,
     undoBuild, redoBuild, endBuildEditRun, buildSnap, toggleBuildSnap, buildSnapSteps,
-    renamePlacement, hidePlacement, lockPlacement
+    renamePlacement, hidePlacement, lockPlacement,
+    selectPlacements, togglePlacementSelected, manySelected, selectedPlacements, selectedIndices,
+    writeSelectedPlacements, reviseSelected, eraseSelected, duplicateSelected, copySelected,
+    pasteClipboard, buildClipboard, setWorldConditions, buildConditions
 } from './build-mode.js';
 import { historyKey, HISTORY_UNDO } from './build-history.js';
 import {
@@ -50,17 +53,21 @@ import {
     createPaletteState, paletteFolded, togglePalette, paletteFoldName, PALETTE_FOLD_MARK,
     BUILDER_SETTINGS_MARK, BUILDER_SETTINGS_NAME
 } from './build-palette.js';
-import { placementAt, objectRayAt, rayDistance, travelledPast, framedBounds } from './build-select.js';
+import {
+    placementAt, objectRayAt, rayDistance, travelledPast, framedBounds, screenRect, marqueeIndices,
+    isEraseSelectionKey, isCopyKey, isPasteKey
+} from './build-select.js';
 import {
     placementOutline, projectOutline, strokeOutline, strokeGumball, snapGridRuns, snapGridStep, SNAP_GRID_LINES, HOVER_OUTLINE, CHOSEN_OUTLINE,
     footprintLoop, subdividePath, canvasPieces, projectPath, strokePaths, SELECTION_OUTLINE, DRAWING_OUTLINE, PATH_STEP,
     regionEdges, contoured, stampOutline, strokeRibbon, fillRegion, paintTrailColour, COVER_TRAIL, ERASE_TRAIL,
     EXTRUDE_REGION, EXTRUDE_PENDING, EXTRUDE_FILL, EXTRUDE_PRISM, surfaceEdges, strokeStartPoint, START_KNOB_HIT,
-    SNAPPED_OUTLINE
+    SNAPPED_OUTLINE, strokeMarquee
 } from './build-overlay.js';
 import {
     boundHandles, gumballCentre, gumballLayout, gumballHit, pressHandle, dragHandle, handleBinding,
-    alongAxis, sweepAround, GUMBALL_AXES
+    alongAxis, sweepAround, GUMBALL_AXES,
+    selectionHandles, selectionCentre, dragSelection, SELECTION_HANDLE_IDS
 } from './gumball.js';
 import {
     createPickerState, pickerEntries, choosePickerEntry,
@@ -77,7 +84,8 @@ import {
     DOCK_COVER, DOCK_PAINT, DOCK_ERASE, DOCK_EXTRUDE, DOCK_RUNWAY, DOCK_ACCEPT, DOCK_CANCEL, DOCK_DESELECT, DOCK_DEFAULT_BRUSH,
     DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, FILES_NAME_FIELD, DOCK_PLANE, DOCK_START, DOCK_CLEAR_START, DOCK_CITY,
     DOCK_FILES, DOCK_LOAD_ASSET, DOCK_REMOVE_ASSET, DOCK_ASSET, DOCK_ADD_ASSET, DOCK_CANCEL_ASSET, ASSET_NAME_FIELD,
-    DOCK_OUTLINER, OUTLINER_SECTION, DOCK_UNDO, DOCK_REDO, barSnap
+    DOCK_OUTLINER, OUTLINER_SECTION, DOCK_UNDO, DOCK_REDO, barSnap,
+    DOCK_SELECTION, DOCK_CONDITIONS, DOCK_DUPLICATE, DOCK_ERASE_SELECTION
 } from './build-panel.js';
 import {
     lassoTool, clickVertex, lassoOp, squareInDrag, LASSO_CLICKS, LASSO_DRAG, CLOSE_PIXELS
@@ -106,7 +114,7 @@ import {
     isSettingsCloseKey, isSettingsOpenKey, isEnvironmentId,
     SETTINGS_BACK_ID, ENVIRONMENT_ENTRY, START_GROUP, BUILDER_GROUP, BUILDER_SETTINGS_ID,
     FILE_GROUP, LOADED_ENVIRONMENT_ID, LOAD_ENVIRONMENT_ID, SAVE_ENVIRONMENT_ID,
-    setSettingsWorlds, loadedChosen, chooseLoadedWorld, setFileNotice, holdStartFields,
+    setSettingsWorlds, loadedChosen, chooseLoadedWorld, setFileNotice, holdStartFields, holdWorldFields,
     setSettingsBuilt, builtChosen,
     SENSITIVITY_OPTION, ORBIT_RATE_OPTION, FOG_OPTION, WEATHER_OPTION,
     SPEED_UNIT_OPTION, ALTITUDE_UNIT_OPTION
@@ -135,6 +143,9 @@ import { nearestRunway } from './environment/elements.js';
 import { planeById, chaseFor } from './planes.js';
 import { startAtPoint, startFromRows, startKnobPoint, startDiscLoop } from './start-point.js';
 import { objectFootprint } from './objects.js';
+import { snapRoad } from './roads.js';
+import { flownDay, flownFog, flownWeather, withSeaLevel } from './world-conditions.js';
+import { CYCLE_LENGTH } from './day-night.js';
 import {
     createRunState, startRun, isRunning, runningMode, currentStage, advanceStage,
     restartStage, recordLanding, flyStep, nextGate, runObjective, runStatus,
@@ -165,7 +176,8 @@ import {
     typedEditorRow, beginTypedEditorValue, applyTypedEditorKey, cancelTypedEditorValue,
     editorEntries, editorPlacements, chooseEditorEntry, adjustEditorRange,
     setEditorClearance, isEditorCloseKey, keepBuiltWorld, keptPlacements, builtWorld,
-    flownEnvironment, canvasWorld, releaseBuiltWorld, keptFlight, flownStartPoint, flownPlane, EDITOR_BACK_ID
+    flownEnvironment, canvasWorld, releaseBuiltWorld, keptFlight, flownStartPoint, flownPlane,
+    flownConditions, EDITOR_BACK_ID
 } from './element-editor.js';
 import {
     environmentDocument, environmentText, environmentFileName, cleanName, defaultEnvironmentName
@@ -460,6 +472,17 @@ class FlightSimulator {
         this.gumballHover = null;
         this.gumballDrag  = null;
         this.groundStale  = false;
+
+        // The day a world of its own named, as the pair it asked for, so it is
+        // applied when that world is chosen and not again under the flight -
+        // see `applyWorldDay`. Null while the world being flown names none.
+        this.worldDay = null;
+
+        // The marquee being drawn - a shifted left press with Select - as
+        // where it began, where the pointer is now, and whether it has
+        // travelled far enough to be a drag rather than a shifted click.
+        // Null while none is being drawn, which is almost always.
+        this.marquee = null;
 
         // The start point's knob as the last frame drew it, which a press is
         // hit-tested against, and the press turning it - null for neither.
@@ -765,7 +788,7 @@ class FlightSimulator {
             onDropper: entry => this.onDockDropper(entry),
             onText:   (id, text) => this.onDockText(id, text),
             onBar:    (id) => this.onDockBar(id),
-            onOutlinerPick: (index) => this.onOutlinerPick(index),
+            onOutlinerPick: (index, press) => this.onOutlinerPick(index, press),
             onOutlinerName: (index, text) => this.onOutlinerName(index, text),
             onOutlinerBox:  (index, field) => this.onOutlinerBox(index, field)
         });
@@ -1061,8 +1084,7 @@ class FlightSimulator {
         this.syncEditor();
         this.aircraft.setSensitivity(currentOption(this.settings, SENSITIVITY_OPTION));
         this.camera2.setOrbitRate(currentOption(this.settings, ORBIT_RATE_OPTION));
-        this.sky.setFogDensity(currentOption(this.settings, FOG_OPTION));
-        this.weather.setPrecipitation(currentOption(this.settings, WEATHER_OPTION));
+        this.applyWorldConditions();
         this.hud.setUnits({
             speed:    currentOption(this.settings, SPEED_UNIT_OPTION),
             altitude: currentOption(this.settings, ALTITUDE_UNIT_OPTION)
@@ -1090,6 +1112,11 @@ class FlightSimulator {
         // The start rows a world's own start point sets are drawn held while
         // it is the world being flown.
         holdStartFields(this.settings, this.worldStartPoint() != null);
+        // The world's own fog and weather, in force and drawn held on the
+        // rows they outrank. The hour, whether the day turns and the sea level
+        // have no rows of their own on the panel, so they hold nothing.
+        this.applyWorldConditions();
+        holdWorldFields(this.settings, this.heldConditionRows());
         // And the chosen preset's own row says when what is flown on it is the
         // build kept on it rather than the preset as it is - which is also
         // what makes a second press of that row the way back to the preset.
@@ -1139,8 +1166,10 @@ class FlightSimulator {
             runway: runwayWanted(startSettings(this.settings)),
             // A free flight is drawn from the elements the editor is holding
             // rather than from the preset directly, because those elements are
-            // the preset until the pilot moves one of them.
-            elements: editorPlacements(this.editor)
+            // the preset until the pilot moves one of them - with the world's
+            // own sea at the level it names, which is the one condition that
+            // is ground rather than a setting of the flight.
+            elements: withSeaLevel(editorPlacements(this.editor), this.worldConditions())
         };
 
         const rebuilt = this.terrain.setEnvironment(world.environment, world);
@@ -1330,6 +1359,87 @@ class FlightSimulator {
     worldPlane() {
         if (isRunning(this.run)) return null;
         return flownPlane(this.editor, currentEnvironment(this.settings));
+    }
+
+    /**
+     * The conditions the world being flown names - its hour, whether its day
+     * turns, its weather, its fog and its sea level - with every condition it
+     * leaves to the pilot's settings left out.
+     *
+     * `{}` while a game mode is running: a mode brings its own world and its
+     * own conditions, so the world chosen in the panel has nothing to say
+     * about it - the same reading `worldStartPoint` and `worldPlane` make.
+     */
+    worldConditions() {
+        if (isRunning(this.run)) return {};
+        return flownConditions(this.editor, currentEnvironment(this.settings));
+    }
+
+    /**
+     * The option rows the world being flown is setting itself, which the
+     * settings panel draws held: its fog and its weather, each only where the
+     * world names it.
+     *
+     * The other three conditions have no row on the panel - there is no hour
+     * setting, no day switch and no sea level - so there is nothing there for
+     * the world to outrank, and they hold nothing.
+     */
+    heldConditionRows() {
+        const named = this.worldConditions();
+        return [
+            ...(Object.hasOwn(named, 'fog') ? [FOG_OPTION] : []),
+            ...(Object.hasOwn(named, 'weather') ? [WEATHER_OPTION] : [])
+        ];
+    }
+
+    /**
+     * Puts the fog, the weather and the day the world being flown is in into
+     * force: the world's own where it names one, and the pilot's setting
+     * otherwise.
+     *
+     * The fog is held off while a canvas is open - the builder looks at its
+     * world through `CANVAS_FOG` and not through the world's - so this is
+     * called where the settings were applied before it and `holdCanvasView`
+     * still has the last word on the canvas.
+     */
+    applyWorldConditions() {
+        const named = this.worldConditions();
+        this.weather.setPrecipitation(flownWeather(named, currentOption(this.settings, WEATHER_OPTION)));
+        this.applyWorldDay(named);
+        if (buildModeDrawing(this.builder)) {
+            this.sky.setFogDensity(CANVAS_FOG);
+            return;
+        }
+        this.sky.setFogDensity(flownFog(named, currentOption(this.settings, FOG_OPTION)));
+    }
+
+    /**
+     * The day the world being flown is on: the hour it names and whether its
+     * day turns.
+     *
+     * **A world naming neither leaves the day exactly as it is**, which is
+     * what every world has always done: this is called whenever any setting is
+     * applied, and a call that put the sun back to mid-morning each time would
+     * make the units row reset the time of day. It only puts the running day
+     * back when the world before it was holding the day still - otherwise a
+     * world flown at a held dusk would hold the next world at it too.
+     *
+     * A world that does name one is applied once and not again, by the pair it
+     * asks for, so the hour is set when the world is chosen and the day runs on
+     * from there rather than being reset under the flight.
+     */
+    applyWorldDay(named) {
+        const day = flownDay(named);
+        const key = JSON.stringify(day);
+        if (!Object.hasOwn(named, 'hour') && !Object.hasOwn(named, 'dayTurns')) {
+            if (this.worldDay == null) return;
+            this.sky.setDay({ length: CYCLE_LENGTH, phase: this.sky.getPhase() });
+            this.worldDay = null;
+            return;
+        }
+        if (this.worldDay === key) return;
+        this.sky.setDay(day);
+        this.worldDay = key;
     }
 
     /**
@@ -2709,7 +2819,8 @@ class FlightSimulator {
             runway: runwayWanted(startSettings(this.settings)),
             elements: editorPlacements(this.editor),
             start: flownStartPoint(this.editor, currentEnvironment(this.settings)),
-            plane: flownPlane(this.editor, currentEnvironment(this.settings))
+            plane: flownPlane(this.editor, currentEnvironment(this.settings)),
+            conditions: this.worldConditions()
         });
     }
 
@@ -2890,7 +3001,7 @@ class FlightSimulator {
         this.camera.fov = this.flightFov ?? DEFAULT_FOV;
         this.camera.far = TILE_REACH;
         this.camera.updateProjectionMatrix();
-        this.sky.setFogDensity(currentOption(this.settings, FOG_OPTION));
+        this.applyWorldConditions();
     }
 
     /**
@@ -3086,6 +3197,16 @@ class FlightSimulator {
         const hovered = this.hovered != null && this.hovered !== picked ? this.builder.placements[this.hovered] : null;
         const chosen  = buildDraft(this.builder);
 
+        // Every placement selected together, each outlined in the selection's
+        // blue. The pick's own outline is `chosen` below, and the two never
+        // both hold: a selection of one *is* the pick.
+        const many = manySelected(this.builder) ? selectedPlacements(this.builder) : null;
+        if (many) {
+            for (const placement of many) {
+                strokeOutline(ctx, this.screenOutline(placement, width, height), CHOSEN_OUTLINE);
+            }
+        }
+
         if (hovered) strokeOutline(ctx, this.screenOutline(hovered, width, height), HOVER_OUTLINE);
         if (chosen && !pending) strokeOutline(ctx, this.screenOutline(chosen, width, height), CHOSEN_OUTLINE);
         if (this.gumballDrag?.preview) this.drawPrism(ctx, chosen, width, height);
@@ -3103,8 +3224,15 @@ class FlightSimulator {
         // Extrude's only while it is extruding: while drawing there is nothing
         // lifted to take hold of, and its surfaces are chosen without it.
         const held = chosen && (!extruding || buildDraft(this.builder) == null || stage === EXTRUDE_EXTRUDING || this.builder.draft?.replaces != null);
-        this.gumball = held ? this.gumballFor(chosen, width, height) : null;
+        this.gumball = many
+            ? this.gumballAt(selectionCentre(many), selectionHandles(), width, height)
+            : held ? this.gumballFor(chosen, width, height) : null;
         if (this.gumball) strokeGumball(ctx, this.gumball, this.gumballDrag?.handle ?? this.gumballHover);
+
+        // The marquee last, over everything: it is a gesture on the screen
+        // rather than anything on the ground, and what it is being drawn over
+        // is what it is selecting.
+        strokeMarquee(ctx, this.marqueeRect());
 
         // The start point, whatever tool is live: a green disc on the ground
         // and an arrow out along its heading - with, while Insert Plane is
@@ -3128,8 +3256,20 @@ class FlightSimulator {
      * with no centre, or one the camera cannot see the centre of.
      */
     gumballFor(placement, width, height) {
-        const centre = gumballCentre(placement);
-        const handles = boundHandles(placement);
+        return this.gumballAt(gumballCentre(placement), boundHandles(placement), width, height);
+    }
+
+    /**
+     * A gumball of the given handles standing at a point of the canvas, as it
+     * falls on a screen `width` by `height`: the point stood on the ground
+     * under it and projected, and its three axes projected from there, so the
+     * widget is drawn lying in the scene. Null for no point, no handles, or a
+     * point the camera cannot see.
+     *
+     * It is the one layout a gumball is drawn from, whether it stands on one
+     * placement or on the middle of a selection of several.
+     */
+    gumballAt(centre, handles, width, height) {
         if (centre == null || handles.length === 0) return null;
 
         const y = this.terrain.getTerrainHeightAt(centre.x, centre.z);
@@ -3309,6 +3449,7 @@ class FlightSimulator {
      */
     onCanvasPress(e) {
         if (!buildModeDrawing(this.builder) || this.canvasDrag || this.gumballDrag || this.startTurning) return;
+        if (this.marquee) return;
         if (this.strokeDrawing || this.lassoDrawing?.gesture === LASSO_DRAG) return;
 
         // A press anywhere off the popup shuts it, and does nothing else: it
@@ -3337,6 +3478,28 @@ class FlightSimulator {
             this.renderer.domElement.setPointerCapture(e.pointerId);
             this.startTurning = { pointer: e.pointerId };
             this.syncOverlays();
+            return;
+        }
+
+        // A shifted left press with Select is the selection's. Let go of
+        // where it began it is a shifted click, which adds the placement under
+        // it to the selection or takes it out; dragged past what a click may
+        // travel it draws a marquee, and selects what the marquee reached.
+        //
+        // It is read before the camera's table because `shift` with the left
+        // button is not a gesture the camera takes: Select's plain left press
+        // orbits and its shifted one was left unbound for exactly this.
+        if (e.button === 0 && e.shiftKey && buildModeTool(this.builder) === SELECT_TOOL
+            && !confirmOpen(this.builder) && !cameraHeld(this.builder)) {
+            e.preventDefault();
+            this.renderer.domElement.setPointerCapture(e.pointerId);
+            this.marquee = {
+                pointer: e.pointerId,
+                start: { x: e.clientX, y: e.clientY },
+                at: { x: e.clientX, y: e.clientY },
+                type: e.pointerType,
+                travelled: false
+            };
             return;
         }
 
@@ -3554,6 +3717,15 @@ class FlightSimulator {
             return;
         }
 
+        if (this.marquee && e.pointerId === this.marquee.pointer) {
+            this.marquee.at = { x: e.clientX, y: e.clientY };
+            if (!this.marquee.travelled && travelledPast(this.marquee.start, this.marquee.at, this.marquee.type)) {
+                this.marquee.travelled = true;
+            }
+            this.syncOverlays();
+            return;
+        }
+
         if (this.startTurning && e.pointerId === this.startTurning.pointer) {
             this.turnStartAt(e.clientX, e.clientY);
             return;
@@ -3604,6 +3776,18 @@ class FlightSimulator {
             return;
         }
 
+        if (this.marquee && e.pointerId === this.marquee.pointer) {
+            const drawn = this.marquee;
+            this.endMarquee();
+            // Let go of, the marquee selects what it reached and a shifted
+            // click adds or takes out what it was over; cancelled or taken
+            // away, neither happens and nothing is selected or let go of.
+            if (e.type !== 'pointerup') return;
+            if (drawn.travelled) this.selectInMarquee(screenRect(drawn.start, drawn.at));
+            else this.toggleSelectionAt(e.clientX, e.clientY);
+            return;
+        }
+
         if (this.startTurning && e.pointerId === this.startTurning.pointer) {
             this.startTurning = null;
             // The drag is over, so the step it opened is closed: the next turn
@@ -3647,22 +3831,37 @@ class FlightSimulator {
      * out from the grab rather than from the move before.
      */
     beginGumballDrag(e, pressed) {
-        const draft = buildDraft(this.builder);
-        if (draft == null || this.gumball == null) return;
+        const many = manySelected(this.builder) ? selectedPlacements(this.builder) : null;
+        const draft = many ? null : buildDraft(this.builder);
+        if ((many == null && draft == null) || this.gumball == null) return;
+        if (many != null && !SELECTION_HANDLE_IDS.includes(pressed.handle)) return;
+
+        // `Alt` at the press leaves a copy of what is being dragged where it
+        // stands, as an engine's editor duplicates: the copies are committed
+        // where the originals are and the drag carries the originals off them,
+        // so what is left behind is exactly what was there.
+        if (e.altKey) duplicateSelected(this.builder);
 
         this.renderer.domElement.setPointerCapture(e.pointerId);
-        const centre = gumballCentre(draft);
+        const centre = many ? selectionCentre(many) : gumballCentre(draft);
         // Pulling an extrusion up is previewed on the overlay rather than drawn,
         // from the top the lifted region stands at now and the height it has.
-        const preview = draft.type === 'extrude' && handleBinding(pressed.handle, draft)?.mode === 'lift';
+        const preview = draft != null && draft.type === 'extrude' && handleBinding(pressed.handle, draft)?.mode === 'lift';
         this.gumballDrag = {
             pointer: e.pointerId,
             handle: pressed.handle,
             uniform: pressed.uniform,
             preview,
             top: preview ? this.liftedTop(draft) : null,
-            lifted: Number(draft.config?.height) || 0,
-            grab: structuredClone(draft),
+            lifted: Number(draft?.config?.height) || 0,
+            // A selection of several is dragged as one body, from the
+            // placements as they were grabbed and its middle at the press, and
+            // every move of the drag is one step of the history rather than
+            // one each - which is what `run` names.
+            selection: many,
+            centre: many ? { ...centre } : null,
+            run: many ? `gumball:${e.pointerId}` : null,
+            grab: many ?? structuredClone(draft),
             start: { x: e.clientX, y: e.clientY },
             ground: this.pickCanvasPoint(e.clientX, e.clientY) ?? (centre && { x: centre.x, z: centre.z }),
             moved: { dx: 0, dz: 0 },
@@ -3712,12 +3911,28 @@ class FlightSimulator {
         const point = this.pickCanvasPoint(now.x, now.y);
         if (point && drag.ground) drag.moved = { dx: point.x - drag.ground.x, dz: point.z - drag.ground.z };
 
-        const changes = dragHandle(drag.grab, drag.handle, {
+        const made = {
             ground: drag.moved,
             along: alongAxis(drag.layout, drag.handle, drag.start, now),
             turn: sweepAround(drag.layout.centre, drag.start, now),
             uniform: drag.uniform
-        }, { size: this.terrain.size, snap: this.snapSteps() });
+        };
+
+        // A selection of several has no draft standing on it, so the drag is
+        // written straight onto the committed placements - one step for the
+        // whole drag, through the run the press opened.
+        if (drag.selection) {
+            const moved = dragSelection(drag.grab, drag.handle, made, {
+                size: this.terrain.size, snap: this.snapSteps(), centre: drag.centre
+            });
+            if (moved && writeSelectedPlacements(this.builder, moved, drag.run)) {
+                this.groundStale = true;
+                this.syncOverlays();
+            }
+            return;
+        }
+
+        const changes = dragHandle(drag.grab, drag.handle, made, { size: this.terrain.size, snap: this.snapSteps() });
         if (changes) this.writeGumball(changes);
     }
 
@@ -3765,6 +3980,9 @@ class FlightSimulator {
         if (!drag) return;
 
         this.gumballDrag = null;
+        // The drag of a selection is over, so the step it opened is closed:
+        // the next drag of it is a step of its own rather than part of this.
+        if (drag.selection) endBuildEditRun(this.builder);
         const surface = this.renderer.domElement;
         if (surface.hasPointerCapture?.(drag.pointer)) surface.releasePointerCapture(drag.pointer);
         if (redraw && this.groundStale) this.redrawCanvas();
@@ -4082,6 +4300,61 @@ class FlightSimulator {
         else if (answer) this.syncOverlays();
     }
 
+    /**
+     * A shifted click with Select: the committed placement under it added to
+     * the selection, or taken out of it. A click on bare ground finds nothing
+     * and changes nothing - letting go of a selection is the plain click's,
+     * which is the one a pilot reaches for when they mean to stop.
+     */
+    toggleSelectionAt(clientX, clientY) {
+        const answer = togglePlacementSelected(this.builder, this.pickPlacementAt(clientX, clientY));
+        if (answer?.confirm) this.confirmOpened();
+        else if (answer) this.syncOverlays();
+        else this.syncOverlays();
+    }
+
+    /** The marquee as the overlay draws it, or null while none has travelled far enough to be one. */
+    marqueeRect() {
+        if (!this.marquee?.travelled) return null;
+        return screenRect(this.marquee.start, this.marquee.at);
+    }
+
+    /** The marquee let go of, cancelled or taken away: the drag ends and the pointer goes back. */
+    endMarquee() {
+        const drawn = this.marquee;
+        if (!drawn) return;
+
+        this.marquee = null;
+        const surface = this.renderer.domElement;
+        if (surface.hasPointerCapture?.(drawn.pointer)) surface.releasePointerCapture(drawn.pointer);
+        this.syncOverlays();
+    }
+
+    /**
+     * Everything a marquee reached selected: each committed placement whose
+     * own square of screen the rectangle overlaps.
+     *
+     * The placements are read through `pickablePlacements`, so the one picked
+     * is measured as it stands on the canvas rather than as it was committed -
+     * the same list a click is measured against.
+     */
+    selectInMarquee(rect) {
+        const width  = this.renderer.domElement.clientWidth;
+        const height = this.renderer.domElement.clientHeight;
+        const point  = this.overlayPoint;
+        const project = (x, z) => {
+            const y = this.terrain.getTerrainHeightAt(x, z);
+            point.set(x, y, z).project(this.camera);
+            if (!(point.z >= -1 && point.z <= 1)) return null;
+            return { x: (point.x + 1) / 2 * width, y: (1 - point.y) / 2 * height };
+        };
+
+        const reached = marqueeIndices(pickablePlacements(this.builder), rect, project, { size: this.terrain.size });
+        const answer = selectPlacements(this.builder, reached);
+        if (answer?.confirm) this.confirmOpened();
+        else this.syncOverlays();
+    }
+
     /** Ends the drag being made, if one is, and gives the pointer back. */
     endCanvasDrag() {
         const drag = this.canvasDrag;
@@ -4355,6 +4628,38 @@ class FlightSimulator {
             return;
         }
 
+        // A row several selected placements share: the value written onto
+        // every one of them, and the ground drawn again from them. There is no
+        // draft to revise - a selection has none - so this is the world
+        // changing, with `UNDO` on the bar to take it back.
+        //
+        // **The row that moved, and no other.** The holder a selection's panel
+        // is drawn from reads the *first* member's values - see
+        // `selectionHolderFor` - so handing the whole of it over would write
+        // every shared row onto every member, and stepping one row would quietly
+        // put the rest of the selection on the first member's figures.
+        if (kind === DOCK_SELECTION) {
+            if (reviseSelected(this.builder, { [name]: holder.config[name] }, `selection:${name}`)) {
+                this.redrawCanvas();
+                this.syncOverlays();
+                return;
+            }
+            this.syncDock();
+            return;
+        }
+
+        // The WORLD section of SAVE / LOAD: the conditions the world is flown
+        // in. Four of the five are read when the world is flown and change
+        // nothing on the canvas; the sea is ground, so a change to its level
+        // draws the canvas again.
+        if (kind === DOCK_CONDITIONS) {
+            const sea = buildConditions(this.builder).seaLevel;
+            setWorldConditions(this.builder, holder.config, `conditions:${name}`);
+            if (buildConditions(this.builder).seaLevel !== sea) this.redrawCanvas();
+            this.syncDock();
+            return;
+        }
+
         // The step after loading: its rows written back, and the model on the
         // canvas taken again.
         if (kind === DOCK_ASSET) {
@@ -4462,6 +4767,24 @@ class FlightSimulator {
             return;
         }
 
+        // The selection's two answers: a copy of each placement left where it
+        // stands, and every one of them taken off the canvas.
+        if (id === DOCK_DUPLICATE.id) {
+            if (duplicateSelected(this.builder) > 0) {
+                this.redrawCanvas();
+                this.syncOverlays();
+            }
+            return;
+        }
+        if (id === DOCK_ERASE_SELECTION.id) {
+            if (eraseSelected(this.builder) > 0) {
+                this.draftHolder = null;
+                this.redrawCanvas();
+                this.syncOverlays();
+            }
+            return;
+        }
+
         // Insert Plane's `CLEAR`: the world starts where it always did.
         if (id === DOCK_CLEAR_START.id) {
             if (clearBuildStartPoint(this.builder)) this.syncOverlays();
@@ -4560,9 +4883,67 @@ class FlightSimulator {
         this.syncOverlays();
     }
 
-    /** An outliner row pressed: the placement it names picked, the way a click on the canvas picks one. */
-    onOutlinerPick(index) {
-        const answer = selectPlacement(this.builder, index);
+    /**
+     * `Delete`, or the panel's `ERASE`: every selected placement taken off the
+     * canvas, as one step, and the ground drawn again without them.
+     */
+    eraseSelection() {
+        if (eraseSelected(this.builder) === 0) return;
+        this.draftHolder = null;
+        this.redrawCanvas();
+        this.syncOverlays();
+    }
+
+    /** `Ctrl+C`: a copy of every selected placement taken onto the canvas's clipboard. */
+    copySelection() {
+        if (copySelected(this.builder) === 0) return;
+        this.syncOverlays();
+    }
+
+    /**
+     * `Ctrl+V`: the clipboard put down with its middle on the ground under the
+     * pointer, and what it put down selected - so a paste can be carried on
+     * from the gumball at once.
+     *
+     * With the pointer over the sky, or off the canvas, the paste lands on what
+     * the view is looking at instead, which is always somewhere on the canvas.
+     */
+    pasteSelection() {
+        const pointer = this.canvasPointer;
+        const under = pointer ? this.pickCanvasPoint(pointer.x, pointer.y) : null;
+        const point = under ?? { x: this.buildCamera.target.x, z: this.buildCamera.target.z };
+
+        if (pasteClipboard(this.builder, point, {
+            middle: selectionCentre(buildClipboard(this.builder)),
+            moved: (placement, dx, dz) => this.movedForPaste(placement, dx, dz)
+        }) === 0) return;
+
+        this.draftHolder = null;
+        this.redrawCanvas();
+        this.syncOverlays();
+    }
+
+    /**
+     * A pasted placement carried across the ground, and a road among them
+     * snapped to whatever open end it comes near - which is what a road placed
+     * with Insert City does, so a pasted one lands the same way.
+     */
+    movedForPaste(placement, dx, dz) {
+        const [moved] = dragSelection([placement], 'move-uniform', { ground: { dx, dz } }, {
+            size: this.terrain.size, centre: selectionCentre([placement])
+        }) ?? [placement];
+        return snapRoad(moved, this.builder.placements)?.placement ?? moved;
+    }
+
+    /**
+     * An outliner row pressed: the placement it names picked, the way a click
+     * on the canvas picks one - or, with `shift` held, added to the selection
+     * or taken out of it, the way a shifted click does.
+     */
+    onOutlinerPick(index, press) {
+        const answer = press?.shift === true
+            ? togglePlacementSelected(this.builder, index)
+            : selectPlacement(this.builder, index);
         if (answer?.confirm) this.confirmOpened();
         else if (answer) this.syncOverlays();
     }
@@ -4674,12 +5055,16 @@ class FlightSimulator {
         if (buildModeDrawing(this.builder)) {
             // Escape steps out of the innermost thing first: a drag being made
             // ends where it is, and only a press with nothing in progress asks
-            // to leave.
-            if ((this.canvasDrag || this.gumballDrag || this.lassoDrawing || this.strokeDrawing) && isCanvasLeaveKey(e.code)) {
+            // to leave. A marquee is one of them - it is a drag like the rest,
+            // and a key that asked to leave the canvas from the middle of one
+            // would be the one gesture Escape walked out of instead of out of.
+            if ((this.canvasDrag || this.gumballDrag || this.lassoDrawing || this.strokeDrawing || this.marquee)
+                && isCanvasLeaveKey(e.code)) {
                 this.endCanvasDrag();
                 this.endGumballDrag();
                 this.cancelLasso();
                 this.cancelStroke();
+                this.endMarquee();
                 return;
             }
 
@@ -4717,6 +5102,32 @@ class FlightSimulator {
             if (isFrameKey(e.code) && !e.ctrlKey && !e.metaKey) {
                 e.preventDefault();
                 this.frameSelection();
+                return;
+            }
+
+            // `Delete` takes the selection off the canvas - the placement
+            // picked, or every one selected together - as one step. The key
+            // alone: a modified `Delete` belongs to whatever reads the
+            // modifier.
+            if (isEraseSelectionKey(e.code) && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.repeat) {
+                e.preventDefault();
+                this.eraseSelection();
+                return;
+            }
+
+            // `Ctrl+C` and `Ctrl+V`, the clipboard: the selection copied, and
+            // the clipboard put down under the pointer. Asked before the
+            // history, which also reads a modified key, and with the page's
+            // own copy and paste held off - inside the canvas they are the
+            // canvas's.
+            if (isCopyKey(e) && !e.repeat) {
+                e.preventDefault();
+                this.copySelection();
+                return;
+            }
+            if (isPasteKey(e) && !e.repeat) {
+                e.preventDefault();
+                this.pasteSelection();
                 return;
             }
 
