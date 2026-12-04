@@ -5,7 +5,99 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 44 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 45 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.68.1] - 2026-12-04
+
+The four found issues a UI/UX review queued against the world's own
+conditions: one row drawn wrong on a screen the docs already described
+correctly, one guard whose two clauses were the wrong way round, and two
+comments each refuted by the code they sit over.
+
+### Fixed
+
+- **A settings row the world being flown holds was drawn no dimmer than one
+  the pilot may still move.** `holdWorldFields` marks `FOG DENSITY` and
+  `WEATHER` locked and writes `set by the world being flown` under each, and
+  both refuse a press - but the dim-when-held rule in `index.html` named
+  `#builder-settings-auto`, `#settings-start` and `#element-editor-menu`, the
+  three lists that could hold a row before the world's own conditions were
+  added, and not `#settings-options`, which is the list those two rows are
+  drawn into. So the only thing saying they were held was the note, and a
+  press on them was silent. `#settings-options li.locked` is now on the rule
+  beside the other three. `docs/terrain.html` already said each row a flown
+  world sets "is drawn locked"; it is now true as well as written.
+- **A paste handed a point as a list was taken rather than refused, and
+  landed where the copy was taken from.** `pasteClipboard`'s guard read
+  `if (!Array.isArray(point) && !(Number.isFinite(point?.x) &&
+  Number.isFinite(point?.z)))`, whose `&&` refuses a point only when it is
+  *neither* a list nor an `{ x, z }` - so no list was ever refused, with or
+  without its own `x` and `z`. A list therefore passed, `point.x` was
+  undefined, `dx` and `dz` were `NaN`, and the paste went down at the middle
+  the copy was taken from while reporting its count as though it had landed
+  under the pointer. The clauses are now `||` rather than `&&`, so a list is
+  refused by name. Nothing on the page reached it - `pasteSelection` hands
+  over `{ x, z }` and `pickCanvasPoint` answers in that shape - so this was
+  the guard being wrong rather than a paste being wrong.
+
+### Internal
+
+- **The comment over a pick's dock answers gave a reason `selectedPlacements`
+  refutes.** It said `DUPLICATE` and `ERASE` are the selection's because "a
+  duplicate taken here would copy the placement as committed rather than as
+  the panel has it". It would not: a pick is a draft standing on its
+  placement, `selectedPlacements` hands the draft back, and
+  `duplicateSelected` copies it as the panel has it - which
+  `test/multi-select.test.js` has pinned since the clipboard landed. The real
+  reason is the one the comment over the selection's own answers, a dozen
+  lines above it, already gives: they write the world at once, with `UNDO` on
+  the bar as the way back, so a duplicate taken on a pick commits a copy that
+  the `CANCEL` beside it does not take back, and the panel would carry two
+  answers that each look like the way out of the last thing done. The answers
+  stay the selection's and the comment now says why, with the stale-copy
+  reading named as the one it is not.
+- **`Sky.setDay`'s docstring claimed a guard that is not in it.** It read
+  "Nothing changes for a day already on that pair", which `setDay` does not
+  test: it runs `createDayNight` every call, so handed a world's own pair it
+  rewinds the day to that world's hour however far the flight has flown. The
+  once-per-world reading is `applyWorldDay`'s `if (this.worldDay === key)
+  return;` in `js/main.js`, in the caller because only the caller knows which
+  world is being flown. The docstring now says what the method does - sets
+  the pair, every call - and names where that guard lives, so the two
+  accounts are one sentence apart rather than contradicting. No code moved.
+
+Held in Node by `test/page.test.js` and `test/multi-select.test.js`, 2,699
+tests in all. The new page test derives the lists a held row can reach by
+locking every row that can be locked - a world's start point, a world's own
+conditions, the runway box a takeoff holds, and the moments `ALL` holds - and
+asserts the dim rule's selector list is exactly those lists and the element
+editor's, so a group that starts locking rows and has no list named for it
+fails there rather than shipping undimmed. The paste test hands
+`[1200, -400]` over with two placements selected, two rather than one because
+a selection of one stands a draft in for its placement and a draft in hand is
+refused a line earlier - which would read as the list being refused when it is
+not. The duplicate-on-a-pick test now carries the cancel the comment rests on:
+the copy outlives `CANCEL`, the picked placement goes back as it was
+committed, and `UNDO` is what takes the copy back.
+
+Four mutants, each caught by the test named for it, with every file restored
+from a byte copy and the restore checked: `#settings-options li.locked`
+removed from the dim rule; `optionHeld` reading only `startFieldHeld`, so the
+options list drops out of what the test derives rather than out of the
+stylesheet; the paste guard's `||` put back to `&&`; and `DOCK_DUPLICATE`
+added to a pick's answers.
+
+Settled in Chromium in 18 readings over one check, at 1400 x 900, flying a
+Blank Canvas world naming hour 6.5, dayTurns false, stormy, fog 1.5 and sea
+level 40: `FOG DENSITY` and `WEATHER` read an opacity of 0.6 against the 1 of
+`CONTROL SENSITIVITY`, `ORBIT SWEEP`, `AIRSPEED IN` and `ALTITUDE IN` beside
+them, each still under its own note, and the screenshots show the two reading
+visibly grey in the list. One reading of the check was a mistake of the check
+rather than of the page, and is worth keeping: a settings panel opened by
+calling `openSettingsPanel` carries no classes at all - no cursor, no held
+row - because `MenuList.build` writes the notes and `render` writes the
+classes, and it is the key handler that draws the lists again after opening
+them. Opened with the key, as a pilot opens it, the rows are marked.
 
 ## [1.0.0-alpha.1.68.0] - 2026-12-03
 
@@ -6274,91 +6366,3 @@ four pitch and roll controls.
   reappear from under the one over it. Each opener states what it closes now
   rather than resting on the order something else happens to rank them in, and
   `test/control-settings.test.js` reads the exclusion across all four of them.
-
-## [1.24.0-alpha] - 2026-10-04
-
-What the keys mean is a setting now. The menu entry that showed the reference
-list of every key opens a panel instead, holding the two things a pilot most
-wants to change about how an aircraft is flown: which way round each attitude
-axis reads, and whether the nose and the wings may go all the way round. The
-list is still there, one row down the panel.
-
-### Added
-
-- **A control settings panel, in `js/control-settings.js`.** The
-  `CONTROL SETTINGS` entry on the start screen and in the pause menu opens it,
-  and it is modal over the flight the way the other three panels are. It is a
-  keyboard menu like them, drawn and stepped by the same functions
-  `js/settings.js` already exposes - `optionEntryText`, `optionValueLabel`,
-  `cycleOptionValue`, `isOptionValue`, all of which take the options they work
-  on - rather than by a second set written to look like them. What is not shared
-  is the storage key and the list of options, because those are what make it a
-  different panel rather than a second copy of one. Three rows and a way through
-  to the list: `PITCH AXIS`, `ROLL AXIS`, `FULL ROTATION`, `CONTROL REFERENCE`.
-- **Pitch and roll read either way round, independently.** `DIRECTIONAL` points
-  the key where the aircraft goes and `INVERTED` points it where a stick would,
-  and either axis takes either setting, so all four combinations are available.
-  The turning over happens in one place - `axisControl` in `js/input-map.js`,
-  which answers with the control a key actually works - so both spellings of the
-  input turn over together. `WASD` and the arrow keys are two names for one
-  control rather than two control schemes, and there is no state in which one of
-  them is inverted and the other is not. Changing an axis also releases both of
-  its controls, through `releaseAxisControls`: a key held while its axis turns
-  over would otherwise be released by the other end of its pair when it came up,
-  leaving the end that was pressed held for the rest of the flight.
-- **A full turn in pitch and in roll, for a pilot who asks for it.**
-  `boundAttitude` in `js/attitude.js` takes both angles and the setting and
-  hands both back bounded. Clamped, it is exactly the pair of clamps it replaced
-  in `js/aircraft.js`: the nose short of the vertical and the wings at half a
-  turn, which is the thing that makes ordinary flight readable. Opened up, the
-  angle crosses the limit and comes round the other side rather than stopping
-  dead, so a loop and a barrel roll both carry on. It wraps rather than
-  reflecting the angle back off the pole, and that is the whole of why the keys
-  stay honest: a reflection is the same attitude written differently, and
-  writing it differently is what turns the pitch keys over at the top of a
-  loop. One call for both angles, because a bound written per key is how two
-  keys come to disagree about which way is up at 180 degrees.
-- **The coordinated turn a bank carries round reverses over the top**, through
-  `turnSign` in `js/attitude.js`: past the vertical the lift the wings are
-  turning on points the other way, and so does the turn. Inside the clamp it is
-  1 on every frame, so a flight flown with `FULL ROTATION` off is the flight
-  that was flown before any of this existed.
-- **A page for the panel**, at `docs/controls/control-settings.html`, spliced
-  into the Controls group between Settings and Game modes. `test/site.test.js`
-  now holds it to `CONTROL_OPTIONS` the way it holds the settings page to
-  `START_FIELDS`, so an option added to the panel and not to the page fails.
-
-### Changed
-
-- **The `CONTROLS` menu entry is `CONTROL SETTINGS`, on both screens.** It
-  answered "which key does what" and left "what do I want the keys to do" with
-  no answer anywhere in the game. Both menus carry it under the same id, so the
-  rename is one label in two places rather than two names for one thing, and the
-  reference list it used to show is reached from the `CONTROL REFERENCE` row
-  inside the panel. Choosing that row closes the panel, because the list is read
-  against the world rather than against the rows that were covering it - which
-  over a flight is the list `H` collapses, opened back up, and on the start
-  screen is the one place it is shown at all. On the start screen the row also
-  turns the list over rather than only opening it, which is what the `CONTROLS`
-  entry did: there is no flight yet for `H` to be part of, so a row that only
-  ever put the list on would leave a pilot working the menus from the keyboard
-  with it over the title for the rest of the session.
-- **The control list is headed `CONTROL REFERENCE`** rather than `CONTROLS`, so
-  the row that opens it and the list it opens are named the same thing.
-- **The attitude bound left `js/aircraft.js`.** The two
-  `THREE.MathUtils.clamp` calls on `rotation.x` and `rotation.z` are one
-  `boundAttitude` call, and the limits are `ATTITUDE_PITCH_LIMIT` and
-  `ATTITUDE_ROLL_LIMIT` in `js/attitude.js` rather than `Math.PI / 2.2` and
-  `Math.PI` written at the point of use.
-- **`applyKeyToInput` takes the axes**, after the keymap, defaulting to both
-  axes directional - so a host flying the Pilot API, which passes neither, reads
-  its keys exactly as it always did.
-
-### Queued
-
-- **Seven control settings, as items under `## Flight Controls`.** Each is
-  something already configurable in `js/input-map.js`, `js/controls-help.js` or
-  `js/tilt-controls.js` and offered nowhere in the interface: the keymap, the
-  axis settings reaching the tilt input, whether tilt flies at all, the tilt
-  deadzone, which controls end a level off, the two keys that are not control
-  surfaces, and whether the reference list is remembered open.

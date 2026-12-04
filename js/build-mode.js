@@ -1150,7 +1150,17 @@ export function pasteClipboard(state, point, { middle = null, moved = (placement
 
     const held = buildClipboard(state);
     if (held.length === 0) return 0;
-    if (!Array.isArray(point) && !(Number.isFinite(point?.x) && Number.isFinite(point?.z))) return 0;
+    // A canvas point is `{ x, z }` here, as it is everywhere a tool in this
+    // module is handed one, and `[x, z]` is refused rather than read: `middle`
+    // is `{ x, z }` too, so a pair taken for the one and not the other would be
+    // two shapes inside one call. The pair is the file's shape - `state.start.at`
+    // and a config's `at` are both `[x, z]`, and `placeStartPoint` in
+    // `js/start-point.js` takes one - so it is refused by name, to say that the
+    // shape was weighed rather than that nobody thought of it. The clause is
+    // there rather than left to the two finite reads, which already refuse a
+    // plain `[x, z]`, because a list carrying its own `x` and `z` would
+    // otherwise pass. Its place in the `||` is only which is read first.
+    if (Array.isArray(point) || !(Number.isFinite(point?.x) && Number.isFinite(point?.z))) return 0;
 
     const dx = middle == null ? 0 : point.x - middle.x;
     const dz = middle == null ? 0 : point.z - middle.z;
