@@ -97,115 +97,30 @@ from, so its context survives being archived.
   - After: A world's own settings
   - From: Interactive Build Mode `->` Starter Worlds
 
-### UI/UX Override - A world's own conditions
+### UI/UX Override - A held settings row's value
 
 #### Found Issues
 
-- [ ] A settings row the world holds is not drawn any dimmer than one the
-  pilot may still move
-  - **Issue**: `holdWorldFields` marks `FOG DENSITY` and `WEATHER` locked
-    while a world that names them is flown, and `syncSettingsEntries` writes
-    `WORLD_CONDITION_NOTE` under each, so both carry `class="locked"` and the
-    note `set by the world being flown`, and both refuse a press -
-    `adjustSetting` returns null for either. They are not drawn held. The
-    dim-when-held rule in `index.html` reads
-    `#builder-settings-auto li.locked, #settings-start li.locked,
-    #element-editor-menu li.locked { opacity: 0.6 }` - the three lists that
-    could hold a row before this change - and these two rows are in
-    `#settings-options`, which is not on it. Read in Chromium at 1400 x 900
-    after flying a Blank Canvas world naming hour 6.5, dayTurns false,
-    stormy, fog 1.5 and sea level 40: `getComputedStyle` gives `FOG DENSITY`
-    and `WEATHER` an opacity of 1, the same as `ORBIT SWEEP` beside them,
-    which the pilot may still step. The rows still carry their own chevrons,
-    so the only thing saying they are held is the note, and a press on them
-    is silent. The builder's own side is right - `.dock-row.locked` dims the
-    WORLD section's value rows, and the five with their switch off read
-    visibly grey against the two switched on.
-  - **Goal**: add `#settings-options li.locked` to that rule in `index.html`,
-    beside the three already on it, so a row the world holds reads the way a
-    row a start point holds already does. The comment over the rule names
-    "a box another setting is holding on", which covers this case as written
-    and needs no change. Hold it with a test in `test/page.test.js`, which
-    already reads `index.html` as text and asserts a rule exists for a given
-    id: assert the dim rule's selector list names every list that can carry a
-    held row, `#settings-options` among them, so the next list to gain one is
-    caught rather than shipped undimmed.
-  - From: UI/UX Override - A world's own conditions
-- [ ] A paste handed a point as a list is taken rather than refused, and lands
-  where the copy was taken from
-  - **Issue**: `js/build-mode.js:1153`, the guard in `pasteClipboard`, reads
-    `if (!Array.isArray(point) && !(Number.isFinite(point?.x) &&
-    Number.isFinite(point?.z))) return 0;`. The first clause is the wrong way
-    round: a list is refused only when it is *also* not an `{ x, z }`, which
-    it never is, so `pasteClipboard(state, [1200, -400], ...)` passes the
-    guard. `point.x` is then undefined, `dx` and `dz` are `NaN`, and
-    `dragSelection` reads them back through `Number(drag.ground?.dx) || 0`, so
-    the paste goes down at the middle the copy was taken from and reports its
-    count as though it had landed under the pointer. Run against the modules:
-    a peak copied at `x: 100, z: -200` and pasted with `[1200, -400]` returns
-    1 and keeps `{ kind: 'disc', x: 100, z: -200, radius: 600 }`. Nothing on
-    the page reaches it - `pasteSelection` in `js/main.js` hands over
-    `{ x, z }`, and `pickCanvasPoint` answers in that shape - so this is the
-    guard being wrong rather than a paste being wrong today. It matters because
-    `[x, z]` is the shape this repository carries a point in everywhere else:
-    `state.start.at` is a pair, `config.at` is a pair, and the next caller to
-    hand one over is refused by nothing.
-  - **Goal**: `if (Array.isArray(point) || !(Number.isFinite(point?.x) &&
-    Number.isFinite(point?.z))) return 0;`, so a list is refused by name, which
-    is what the clause was written to do. Decide whether it should instead be
-    *read* - `[x, z]` taken as a point, the way `placeStartPoint` in
-    `js/start-point.js` takes its `at` - and say which in the comment over the
-    guard, since a point in two shapes
-    with one refused is the reading a later caller will get wrong again. Hold
-    it in `test/multi-select.test.js`, beside `and nowhere is no point`, which
-    already pins `pasteClipboard(state, null)` at 0.
-  - From: UI/UX Override - A world's own conditions
-- [ ] `Sky.setDay`'s docstring claims a guard that is not in it
-  - **Issue**: `js/sky.js:152` reads "Nothing changes for a day already on that
-    pair, so a setting applied for any other reason does not put the sun back
-    where the world started." `setDay` has no such test: it runs
-    `this.cycle = createDayNight({ length: ..., phase })` every call, so a
-    second call with the pair it is already on puts the phase back to the
-    `phase` it is handed. Handed `this.cycle.phase`, as the default does, that
-    is a no-op; handed the pair a world named, as `applyWorldDay` in
-    `js/main.js` hands it, it rewinds the day to the world's own hour however
-    far the flight has flown. The guard the sentence describes is
-    `applyWorldDay`'s `if (this.worldDay === key) return;`, in the caller and
-    not here, and `setDay` names neither it nor the caller. A reader given this
-    docstring has been told the method is safe to call on every settings
-    change, which is the one thing `applyWorldDay` exists to stop.
-  - **Goal**: say what `setDay` does - sets the pair, every call - and name
-    where the once-per-world reading lives, so the two accounts are one
-    sentence apart rather than contradicting. Nothing in the code has to move:
-    the guard is in the right place, because only the caller knows which world
-    is being flown. Comment text in `js/sky.js` only, and no assertion to add.
-  - From: UI/UX Override - A world's own conditions
-- [ ] The reason a pick carries no `DUPLICATE` is one the code contradicts
-  - **Issue**: `js/build-panel.js:878`, the comment over a pick's two dock
-    answers, says `DUPLICATE` and `ERASE` are the selection's because "a
-    duplicate taken here would copy the placement as committed rather than as
-    the panel has it, which is a copy of something the pilot is no longer
-    looking at". It would not. `duplicateSelected` in `js/build-mode.js` reads
-    its placements through `selectedPlacements`, which reads
-    `pickablePlacements` - the draft stood in for the placement it replaces -
-    and whose own docstring at `js/build-mode.js:888` says exactly why: "a
-    selection of one read off the committed list would be the placement before
-    the panel moved it - which is what a copy taken of it would then be a copy
-    of". So a pick's indices are `[picked]`, `selectedPlacements` hands back the
-    draft, and a duplicate taken on a pick copies it as the panel has it.
-    Reproduced against the modules: a peak picked, its footprint revised to
-    `x: 900` without being accepted, then `duplicateSelected` - the copy is at
-    `x: 900`, not the `x: 100` it was committed at. The two comments are one
-    module and the other, each giving the opposite account of the same call.
-  - **Goal**: the real reason the two answers are the selection's, or the
-    answers offered on a pick as well. Both are defensible - `Alt` with a
-    handle already duplicates a pick, through the same call, so the panel
-    refusing what the key allows is the inconsistency - and whichever is
-    chosen, the comment has to stop giving a reason `selectedPlacements`
-    refutes. If the answers do move onto a pick, `test/build-panel.test.js:327`
-    pins a pick's answers at `[DOCK_ACCEPT, DOCK_CANCEL]`, so that assertion is
-    what has to be rewritten to the new state.
-  - From: UI/UX Override - A world's own conditions
+- [ ] A row drawn held shows the pilot's own value rather than the value
+  holding it
+  - **Issue**: the dim-when-held change verifies correctly, and made this
+    readable. Flying a Blank Canvas world naming hour 6.5, `stormy`, fog 1.5,
+    sea level 40 and a start point at `[180, -240]`, heading 95, 2600 ft, read
+    in Chromium at 1400 x 900: `FOG DENSITY` reads `NORMAL` while fog 1.5 is in
+    force (`sky.density` 0.000525), `WEATHER` reads `CLEAR` while `stormy` is
+    (5200 rain drops, lightning on), `START ALTITUDE` reads `1390 FT` while the
+    flight opened at 2732 ft, and `START HEADING` reads `000 DEG` while it
+    opened on 95. All four are the pilot's own stored settings, drawn under a
+    note saying somebody else set them - `set by the world being flown` on the
+    first two, `set by this environment` on the last two. `syncSettingsEntries`
+    in `js/settings.js` writes `entry.value = state.values[entry.id]` for an
+    `OPTION_ENTRY` whether or not it is locked, while the `TOGGLE_ENTRY` branch
+    eight lines below it does the opposite under a comment giving the reason:
+    "a box that says one thing while the world does another is a box nobody can
+    read". The world's `1.5` and `stormy` are the `HEAVY` and `STORMY` the rows
+    already offer, so there is a label for each.
+  - **Goal**: Resolve to [held-row-shows-the-pilots-value.prompt.md](.claude/prompts/held-row-shows-the-pilots-value.prompt.md)
+  - From: UI/UX Override - A held settings row's value
 
 ## Game UI/UX
 
@@ -979,189 +894,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 468 earlier items in `TODO-archive.md`, newest last.
+> 472 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The docstring over the two label column tests still counts six wrapped
-  labels where this turn settled eight
-  - **Issue**: `test/page.test.js:4389`, in the docstring that heads both `the
-    dock's label column is what the stylesheet leaves it, under a mouse and
-    under a finger` and `every label the dock can write fits the column a
-    finger is given`, reads "The comment over the coarse `.dock-row` claimed
-    the label column was wide enough while six labels wrapped in it". Six is
-    the figure this turn replaced in that very comment. The walk finds eight
-    labels over the 114 px column - `BUILDING HEIGHT MIN` and `MAX` at 19
-    characters and 144.44 px, and `GIRTH RANGE MIN`, `DUNE HEIGHT MIN` and
-    `TREE HEIGHT MIN` with their `MAX` at 15 and 114.03 px - which is
-    reproduced by running `dockLabels()` and filtering on
-    `text.length * 7.602 > 114`. The docstring sits four lines above the test
-    the turn added six assertions to, so it is what a reader of those
-    assertions reads first, and it is now the only place in the file saying
-    six.
-  - **Goal**: eight, matching the comment over the coarse `.dock-row` in
-    `index.html` that this turn rewrote - or six named as the reading of a
-    canvas with no desert on it, the way that comment now names it. Nothing
-    else in the docstring is wrong and no code changes.
-  - **Settled**: eight, not six named as a narrower reading. The docstring at
-    `test/page.test.js:4389` now says "eight labels wrapped in it", which is the
-    figure the comment over the coarse `.dock-row` in `index.html` already
-    carried after `1.0.0-alpha.1.67.5` rewrote it, so the two agree and nothing
-    the code or the suite says gives six as that count. The `CHANGELOG.md` note
-    for `1.0.0-alpha.1.67.4` still enumerates six - "Six of them read as two
-    lines in the 114 px column" - and is left as written: a released entry
-    records what was said then, and `1.0.0-alpha.1.67.5` is where the
-    correction is. Reproduced by running the test's own `dockLabels()` walk
-    over the 69 labels it finds and filtering on
-    `text.length * 7.602 > 114`: eight clear the 114 px column - `BUILDING
-    HEIGHT MIN` and `MAX` at 19 characters and 144.44 px, and `GIRTH RANGE`,
-    `DUNE HEIGHT` and `TREE HEIGHT` with their own `MIN` and `MAX` at 15 and
-    114.03 px - and two clear the 130 px column, which is the older half of the
-    defect the comment was written against. Comment text only: no assertion
-    moved and no code changed.
-  - From: Code Review Override - the label column tests' own account of
-    themselves
-- [x] Two comments the turn added say nothing read the controls' floor, which
-  a test has matched since 1.0.0-alpha.1.67.3
-  - **Issue**: `test/page.test.js:4459` reads "until this read it, no test
-    read the label's line, the floor the controls stand on, or the gap
-    between them", and `test/page.test.js:4438` says the field's column "was
-    the one declaration of this change nothing here read". Both are wrong
-    about the suite. `every answer the dock offers a finger is on the 32px
-    floor, in one block`, added at `1.0.0-alpha.1.67.3`, matches the coarse
-    block's `.dock-step, .dock-pick` rule with its `min-height: 32px` written
-    out, so the floor is held: move it to `30px` and that test fails
-    alongside the new one, where dropping `row-gap: 0` or moving the label's
-    `line-height` off 13 fails the new one alone. Three declarations of
-    `1.0.0-alpha.1.67.4` went unread by this test rather than one - the
-    field's column, the label's line and the row gap - which the sentence at
-    4459 says itself, so the block contradicts itself twenty lines apart. The
-    release note carried the same claim and was corrected in place by this
-    review, so only the two comments are left.
-  - **Goal**: name the two that nothing read, `row-gap: 0` and the label's
-    `line-height`, and say of the floor that a test already matched it and
-    that what this one adds is the sum of the three. The sentence at 4438
-    wants the field's column named as the one declaration whose *value*
-    nothing read, or as one of the three, since the row's two were unread
-    here as well.
-  - **Settled**: both comments now name the three declarations of
-    `1.0.0-alpha.1.67.4` and say which of them the suite already held. The block
-    at `test/page.test.js:4459` names `row-gap: 0` and the label's
-    `line-height` as the two nothing read, says the floor the controls stand on
-    is already held by `every answer the dock offers a finger is on the 32px
-    floor, in one block` added at `1.0.0-alpha.1.67.3`, and says what this test
-    adds is the sum of the three. The sentence at `4438` was taken the second
-    way the Goal offers: SAVE / LOAD's name field column is now one of the
-    three rather than the one declaration nothing read, so the block no longer
-    contradicts itself twenty lines apart. Each claim is held by a mutant over
-    `index.html`, re-run against the pair of tests: the coarse `.dock-step`
-    floor from `32px` to `30px` fails both, `row-gap: 0` to `4px` fails the
-    label column test alone, and the label's `line-height: 13px` to `14px`
-    fails it alone. `index.html` was restored after each and its SHA-256
-    matches the copy taken beforehand. Comment text only: no assertion moved
-    and no code changed.
-  - From: Code Review Override - the label column tests' own account of
-    themselves
-- [x] **Settled Account**: The two items the 11-26-26 turn completed carry no
-  `- **Settled**:` paragraph, so each archives with its defect and its goal and
-  no record of what was done
-  - **Issue**: `TODO.md:1213` and `TODO.md:1235`, the two items checked off
-    under `## Complete`, hold `**Issue**`, `**Goal**` and `From:` and nothing
-    else. Every other item in that section carries a nested
-    `- **Settled**:` paragraph before its `- From:` line - 8 of 8 - and so do
-    the last 20 items in `TODO-archive.md`, which is where these two go at the
-    next roll of `recentsByNumber`. `.claude/skills/interactive-build-mode/SKILL.md:175`
-    writes the shape out, and the turn's log records reading that skill for
-    this work. `TODO-archive.md` is the project's per-item record, so an item
-    archived without the paragraph leaves the `## [Unreleased]` changelog
-    entry as the only account, and that entry is organized by sentence
-    corrected rather than by item: nothing in the archive will say which of
-    the two items the eight-label walk settled or which one the three mutants
-    held.
-  - **Goal**: add a `- **Settled**:` paragraph to each of the two, before its
-    `- From:` line, saying what was decided - for the first, that the
-    docstring takes eight to match the `.dock-row` comment, with the walk that
-    reproduces it; for the second, that both comments name the three
-    declarations of `1.0.0-alpha.1.67.4` and that the floor is the one a test
-    already matched, with the three mutants that hold each claim. The turn's
-    log, `%MCP_TODO_HOME%\logs\agent\pilot-matter-main-11-26-26.log`, carries
-    both accounts. No code changes, and neither item is reopened or restated -
-    they stay checked where they are.
-  - **Settled**: a `- **Settled**:` paragraph added to each of the two, before
-    its `- From:` line, so `## Complete` now runs 10 of 10 with one - 11 before
-    the roll of `recentsByNumber` carried the oldest, which has one too, out to
-    `TODO-archive.md`. Both were
-    written from a fresh reading rather than from the log: the eight-label walk
-    was re-run out of `dockLabels()` over the 69 labels it finds, returning the
-    same eight over 114 px and two over 130 px, and the three mutants were
-    re-applied to `index.html` against both tests, giving both failing for the
-    floor and the label column test alone for the other two. The log's two
-    accounts agree with that reading. Neither item was reopened, restated or
-    unchecked, and no code changed - `test/page.test.js` and `index.html` are
-    untouched, the latter restored to its prior SHA-256 after the mutants.
-  - From: Code Review Override - the two items archived with no account of
-    their own
-- [x] **Settled Account 1**: the first of the two accounts closes by saying six
-  is nowhere in the repository, where the comment it names keeps six three
-  times on purpose
-  - **Issue**: `TODO.md:1202`, the `- **Settled**:` paragraph this item wrote
-    onto the docstring item, ends "so the two agree and six is nowhere in the
-    repository". `grep -in six index.html` answers eight lines, and three of
-    them are inside the very comment the sentence is agreeing with:
-    `index.html:1980` "the last six of those, the three 15 character pairs,
-    read as one line in the 130 it had", `1982` "widening caused six of the
-    eight and uncovered two that were older than it", and `1983` "Six of the
-    eight is what a canvas with no desert on it shows". A case sensitive grep
-    answers six and misses the third, which is the one that states the reading
-    outright. Those three are correct as written - six is the count the
-    narrower reading gives, which is what `1.0.0-alpha.1.67.5` kept the word
-    for - so the account is not describing a leftover to clear but denying a
-    figure the repository holds deliberately. The turn's own changelog
-    bullet says the opposite in the same breath, `CHANGELOG.md:23`: "The
-    `.dock-row` comment still writes the word, where that release kept six of
-    the eight as the reading of a canvas with no desert on it." Both were
-    written this turn, so the per-item record and the release note disagree
-    about the same file. The cost lands on the next reader of
-    `TODO-archive.md`, which is where this paragraph goes at the next roll of
-    `recentsByNumber`: a run that takes "six is nowhere" at its word and then
-    greps `six` finds three in `index.html` and reads them as the defect the
-    archive says was cleared, which is a rewrite of a comment that is already
-    right - and the two turns before this one were spent on exactly that kind
-    of churn.
-  - **Goal**: narrow the clause to the claim the work actually settled, which
-    is the docstring's own count - that the docstring and the `.dock-row`
-    comment now both give eight as the number of labels that wrap, and that no
-    place in the repository still gives six as that count. Leave the word six
-    itself alone wherever it reads as the narrower canvas reading, in
-    `index.html:1980-1983` and in the `## Complete` item at `TODO.md:1113` that
-    quotes it. Edit the one clause only: the rest of that paragraph was checked
-    against the tree this review and holds - the docstring at
-    `test/page.test.js:4389` says "eight labels wrapped in it", and
-    `dockLabels()` answers 69 labels with the same eight over 114 px and two
-    over 130. The item stays checked where it is and nothing else in it is
-    restated.
-  - **Settled**: the clause alone, narrowed one step further than the
-    **Goal** asked. The `- **Settled**:` paragraph on the docstring item now
-    closes "so the two agree and nothing the code or the suite says gives six
-    as that count", which is the docstring's own count and not a claim about
-    the word. The **Goal**'s own wording, "no place in the repository still
-    gives six as that count", is the same universal claim one size smaller and
-    fails the same way: the `CHANGELOG.md` note for `1.0.0-alpha.1.67.4`
-    enumerates six - "Six of them read as two lines in the 114 px column",
-    naming the two 15 character pairs and the 19 character pair and missing
-    `DUNE HEIGHT MIN` and `MAX`, which is the undercount
-    `1.0.0-alpha.1.67.5` corrected. A dated entry keeps what it said, so the
-    paragraph names it and leaves it rather than claiming the repository is
-    clear of the figure. `index.html:1980-1983` still writes six three times as
-    the reading a canvas with no desert on it gives, the `## Complete` item
-    quoting it is as it was, the `CHANGELOG.md` bullet that said the comment
-    keeps the word needed no correction because it was the half that was right,
-    and the docstring item stays checked where it sits. Checked against the
-    tree: the docstring at `test/page.test.js:4389` reads "eight labels wrapped
-    in it", the coarse `.dock-row` comment at `index.html:1977` reads "Eight
-    labels read as two lines in the 114 px column", and `grep -in six
-    index.html` answers the same eight lines it did, three of them in that
-    comment.
-  - From: Code Review Override - the two items archived with no account of
-    their own
 - [x] The hand-off notification composed a count and left no line in the log,
   on the first morning the count existed
   - **Issue**: found by the agent note check *A folder's third skip no longer
@@ -1427,3 +1161,149 @@ how the simulator got here rather than as a list still to be worked.
     schema, kept with the build and stepped by the history, and the settings
     panel draws each row a flown world sets locked under its own note.
   - From: Interactive Build Mode `->` Starter Worlds
+- [x] A settings row the world holds is not drawn any dimmer than one the
+  pilot may still move
+  - **Issue**: `holdWorldFields` marks `FOG DENSITY` and `WEATHER` locked
+    while a world that names them is flown, and `syncSettingsEntries` writes
+    `WORLD_CONDITION_NOTE` under each, so both carry `class="locked"` and the
+    note `set by the world being flown`, and both refuse a press -
+    `adjustSetting` returns null for either. They are not drawn held. The
+    dim-when-held rule in `index.html` reads
+    `#builder-settings-auto li.locked, #settings-start li.locked,
+    #element-editor-menu li.locked { opacity: 0.6 }` - the three lists that
+    could hold a row before this change - and these two rows are in
+    `#settings-options`, which is not on it. Read in Chromium at 1400 x 900
+    after flying a Blank Canvas world naming hour 6.5, dayTurns false,
+    stormy, fog 1.5 and sea level 40: `getComputedStyle` gives `FOG DENSITY`
+    and `WEATHER` an opacity of 1, the same as `ORBIT SWEEP` beside them,
+    which the pilot may still step. The rows still carry their own chevrons,
+    so the only thing saying they are held is the note, and a press on them
+    is silent. The builder's own side is right - `.dock-row.locked` dims the
+    WORLD section's value rows, and the five with their switch off read
+    visibly grey against the two switched on.
+  - **Goal**: add `#settings-options li.locked` to that rule in `index.html`,
+    beside the three already on it, so a row the world holds reads the way a
+    row a start point holds already does. The comment over the rule names
+    "a box another setting is holding on", which covers this case as written
+    and needs no change. Hold it with a test in `test/page.test.js`, which
+    already reads `index.html` as text and asserts a rule exists for a given
+    id: assert the dim rule's selector list names every list that can carry a
+    held row, `#settings-options` among them, so the next list to gain one is
+    caught rather than shipped undimmed.
+  - **Settled**: `#settings-options li.locked` added to the dim rule in
+    `index.html`, beside the three lists already on it, and the comment over
+    it left as written. The test in `test/page.test.js` derives the lists
+    rather than listing them: it locks every row that can be locked - a
+    world's start point, a world's own conditions, the runway box a takeoff
+    holds, the moments `ALL` holds - reads back the groups that came out
+    locked, maps each to the list `main.js` draws it into, and asserts the
+    rule's selector list is exactly those and the element editor's. A group
+    with no list named for it fails there. Read in Chromium at 1400 x 900:
+    `FOG DENSITY` and `WEATHER` at 0.6 against the 1 of the four rows beside
+    them. `docs/terrain.html` already said each row a flown world sets is
+    "drawn locked", so it needed no change - it is now true as well.
+  - From: UI/UX Override - A world's own conditions
+- [x] A paste handed a point as a list is taken rather than refused, and lands
+  where the copy was taken from
+  - **Issue**: `js/build-mode.js:1153`, the guard in `pasteClipboard`, reads
+    `if (!Array.isArray(point) && !(Number.isFinite(point?.x) &&
+    Number.isFinite(point?.z))) return 0;`. The first clause is the wrong way
+    round: a list is refused only when it is *also* not an `{ x, z }`, which
+    it never is, so `pasteClipboard(state, [1200, -400], ...)` passes the
+    guard. `point.x` is then undefined, `dx` and `dz` are `NaN`, and
+    `dragSelection` reads them back through `Number(drag.ground?.dx) || 0`, so
+    the paste goes down at the middle the copy was taken from and reports its
+    count as though it had landed under the pointer. Run against the modules:
+    a peak copied at `x: 100, z: -200` and pasted with `[1200, -400]` returns
+    1 and keeps `{ kind: 'disc', x: 100, z: -200, radius: 600 }`. Nothing on
+    the page reaches it - `pasteSelection` in `js/main.js` hands over
+    `{ x, z }`, and `pickCanvasPoint` answers in that shape - so this is the
+    guard being wrong rather than a paste being wrong today. It matters because
+    `[x, z]` is the shape this repository carries a point in everywhere else:
+    `state.start.at` is a pair, `config.at` is a pair, and the next caller to
+    hand one over is refused by nothing.
+  - **Goal**: `if (Array.isArray(point) || !(Number.isFinite(point?.x) &&
+    Number.isFinite(point?.z))) return 0;`, so a list is refused by name, which
+    is what the clause was written to do. Decide whether it should instead be
+    *read* - `[x, z]` taken as a point, the way `placeStartPoint` in
+    `js/start-point.js` takes its `at` - and say which in the comment over the
+    guard, since a point in two shapes
+    with one refused is the reading a later caller will get wrong again. Hold
+    it in `test/multi-select.test.js`, beside `and nowhere is no point`, which
+    already pins `pasteClipboard(state, null)` at 0.
+  - **Settled**: refused, not read. The guard is now
+    `if (Array.isArray(point) || !(Number.isFinite(point?.x) &&
+    Number.isFinite(point?.z))) return 0;`, and the comment over it says why:
+    a canvas point is `{ x, z }` everywhere a tool in this module is handed
+    one, `middle` is `{ x, z }` too, so a pair taken for the one and not the
+    other would be two shapes inside one call. The pair is named as the
+    file's shape - `state.start.at`, a config's `at`, `placeStartPoint` - so
+    the next caller reads which side of the line it is on. Held in
+    `test/multi-select.test.js` beside `and nowhere is no point`, with two
+    placements selected rather than one: a selection of one stands a draft in
+    for its placement, and a draft in hand is refused a line earlier, which
+    would read as the list being refused when it is not.
+  - From: UI/UX Override - A world's own conditions
+- [x] `Sky.setDay`'s docstring claims a guard that is not in it
+  - **Issue**: `js/sky.js:152` reads "Nothing changes for a day already on that
+    pair, so a setting applied for any other reason does not put the sun back
+    where the world started." `setDay` has no such test: it runs
+    `this.cycle = createDayNight({ length: ..., phase })` every call, so a
+    second call with the pair it is already on puts the phase back to the
+    `phase` it is handed. Handed `this.cycle.phase`, as the default does, that
+    is a no-op; handed the pair a world named, as `applyWorldDay` in
+    `js/main.js` hands it, it rewinds the day to the world's own hour however
+    far the flight has flown. The guard the sentence describes is
+    `applyWorldDay`'s `if (this.worldDay === key) return;`, in the caller and
+    not here, and `setDay` names neither it nor the caller. A reader given this
+    docstring has been told the method is safe to call on every settings
+    change, which is the one thing `applyWorldDay` exists to stop.
+  - **Goal**: say what `setDay` does - sets the pair, every call - and name
+    where the once-per-world reading lives, so the two accounts are one
+    sentence apart rather than contradicting. Nothing in the code has to move:
+    the guard is in the right place, because only the caller knows which world
+    is being flown. Comment text in `js/sky.js` only, and no assertion to add.
+  - **Settled**: the last paragraph now says the pair is set on every call -
+    handed the phase the cycle is already on that changes nothing, handed a
+    world's own hour it rewinds the day however far the flight has flown -
+    and names `applyWorldDay` in `js/main.js` as where the once-per-world
+    reading lives, and why it lives in the caller. Comment text only, as the
+    goal said; no code moved and no assertion added.
+  - From: UI/UX Override - A world's own conditions
+- [x] The reason a pick carries no `DUPLICATE` is one the code contradicts
+  - **Issue**: `js/build-panel.js:878`, the comment over a pick's two dock
+    answers, says `DUPLICATE` and `ERASE` are the selection's because "a
+    duplicate taken here would copy the placement as committed rather than as
+    the panel has it, which is a copy of something the pilot is no longer
+    looking at". It would not. `duplicateSelected` in `js/build-mode.js` reads
+    its placements through `selectedPlacements`, which reads
+    `pickablePlacements` - the draft stood in for the placement it replaces -
+    and whose own docstring at `js/build-mode.js:888` says exactly why: "a
+    selection of one read off the committed list would be the placement before
+    the panel moved it - which is what a copy taken of it would then be a copy
+    of". So a pick's indices are `[picked]`, `selectedPlacements` hands back the
+    draft, and a duplicate taken on a pick copies it as the panel has it.
+    Reproduced against the modules: a peak picked, its footprint revised to
+    `x: 900` without being accepted, then `duplicateSelected` - the copy is at
+    `x: 900`, not the `x: 100` it was committed at. The two comments are one
+    module and the other, each giving the opposite account of the same call.
+  - **Goal**: the real reason the two answers are the selection's, or the
+    answers offered on a pick as well. Both are defensible - `Alt` with a
+    handle already duplicates a pick, through the same call, so the panel
+    refusing what the key allows is the inconsistency - and whichever is
+    chosen, the comment has to stop giving a reason `selectedPlacements`
+    refutes. If the answers do move onto a pick, `test/build-panel.test.js:327`
+    pins a pick's answers at `[DOCK_ACCEPT, DOCK_CANCEL]`, so that assertion is
+    what has to be rewritten to the new state.
+  - **Settled**: the answers stay the selection's, so
+    `test/build-panel.test.js:327` is unchanged, and the comment gives the
+    real reason instead. A pick's answers are its edit's: `DUPLICATE` and
+    `ERASE` write the world at once, with `UNDO` on the bar as the way back,
+    so a duplicate taken on a pick commits a copy that the `CANCEL` beside it
+    does not take back - two answers that each look like the way out of the
+    last thing done. The stale-copy reading is named as the one it is not,
+    with `Alt` on a handle noted as the gesture that does take such a copy
+    deliberately. `test/multi-select.test.js` now carries that cancel: the
+    copy outlives it, the picked placement goes back as committed, and `UNDO`
+    takes the copy back.
+  - From: UI/UX Override - A world's own conditions
