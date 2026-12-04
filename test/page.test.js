@@ -13,6 +13,15 @@ import { MINIMAP_SIZE } from '../js/minimap.js';
 import { LOADING_STEPS, LOADING_FADE_MS } from '../js/loading.js';
 import { MUTE_KEY } from '../js/audio.js';
 import { SETTINGS_OPEN_KEYS } from '../js/settings.js';
+import {
+    createSettingsState, syncSettingsEntries, holdStartFields, holdWorldFields,
+    FOG_OPTION, WEATHER_OPTION, START_GROUP, OPTION_GROUP
+} from '../js/settings.js';
+import {
+    createBuilderSettingsState, syncBuilderSettingsEntries,
+    AUTO_ACCEPT_ALL_OPTION, AUTO_ACCEPT_GROUP
+} from '../js/builder-settings.js';
+import { START_TAKEOFF } from '../js/config.js';
 import { EDITOR_TITLE, EDITOR_HEADING } from '../js/element-editor.js';
 import { BUILDER_OPEN_KEYS, BUILDER_LABEL } from '../js/build-mode.js';
 import { START_MENU_ENTRIES, PAUSE_MENU_ENTRIES } from '../js/menu.js';
@@ -6204,4 +6213,78 @@ test('the world\'s own sea is in the ground a flight is drawn from, and in the k
         /elements: withSeaLevel\(editorPlacements\(this\.editor\), this\.worldConditions\(\)\)/);
     assert.match(methodBody(mainSource, 'flightWorldKey'), /conditions: this\.worldConditions\(\)/,
         'so a condition changed is a world rebuilt');
+});
+
+/**
+ * A row held by something other than the pilot is dimmed, on every screen that
+ * can draw one. `MenuList.render` turns `entry.locked` into the class, so the
+ * lists a held row can reach are decided by which groups come back locked -
+ * which is read here by locking everything that can be locked rather than by
+ * trusting a list written down once. Each group's list is the one `main.js`
+ * filters that group's entries into:
+ *
+ *   start      `#settings-start`        a world's own start point, through
+ *                                      `holdStartFields`, and the runway box a
+ *                                      start that rolls out of one holds
+ *   options    `#settings-options`      the world being flown, through
+ *                                      `holdWorldFields`
+ *   autoAccept `#builder-settings-auto` a moment's box `ALL` holds, through
+ *                                      `isMomentLocked`
+ *
+ * The element editor is the fourth, and locks a row by its gate rather than by
+ * a group, so it is named outright.
+ */
+const LOCKED_ROW_LISTS = {
+    [START_GROUP]:        '#settings-start',
+    [OPTION_GROUP]:       '#settings-options',
+    [AUTO_ACCEPT_GROUP]:  '#builder-settings-auto'
+};
+
+const GATED_ROW_LIST = '#element-editor-menu';
+
+/** The groups of a screen's entries that come back locked once everything is held. */
+function lockedGroups(entries) {
+    return [...new Set(entries.filter(entry => entry.locked === true).map(entry => entry.group))];
+}
+
+test('every list a held row can be drawn into is dimmed', () => {
+    // The settings panel: a world's start point, a world's own conditions, and
+    // the runway box a takeoff holds, all held at once.
+    const settings = createSettingsState();
+    holdStartFields(settings);
+    holdWorldFields(settings, [FOG_OPTION, WEATHER_OPTION]);
+    settings.values.startMode = START_TAKEOFF;
+    syncSettingsEntries(settings);
+
+    // The builder's own settings: `ALL` holding each moment's box on.
+    const builder = createBuilderSettingsState();
+    builder.values[AUTO_ACCEPT_ALL_OPTION] = true;
+    syncBuilderSettingsEntries(builder);
+
+    const held = [...lockedGroups(settings.entries), ...lockedGroups(builder.entries)];
+    assert.ok(held.length > 0, 'holding every row that can be held should lock some of them');
+
+    // A group that locks a row and has no list named for it is a screen whose
+    // held rows would ship undimmed, so it fails here rather than there.
+    const undeclared = held.filter(group => LOCKED_ROW_LISTS[group] == null);
+    assert.deepEqual(undeclared, [],
+        'a group that can carry a held row needs its list in LOCKED_ROW_LISTS and in the dim rule');
+
+    const wanted = [...new Set([...held.map(group => LOCKED_ROW_LISTS[group]), GATED_ROW_LIST])]
+        .map(list => `${list} li.locked`)
+        .sort();
+
+    const dimmed = styleRules(indexHtml).find(rule =>
+        rule.selectors.some(selector => selector.endsWith('li.locked')) && /opacity:\s*0\.6/.test(rule.body));
+    assert.ok(dimmed, 'index.html should dim a held row');
+    assert.deepEqual([...dimmed.selectors].sort(), wanted,
+        'the dim rule should name every list a held row can be drawn into, and no other');
+
+    // And each list it names is a list the page actually draws, so a renamed
+    // one is caught here rather than read as a rule that does nothing.
+    for (const list of Object.values(LOCKED_ROW_LISTS)) {
+        assert.match(mainSource,
+            new RegExp(`new MenuList\\(\\s*document\\.getElementById\\('${list.slice(1)}'\\)`),
+            `${list} should be a menu list main.js draws into`);
+    }
 });

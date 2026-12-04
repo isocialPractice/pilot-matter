@@ -149,8 +149,16 @@ export class Sky {
      * world that names an hour and holds its day still has to say both before
      * either is read.
      *
-     * Nothing changes for a day already on that pair, so a setting applied for
-     * any other reason does not put the sun back where the world started.
+     * The pair is set on every call, this one included: handed the phase the
+     * cycle is already on, as the default is, that changes nothing, but handed
+     * a world's own hour it rewinds the day to that hour however far the flight
+     * has flown. So this is not the method to call on every settings change.
+     *
+     * Reading it once per world is the caller's, because only the caller knows
+     * which world is being flown: `applyWorldDay` in `js/main.js` keeps the
+     * pair it last applied and returns early for the same one, which is what
+     * stops a setting applied for any other reason putting the sun back where
+     * the world started.
      */
     setDay({ length = CYCLE_LENGTH, phase = this.cycle.phase } = {}) {
         const wanted = Math.max(Number(length) || 0, 0);

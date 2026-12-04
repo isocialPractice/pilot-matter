@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createBuildState, openBuildMode, beginCanvas, chooseBuildTool, startDraft, acceptDraft,
-    committedPlacements, buildDraft, draftPending, pickedIndex, editPending, reviseDraft,
+    cancelDraft, committedPlacements, buildDraft, draftPending, pickedIndex, editPending, reviseDraft,
     selectPlacement, selectPlacements, togglePlacementSelected, selectedIndices, manySelected, writePlacementField,
     selectedPlacements, clearSelected, writeSelectedPlacements, reviseSelected, eraseSelected,
     duplicateSelected, copySelected, buildClipboard, pasteClipboard,
@@ -590,6 +590,19 @@ test('duplicate on a pick copies the placement as it stands on the canvas, not a
     assert.deepEqual(after[3].config.height, [900, 900],
         'what the pilot is looking at is what the copy is a copy of');
     assert.deepEqual(after[0].config.height, [300, 300], 'and the original is still as it was committed');
+
+    // The copy is committed at once, so the pick's own answer does not reach
+    // it: cancelling puts the placement back and leaves the copy standing, and
+    // `UNDO` is the way back. This is why the dock keeps `DUPLICATE` off a
+    // pick's panel - see the comment over a pick's answers in
+    // `js/build-panel.js` - rather than for anything about a stale copy.
+    assert.equal(cancelDraft(state), true);
+    const cancelled = committedPlacements(state);
+    assert.equal(cancelled.length, 4, 'the copy outlives the cancel');
+    assert.deepEqual(cancelled[0].config.height, [300, 300], 'which puts the picked placement back');
+    assert.deepEqual(cancelled[3].config.height, [900, 900]);
+    undoBuild(state);
+    assert.equal(committedPlacements(state).length, 3, 'and UNDO is what takes the copy back');
 });
 
 test('copy takes the selection onto the clipboard and changes nothing', () => {
@@ -642,6 +655,21 @@ test('paste is refused with an empty clipboard, off Select, with an edit in hand
     selectPlacements(state, [1]);
     copySelected(state);
     assert.equal(pasteClipboard(state, null), 0, 'and nowhere is no point');
+
+    // A canvas point is `{ x, z }`, and the pair the file carries a point in is
+    // refused rather than read - so a caller that hands one over is told, in
+    // place of a paste that lands back where the copy was taken from.
+    // Two selected rather than one, because a selection of one stands a draft
+    // in for the placement it picked, and a draft in hand is refused a line
+    // earlier - which would read as the list being refused when it is not.
+    const pair = withThree();
+    selectPlacements(pair, [0, 2]);
+    copySelected(pair);
+    assert.equal(draftPending(pair), false, 'nothing in hand, so the guard being read is the point\'s');
+    const was = committedPlacements(pair);
+    assert.equal(pasteClipboard(pair, [1200, -400], { middle: selectionCentre(buildClipboard(pair)) }), 0,
+        'a point handed over as a list is refused');
+    assert.deepEqual(committedPlacements(pair), was, 'and nothing is put down');
 
     const busy = withThree();
     selectPlacements(busy, [1]);

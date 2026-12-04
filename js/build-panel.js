@@ -873,11 +873,21 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
             content.sections.push(dockSection(
                 PICK_SECTION, DOCK_DRAFT, `SELECTED ${placementName(draft)}`, panelRanges(draft), pick, context
             ));
-            // The accept and the cancel alone. `DUPLICATE` and `ERASE` are the
-            // selection's, and a pick is a draft standing on its placement: a
-            // duplicate taken here would copy the placement as committed
-            // rather than as the panel has it, which is a copy of something
-            // the pilot is no longer looking at.
+            // The accept and the cancel alone, because a pick's answers are
+            // its edit's: the draft standing on the placement is committed or
+            // dropped, and both answers are about that draft and nothing else.
+            // `DUPLICATE` and `ERASE` are the selection's for the reason the
+            // comment above gives - they write the world at once, with `UNDO`
+            // on the bar as the way back - so a duplicate taken here would
+            // commit a copy that `CANCEL` beside it does not take back, and
+            // the panel would carry two answers that each look like the way
+            // out of the last thing done.
+            //
+            // Not because the copy would be stale: a pick is a draft standing
+            // on its placement, so `selectedPlacements` hands over the draft
+            // and a duplicate taken on a pick copies it as the panel has it.
+            // `Alt` with a handle takes such a copy deliberately, through this
+            // same call, and that is a drag rather than an answer.
             content.actions = [DOCK_ACCEPT, DOCK_CANCEL];
         }
         return content;
