@@ -30,10 +30,11 @@ import {
     createEditorState, keepBuiltWorld, builtWorld, flownConditions, releaseBuiltWorld, editorPlacements
 } from '../js/element-editor.js';
 import {
-    createSettingsState, holdWorldFields, worldFieldHeld, optionHeld, startFieldHeld,
+    createSettingsState, holdWorldFields, holdStartFields, worldFieldHeld, optionHeld, startFieldHeld,
     syncSettingsEntries, settingsEntries, WORLD_CONDITION_NOTE, FOG_OPTION, WEATHER_OPTION, adjustSetting,
-    OPTION_ENTRY, currentOption
+    OPTION_ENTRY, currentOption, beginTypedSetting, ORBIT_RATE_OPTION
 } from '../js/settings.js';
+import { HELD_START_NOTE } from '../js/start-point.js';
 import { CYCLE_LENGTH, CYCLE_START } from '../js/day-night.js';
 import { DEFAULT_PRECIPITATION, PRECIPITATION_IDS } from '../js/weather-math.js';
 import { getEnvironment } from '../js/environment/presets.js';
@@ -381,43 +382,204 @@ test('a world whose only change is a condition is still a built world to go back
 
 // --- The rows the world outranks -----------------------------------------------
 
+/** The two conditions the panel has rows for, as a world naming both names them. */
+const STORMY_WORLD = Object.freeze({ fog: 1.5, weather: 'stormy' });
+
+/** The entry a row id is drawn as. */
+const optionRow = (state, id) =>
+    state.entries.find(entry => entry.kind === OPTION_ENTRY && entry.id === id);
+
 test('a row the world is setting is drawn locked, under a note saying the world set it', () => {
     const state = createSettingsState(null);
     assert.equal(worldFieldHeld(state, FOG_OPTION), false);
 
-    assert.equal(holdWorldFields(state, [FOG_OPTION, WEATHER_OPTION]), true);
+    assert.equal(holdWorldFields(state, STORMY_WORLD), true);
     assert.equal(worldFieldHeld(state, FOG_OPTION), true);
     assert.equal(optionHeld(state, FOG_OPTION), true);
     assert.equal(startFieldHeld(state, FOG_OPTION), false, 'held by the world, not by a start point');
 
-    const fog = state.entries.find(entry => entry.kind === OPTION_ENTRY && entry.id === FOG_OPTION);
+    const fog = optionRow(state, FOG_OPTION);
     assert.equal(fog.locked, true);
     assert.equal(fog.note, WORLD_CONDITION_NOTE);
 
-    assert.equal(holdWorldFields(state, [FOG_OPTION, WEATHER_OPTION]), false, 'holding the same rows is no change');
-    assert.equal(holdWorldFields(state, []), true);
-    assert.equal(state.entries.find(entry => entry.id === FOG_OPTION).locked, false);
-    assert.notEqual(state.entries.find(entry => entry.id === FOG_OPTION).note, WORLD_CONDITION_NOTE,
+    assert.equal(holdWorldFields(state, STORMY_WORLD), false, 'holding the same rows at the same values is no change');
+    assert.equal(holdWorldFields(state, {}), true);
+    assert.equal(optionRow(state, FOG_OPTION).locked, false);
+    assert.notEqual(optionRow(state, FOG_OPTION).note, WORLD_CONDITION_NOTE,
         'and let go, the row is its own description again');
 });
 
 test('a held row cannot be stepped, so the world has the last word while it is flown', () => {
     const state = createSettingsState(null);
     const was = currentOption(state, FOG_OPTION);
-    holdWorldFields(state, [FOG_OPTION]);
+    holdWorldFields(state, { fog: 1.5 });
 
     assert.equal(adjustSetting(state, FOG_OPTION, 1), null, 'a press at it moves nothing');
     assert.equal(currentOption(state, FOG_OPTION), was);
 
-    holdWorldFields(state, []);
+    holdWorldFields(state, {});
     assert.notEqual(adjustSetting(state, FOG_OPTION, 1), null, 'and let go, it steps again');
 });
 
 test('a condition with no row on the panel holds nothing, there being nothing there to outrank', () => {
     const state = createSettingsState(null);
-    assert.equal(holdWorldFields(state, ['hour', 'seaLevel', 'dayTurns']), false,
+    assert.equal(holdWorldFields(state, { hour: 6.5, seaLevel: 40, dayTurns: false }), false,
         'none of the three is an option the panel offers');
     assert.deepEqual(state.heldWorld, []);
+    assert.deepEqual(state.heldWorldAt, {});
     assert.ok(settingsEntries().every(entry => entry.id !== 'hour'));
     syncSettingsEntries(state);
+});
+
+// --- What a held row says ------------------------------------------------------
+
+test('a held row reads what the world is holding it at, not what the pilot last left it on', () => {
+    const state = createSettingsState(null);
+    assert.equal(currentOption(state, FOG_OPTION), 1, 'the pilot is on NORMAL');
+    assert.equal(currentOption(state, WEATHER_OPTION), 'clear', 'and on CLEAR');
+    assert.equal(optionRow(state, FOG_OPTION).valueLabel, 'NORMAL');
+    assert.equal(optionRow(state, WEATHER_OPTION).valueLabel, 'CLEAR');
+
+    holdWorldFields(state, STORMY_WORLD);
+    assert.equal(optionRow(state, FOG_OPTION).value, 1.5);
+    assert.equal(optionRow(state, FOG_OPTION).valueLabel, 'HEAVY',
+        'the world\'s own fog, which the row already has a label for');
+    assert.equal(optionRow(state, WEATHER_OPTION).value, 'stormy');
+    assert.equal(optionRow(state, WEATHER_OPTION).valueLabel, 'STORMY');
+    assert.match(optionRow(state, FOG_OPTION).text, /HEAVY/,
+        'and what the row says is drawn from it');
+
+    // The pilot's own settings are untouched underneath, which is what they
+    // get back on leaving the world - `applyWorldConditions` reads them as its
+    // fallback, so a hold that wrote over them would lose the setting.
+    assert.equal(state.values.fog, 1, 'the pilot\'s own fog is where it was');
+    assert.equal(state.values.weather, 'clear');
+    assert.equal(currentOption(state, FOG_OPTION), 1);
+    assert.equal(currentOption(state, WEATHER_OPTION), 'clear');
+
+    holdWorldFields(state, {});
+    assert.equal(optionRow(state, FOG_OPTION).valueLabel, 'NORMAL', 'and let go, the row is the pilot\'s own again');
+    assert.equal(optionRow(state, WEATHER_OPTION).valueLabel, 'CLEAR');
+});
+
+test('a world holding a row at a figure the row does not offer says the figure rather than nothing', () => {
+    // A file's fog is any number from 0.25 to 2, where FOG DENSITY offers five
+    // of them, so a world built with the dock's own slider can hold the row at
+    // a value it has no label for.
+    const state = createSettingsState(null);
+    holdWorldFields(state, { fog: 1.33 });
+    assert.equal(optionRow(state, FOG_OPTION).value, 1.33);
+    assert.equal(optionRow(state, FOG_OPTION).valueLabel, '1.33',
+        'a held row drawn blank reads as a row with nothing in it');
+});
+
+test('a world moving a condition moves the row it holds, so the panel keeps up with it', () => {
+    const state = createSettingsState(null);
+    assert.equal(holdWorldFields(state, { fog: 1.5 }), true);
+    assert.equal(optionRow(state, FOG_OPTION).valueLabel, 'HEAVY');
+
+    assert.equal(holdWorldFields(state, { fog: 2 }), true, 'the same row held at a new value is a change');
+    assert.deepEqual(state.heldWorld, [FOG_OPTION], 'and the same row is still the held one');
+    assert.equal(optionRow(state, FOG_OPTION).valueLabel, 'THICK');
+});
+
+test('a list of ids names no values, so it holds nothing', () => {
+    // The holder says what it is holding each row at, because that is what the
+    // row is drawn reading. A caller that names only the rows is naming half
+    // of it, and half of it was the defect.
+    const state = createSettingsState(null);
+    assert.equal(holdWorldFields(state, [FOG_OPTION, WEATHER_OPTION]), false);
+    assert.deepEqual(state.heldWorld, []);
+    assert.equal(optionRow(state, FOG_OPTION).locked, false);
+});
+
+test('a start point\'s heading and height are what its two held rows read', () => {
+    const state = createSettingsState(null);
+    assert.equal(optionRow(state, 'headingDegrees').valueLabel, '000 DEG', 'the pilot\'s own');
+
+    // The start point the UI/UX check flew: heading 95 at 2732 ft above the
+    // ground, where the panel read 000 DEG and 1390 FT.
+    holdStartFields(state, { at: [180, -240], heading: 95, heightFeet: 2732 });
+    assert.equal(optionRow(state, 'headingDegrees').value, 95);
+    assert.equal(optionRow(state, 'headingDegrees').valueLabel, '095 DEG');
+    assert.equal(optionRow(state, 'altitudeFeet').value, 2732);
+    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '2732 FT');
+    assert.equal(state.values.headingDegrees, 0, 'the pilot\'s own heading is where it was');
+    assert.equal(state.values.altitudeFeet, 1390);
+
+    holdStartFields(state, null);
+    assert.equal(optionRow(state, 'headingDegrees').valueLabel, '000 DEG', 'and let go, both rows are the pilot\'s');
+    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '1390 FT');
+});
+
+test('a start point\'s height is rounded to whole feet, the way the builder\'s own row shows it', () => {
+    // A height set in metres is kept in fractional feet underneath, and
+    // START ALTITUDE is a row of whole feet.
+    const state = createSettingsState(null);
+    holdStartFields(state, { at: [0, 0], heading: 0, heightFeet: 2732.48 });
+    assert.equal(optionRow(state, 'altitudeFeet').value, 2732);
+    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '2732 FT');
+});
+
+test('a held row outside the range its own row offers still says what holds it', () => {
+    // A start point stands up to 10000 ft above the ground where START ALTITUDE
+    // stops at 8000, and a start point points at any whole degree where START
+    // HEADING steps in fives. A held row reports, it does not offer.
+    const state = createSettingsState(null);
+    holdStartFields(state, { at: [0, 0], heading: 97, heightFeet: 10000 });
+    assert.equal(optionRow(state, 'headingDegrees').valueLabel, '097 DEG');
+    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '10000 FT');
+});
+
+test('both holders at once hold four rows, each reading its own holder, the pilot keeping all four', () => {
+    // The panel the UI/UX check read in Chromium: a Blank Canvas naming stormy
+    // weather and fog 1.5, flown with a start point turned to 95 degrees at
+    // 2600 ft above the ground. All four rows read the pilot's own figures
+    // before this - NORMAL, CLEAR, 000 DEG and 1390 FT - while the storm was
+    // being flown. Two holders at once is the one state a row can be read off
+    // the wrong one, which is why the four are asked together rather than a
+    // pair at a time.
+    const state = createSettingsState(null);
+    const pilotFour = () => ({
+        fog: state.values[FOG_OPTION], weather: state.values[WEATHER_OPTION],
+        headingDegrees: state.values.headingDegrees, altitudeFeet: state.values.altitudeFeet
+    });
+    const pilot = pilotFour();
+
+    holdWorldFields(state, STORMY_WORLD);
+    holdStartFields(state, { at: [180, -240], heading: 95, heightFeet: 2600 });
+
+    const reads = [
+        [FOG_OPTION,       'HEAVY',    WORLD_CONDITION_NOTE],
+        [WEATHER_OPTION,   'STORMY',   WORLD_CONDITION_NOTE],
+        ['headingDegrees', '095 DEG',  HELD_START_NOTE],
+        ['altitudeFeet',   '2600 FT',  HELD_START_NOTE]
+    ];
+    for (const [id, label, note] of reads) {
+        assert.equal(optionRow(state, id).locked, true, `${id} is drawn held`);
+        assert.equal(optionRow(state, id).valueLabel, label, `${id} reads what is holding it`);
+        assert.equal(optionRow(state, id).note, note, `${id} says which of the two holds it`);
+        assert.equal(adjustSetting(state, id, 1), null, `${id} is refused a step`);
+        assert.equal(beginTypedSetting(state, id, 'Digit7'), null, `${id} is refused a typed figure`);
+        assert.equal(optionRow(state, id).valueLabel, label, `${id} is where it was after both presses`);
+    }
+
+    assert.deepEqual(pilotFour(), pilot,
+        'the pilot\'s own four are untouched underneath, which is what they get back on leaving the world');
+
+    // A row neither holder names is the pilot's own, stepping and all.
+    assert.equal(optionRow(state, ORBIT_RATE_OPTION).locked, false);
+    assert.notEqual(adjustSetting(state, ORBIT_RATE_OPTION, 1), null, 'the rows beside them still step');
+
+    // Let go one holder at a time: each takes back its own two rows and leaves
+    // the other's alone, which a single shared map of figures could not do.
+    holdWorldFields(state, {});
+    assert.equal(optionRow(state, FOG_OPTION).valueLabel, 'NORMAL');
+    assert.equal(optionRow(state, WEATHER_OPTION).valueLabel, 'CLEAR');
+    assert.equal(optionRow(state, 'headingDegrees').valueLabel, '095 DEG',
+        'and the start point is still holding its own two');
+
+    holdStartFields(state, null);
+    assert.equal(optionRow(state, 'headingDegrees').valueLabel, '000 DEG');
+    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '1390 FT');
 });
