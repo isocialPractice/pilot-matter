@@ -1110,13 +1110,15 @@ class FlightSimulator {
         const rebuilt = this.buildWorld();
         this.flyPlane();
         // The start rows a world's own start point sets are drawn held while
-        // it is the world being flown.
-        holdStartFields(this.settings, this.worldStartPoint() != null);
+        // it is the world being flown, reading its heading and its height.
+        holdStartFields(this.settings, this.worldStartPoint());
         // The world's own fog and weather, in force and drawn held on the
-        // rows they outrank. The hour, whether the day turns and the sea level
-        // have no rows of their own on the panel, so they hold nothing.
+        // rows they outrank, each reading what the world set it to. The hour,
+        // whether the day turns and the sea level have no rows of their own on
+        // the panel, so they hold nothing - which `holdWorldFields` reads off
+        // the conditions themselves, there being one list of the panel's rows.
         this.applyWorldConditions();
-        holdWorldFields(this.settings, this.heldConditionRows());
+        holdWorldFields(this.settings, this.worldConditions());
         // And the chosen preset's own row says when what is flown on it is the
         // build kept on it rather than the preset as it is - which is also
         // what makes a second press of that row the way back to the preset.
@@ -1373,23 +1375,6 @@ class FlightSimulator {
     worldConditions() {
         if (isRunning(this.run)) return {};
         return flownConditions(this.editor, currentEnvironment(this.settings));
-    }
-
-    /**
-     * The option rows the world being flown is setting itself, which the
-     * settings panel draws held: its fog and its weather, each only where the
-     * world names it.
-     *
-     * The other three conditions have no row on the panel - there is no hour
-     * setting, no day switch and no sea level - so there is nothing there for
-     * the world to outrank, and they hold nothing.
-     */
-    heldConditionRows() {
-        const named = this.worldConditions();
-        return [
-            ...(Object.hasOwn(named, 'fog') ? [FOG_OPTION] : []),
-            ...(Object.hasOwn(named, 'weather') ? [WEATHER_OPTION] : [])
-        ];
     }
 
     /**

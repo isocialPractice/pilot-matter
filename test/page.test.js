@@ -6198,11 +6198,9 @@ test('the world being flown sets the fog, the weather and the day, and the panel
     assert.match(day, /if \(this\.worldDay === key\) return;/,
         'and one that does is applied once, so the day runs on rather than being reset under the flight');
 
-    assert.match(mainSource, /holdWorldFields\(this\.settings, this\.heldConditionRows\(\)\)/,
-        'read off the source rather than the method, whose parameters carry a brace methodBody cannot read past');
-    const held = methodBody(mainSource, 'heldConditionRows');
-    assert.match(held, /Object\.hasOwn\(named, 'fog'\) \? \[FOG_OPTION\] : \[\]/);
-    assert.match(held, /Object\.hasOwn\(named, 'weather'\) \? \[WEATHER_OPTION\] : \[\]/);
+    assert.match(mainSource, /holdWorldFields\(this\.settings, this\.worldConditions\(\)\)/,
+        'the conditions themselves, so each held row is drawn reading what the world set it to; read off the '
+        + 'source rather than the method, whose parameters carry a brace methodBody cannot read past');
 
     assert.match(methodBody(mainSource, 'worldConditions'), /if \(isRunning\(this\.run\)\) return \{\};/,
         'a game mode brings its own world, so the panel\'s world has nothing to say about it');
@@ -6251,8 +6249,8 @@ test('every list a held row can be drawn into is dimmed', () => {
     // The settings panel: a world's start point, a world's own conditions, and
     // the runway box a takeoff holds, all held at once.
     const settings = createSettingsState();
-    holdStartFields(settings);
-    holdWorldFields(settings, [FOG_OPTION, WEATHER_OPTION]);
+    holdStartFields(settings, { at: [0, 0], heading: 95, heightFeet: 2732 });
+    holdWorldFields(settings, { [FOG_OPTION]: 1.5, [WEATHER_OPTION]: 'stormy' });
     settings.values.startMode = START_TAKEOFF;
     syncSettingsEntries(settings);
 

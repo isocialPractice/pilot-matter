@@ -622,12 +622,13 @@ test('the schema names the start point and the planes the module reads', () => {
 
 test('while a world with a start point is flown, START HEADING and START ALTITUDE are held, and say why', () => {
     const settings = createSettingsState(null);
+    const point = { at: [180, -240], heading: 95, heightFeet: 2732 };
     const note = settingsEntry(settings, 'headingDegrees').note;
     assert.equal(startFieldHeld(settings, 'headingDegrees'), false);
-    assert.equal(holdStartFields(settings, false), false, 'nothing held, nothing let go');
+    assert.equal(holdStartFields(settings, null), false, 'nothing held, nothing let go');
 
-    assert.equal(holdStartFields(settings, true), true);
-    assert.equal(holdStartFields(settings, true), false, 'held already');
+    assert.equal(holdStartFields(settings, point), true);
+    assert.equal(holdStartFields(settings, point), false, 'held already');
     for (const id of HELD_START_FIELDS) {
         const entry = settingsEntry(settings, id);
         assert.equal(entry.locked, true, `${id} is drawn locked`);
@@ -640,16 +641,43 @@ test('while a world with a start point is flown, START HEADING and START ALTITUD
     assert.equal(settingsEntry(settings, 'airspeedKnots').locked, false, 'the rest of the start is the settings\'');
     assert.notEqual(adjustSetting(settings, 'airspeedKnots', 1), null);
 
-    assert.equal(holdStartFields(settings, false), true);
+    assert.equal(holdStartFields(settings, null), true);
     assert.equal(settingsEntry(settings, 'headingDegrees').locked, false);
     assert.equal(settingsEntry(settings, 'headingDegrees').note, note, 'and its own note back');
     assert.notEqual(adjustSetting(settings, 'headingDegrees', 1), null);
 });
 
+test('a world moving its start point moves the rows it holds, so the panel keeps up with it', () => {
+    const settings = createSettingsState(null);
+    assert.equal(holdStartFields(settings, { at: [0, 0], heading: 95, heightFeet: 2732 }), true);
+    assert.equal(settingsEntry(settings, 'headingDegrees').value, 95);
+
+    // The same rows held, at a different pair of figures: a change, because
+    // what the rows say has to move with the start point that is saying it.
+    assert.equal(holdStartFields(settings, { at: [0, 0], heading: 200, heightFeet: 400 }), true,
+        'the same rows held at new figures is a change');
+    assert.deepEqual(settings.held, [...HELD_START_FIELDS], 'and the same two rows are still the held ones');
+    assert.equal(settingsEntry(settings, 'headingDegrees').value, 200);
+    assert.equal(settingsEntry(settings, 'altitudeFeet').value, 400);
+
+    // Only the point moved, not the rows it holds, so a point in the same
+    // place pointing the same way is no change at all.
+    assert.equal(holdStartFields(settings, { at: [900, 900], heading: 200, heightFeet: 400 }), false,
+        'a start point moved across the world holds the two rows at the same figures');
+});
+
+test('a start point that is not one holds nothing, rather than holding the rows at nothing', () => {
+    const settings = createSettingsState(null);
+    for (const not of [true, {}, { at: [0, 0] }, { at: [0, 0], heading: 95 }]) {
+        assert.equal(holdStartFields(settings, not), false, 'nothing a start point\'s figures can be read off');
+        assert.deepEqual(settings.held, []);
+    }
+});
+
 test('a figure being typed into a row that is then held is dropped', () => {
     const settings = createSettingsState(null);
     assert.equal(beginTypedSetting(settings, 'altitudeFeet', 'Digit2'), 'altitudeFeet');
-    holdStartFields(settings, true);
+    holdStartFields(settings, { at: [0, 0], heading: 0, heightFeet: 1000 });
     assert.equal(settings.typing, null);
 });
 
@@ -723,8 +751,8 @@ test('a free flight opens at the world\'s start point, on the strip nearest it f
 test('the world put in force puts the pilot in its plane and holds the start rows its start point sets', () => {
     const refresh = methodBody(mainSource, 'refreshWorld');
     assert.match(refresh, /const rebuilt = this\.buildWorld\(\);\s*this\.flyPlane\(\);/);
-    assert.ok(refresh.indexOf('holdStartFields(this.settings, this.worldStartPoint() != null);') >= 0,
-        'the rows a world\'s start point sets are held');
+    assert.ok(refresh.indexOf('holdStartFields(this.settings, this.worldStartPoint());') >= 0,
+        'the rows a world\'s start point sets are held, at the heading and the height it sets them to');
     assert.ok(refresh.indexOf('holdStartFields(') < refresh.indexOf('const flight  = this.buildStart();'),
         'held before the start is read from them');
 

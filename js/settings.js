@@ -497,10 +497,18 @@ export function createSettingsState(storage = null, environments = ENVIRONMENTS,
         // The start rows a world's own start point is setting while it is
         // flown, which the panel draws held. See `holdStartFields`.
         held: [],
+        // What each of those rows is held at - `{ headingDegrees, altitudeFeet }`
+        // - which is what they are drawn reading. Kept beside the ids rather
+        // than written over `values`, because `values` is the pilot's own
+        // setting and is what they get back on leaving the world.
+        heldAt: {},
         // The option rows the world being flown is setting itself - its fog,
         // its weather - which the panel draws held under a note of their own.
         // See `holdWorldFields`.
         heldWorld: [],
+        // What each of those rows is held at - `{ fog, weather }` - on the same
+        // terms as `heldAt`.
+        heldWorldAt: {},
         // Which row is being typed into, what has been typed, and the range a
         // refused press was measured against. Not remembered between sessions:
         // a panel that opened half way through a figure would read the first
@@ -601,12 +609,32 @@ export function setFileNotice(state, id, text, { refused = false } = {}) {
  * row is drawn locked, with the note "set by this environment", and neither a
  * step nor a typed figure moves it: the start point has already answered it.
  *
- * Returns true when what is held changed.
+ * `point` is the start point doing the holding - `{ at, heading, heightFeet }`
+ * as `js/start-point.js` holds one - or null for a world with none, which lets
+ * both rows go. It is the point rather than a flag because a held row is drawn
+ * reading what holds it, so the holder has to say what that is: a row saying
+ * `000 DEG` while the flight opened on 95 is a row nobody can read.
+ *
+ * The height is rounded to whole feet, which is what the builder's own
+ * `SELECT STARTING POINT` row shows for the same figure - a height set in
+ * metres is kept in fractional feet underneath. The heading is already whole
+ * degrees, by `cleanStartPoint`, and both rows are on those units, so neither
+ * is converted.
+ *
+ * Returns true when what is held, or what it is held at, changed.
  */
-export function holdStartFields(state, held = true) {
-    const next = held ? [...HELD_START_FIELDS] : [];
-    if (JSON.stringify(next) === JSON.stringify(state.held ?? [])) return false;
-    state.held = next;
+export function holdStartFields(state, point = null) {
+    const holds = point != null && Number.isFinite(point.heading) && Number.isFinite(point.heightFeet);
+    const next  = holds ? [...HELD_START_FIELDS] : [];
+    const at    = holds
+        ? { headingDegrees: point.heading, altitudeFeet: Math.round(point.heightFeet) }
+        : {};
+
+    if (JSON.stringify(next) === JSON.stringify(state.held ?? [])
+        && JSON.stringify(at) === JSON.stringify(state.heldAt ?? {})) return false;
+
+    state.held   = next;
+    state.heldAt = at;
     if (state.typing && next.includes(state.typing.id)) state.typing = null;
     syncSettingsEntries(state);
     return true;
@@ -630,16 +658,37 @@ export const WORLD_CONDITION_NOTE = 'set by the world being flown';
  * row is drawn locked, and neither a step nor a typed figure moves it, because
  * the world has already answered it.
  *
- * `ids` are option ids, so a condition that no row on the panel offers - the
- * hour, the sea level - simply holds nothing, which is right: there is nothing
- * there for the world to outrank.
+ * `conditions` is what the world names, by the names it names them under -
+ * `{ fog: 1.5, weather: 'stormy' }`, which is the shape `worldConditions` in
+ * `js/main.js` already answers in, so the caller passes it straight through. A
+ * condition that no row on the panel offers - the hour, the sea level - simply
+ * holds nothing, which is right: there is nothing there for the world to
+ * outrank. `{}` lets every row go.
  *
- * Returns true when what is held changed.
+ * It is the conditions rather than a list of ids because a held row is drawn
+ * reading what holds it, so the holder has to say what that is - the same
+ * reason `holdStartFields` takes the start point. A list of ids names no
+ * values and so holds nothing, by the same filter.
+ *
+ * Returns true when what is held, or what it is held at, changed.
  */
-export function holdWorldFields(state, ids = []) {
-    const next = (Array.isArray(ids) ? ids : []).filter(id => settingsOption(id, state?.options ?? SETTINGS_OPTIONS) != null);
-    if (JSON.stringify(next) === JSON.stringify(state.heldWorld ?? [])) return false;
-    state.heldWorld = next;
+export function holdWorldFields(state, conditions = {}) {
+    const options = state?.options ?? SETTINGS_OPTIONS;
+    const named   = conditions != null && typeof conditions === 'object' && !Array.isArray(conditions)
+        ? conditions
+        : {};
+
+    const at = {};
+    for (const [id, value] of Object.entries(named)) {
+        if (settingsOption(id, options) != null) at[id] = value;
+    }
+    const next = Object.keys(at);
+
+    if (JSON.stringify(next) === JSON.stringify(state.heldWorld ?? [])
+        && JSON.stringify(at) === JSON.stringify(state.heldWorldAt ?? {})) return false;
+
+    state.heldWorld   = next;
+    state.heldWorldAt = at;
     if (state.typing && next.includes(state.typing.id)) state.typing = null;
     syncSettingsEntries(state);
     return true;
@@ -653,6 +702,38 @@ export function worldFieldHeld(state, id) {
 /** True while either a world's start point or a world's own conditions are setting an option row. */
 export function optionHeld(state, id) {
     return startFieldHeld(state, id) || worldFieldHeld(state, id);
+}
+
+/**
+ * What a held row is being held at, or undefined for a row nothing holds - and
+ * for one held by a holder that named no value, which is drawn as it was
+ * before: the pilot's own figure, for want of anything better to draw.
+ *
+ * Read off whichever of the two holders has it, the way `optionHeld` reads
+ * both. They hold different rows - a start point the two start rows, a world
+ * its fog and its weather - so there is nothing for the order to decide.
+ */
+export function heldOptionValue(state, id) {
+    if (startFieldHeld(state, id)) return (state?.heldAt ?? {})[id];
+    if (worldFieldHeld(state, id)) return (state?.heldWorldAt ?? {})[id];
+    return undefined;
+}
+
+/**
+ * What a row says the value it is reading is.
+ *
+ * `optionValueLabel` has no label for a value its option does not offer, and
+ * only one of the two values a row can read is held to what it offers: the
+ * pilot's own, which `readSettings` filters. A world may hold a row at
+ * anything - a file's fog is any number from 0.25 to 2, where `FOG DENSITY`
+ * offers five of them - so the figure as written is what the row says then. A
+ * held row drawn blank reads as a row with nothing in it, which is worse than
+ * the wrong label this draws instead of.
+ */
+function rowValueLabel(id, value, options) {
+    const label = optionValueLabel(id, value, options);
+    if (label !== '') return label;
+    return value == null ? '' : String(value);
 }
 
 /**
@@ -694,11 +775,25 @@ export function syncSettingsEntries(state) {
             entry.note = startFieldHeld(state, entry.id) ? HELD_START_NOTE
                 : worldFieldHeld(state, entry.id) ? WORLD_CONDITION_NOTE
                 : settingsOption(entry.id, options)?.note ?? entry.note;
-            entry.value = state.values[entry.id];
+
+            // A row something else is holding shows what it is being held at
+            // rather than what the pilot last left it on, the way the toggle
+            // branch below already does: a row that says one thing while the
+            // world does another is a row nobody can read. The pilot's own
+            // setting stays in `state.values`, untouched, and is drawn again
+            // the moment the hold is let go - `applyWorldConditions` in
+            // `js/main.js` reads it as its fallback, so it is also what the
+            // pilot gets back on leaving the world.
+            //
+            // `heldOptionValue` answers undefined for a row nothing holds, and
+            // `entry.locked` is the same reading two lines up, so the row's own
+            // value needs no second test of whether it is held.
+            const heldAt = heldOptionValue(state, entry.id);
+            entry.value  = heldAt === undefined ? state.values[entry.id] : heldAt;
             entry.typing = state.typing?.id === entry.id;
             entry.valueLabel = entry.typing
                 ? (state.typing.notice ?? typedValueLabel(state.typing.text))
-                : optionValueLabel(entry.id, entry.value, options);
+                : rowValueLabel(entry.id, entry.value, options);
         }
 
         // A choice marks the one condition in force, the same way the list of
