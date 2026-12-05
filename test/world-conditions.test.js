@@ -497,8 +497,10 @@ test('a start point\'s heading and height are what its two held rows read', () =
     const state = createSettingsState(null);
     assert.equal(optionRow(state, 'headingDegrees').valueLabel, '000 DEG', 'the pilot\'s own');
 
-    // The start point the UI/UX check flew: heading 95 at 2732 ft above the
-    // ground, where the panel read 000 DEG and 1390 FT.
+    // A start point on the heading the UI/UX check flew, 2732 ft above the
+    // ground, where the panel read 000 DEG and 1390 FT. The check's own point
+    // stood at 2600 ft; 2732 was the altitude above the sea its flight opened
+    // at, the ground under the point standing about 130 feet up.
     holdStartFields(state, { at: [180, -240], heading: 95, heightFeet: 2732 });
     assert.equal(optionRow(state, 'headingDegrees').value, 95);
     assert.equal(optionRow(state, 'headingDegrees').valueLabel, '095 DEG');

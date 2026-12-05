@@ -97,30 +97,73 @@ from, so its context survives being archived.
   - After: A world's own settings
   - From: Interactive Build Mode `->` Starter Worlds
 
-### UI/UX Override - A held settings row's value
+### Found Issue Override - A world's conditions outlive its build
 
 #### Found Issues
 
-- [ ] A row drawn held shows the pilot's own value rather than the value
-  holding it
-  - **Issue**: the dim-when-held change verifies correctly, and made this
-    readable. Flying a Blank Canvas world naming hour 6.5, `stormy`, fog 1.5,
-    sea level 40 and a start point at `[180, -240]`, heading 95, 2600 ft, read
-    in Chromium at 1400 x 900: `FOG DENSITY` reads `NORMAL` while fog 1.5 is in
-    force (`sky.density` 0.000525), `WEATHER` reads `CLEAR` while `stormy` is
-    (5200 rain drops, lightning on), `START ALTITUDE` reads `1390 FT` while the
-    flight opened at 2732 ft, and `START HEADING` reads `000 DEG` while it
-    opened on 95. All four are the pilot's own stored settings, drawn under a
-    note saying somebody else set them - `set by the world being flown` on the
-    first two, `set by this environment` on the last two. `syncSettingsEntries`
-    in `js/settings.js` writes `entry.value = state.values[entry.id]` for an
-    `OPTION_ENTRY` whether or not it is locked, while the `TOGGLE_ENTRY` branch
-    eight lines below it does the opposite under a comment giving the reason:
-    "a box that says one thing while the world does another is a box nobody can
-    read". The world's `1.5` and `stormy` are the `HEAVY` and `STORMY` the rows
-    already offer, so there is a label for each.
-  - **Goal**: Resolve to [held-row-shows-the-pilots-value.prompt.md](.claude/prompts/held-row-shows-the-pilots-value.prompt.md)
-  - From: UI/UX Override - A held settings row's value
+- [ ] `world-conditions-outlive-build`: a world's own conditions follow the
+  pilot to the next preset, which never had them
+  - **Issue**: `setEditorWorld` in `js/element-editor.js` clears `built`,
+    `start` and `plane` when a different preset is chosen, and leaves
+    `state.conditions` exactly where it is, while `releaseBuiltWorld` eight
+    lines above it clears all four. So the conditions kept with a build survive
+    the build being thrown away and are then read as the *new* preset's own:
+    `flownConditions` only asks whether `state.chosen` matches, and `chosen` has
+    just been set to the new world. Reproduced in Node with nothing mocked -
+    keep a build on `highlands` naming `{ weather: 'stormy', fog: 1.5 }`, call
+    `setEditorWorld(state, 'dune-sea')`, and `flownConditions(state, 'dune-sea')`
+    still answers `{"weather":"stormy","fog":1.5}` - and in Chromium, where
+    choosing a plain preset left 5200 rain drops and a sky density of 0.000525
+    in force with `FOG DENSITY` and `WEATHER` still held. `builtWorld` then
+    reports the new preset as a built world, because a condition alone makes one
+    (`test/world-conditions.test.js` pins that), so its row reads "flying the
+    world built on it" with nothing built on it. This run's fix did not cause it
+    - `js/element-editor.js` is untouched - but made it visible: the two rows now
+    say `HEAVY` and `STORMY` where they used to echo the pilot's own figures and
+    hid it.
+  - **Goal**: decide whether a world's conditions belong to the build or to the
+    pilot, and make the two places agree either way. Clearing `state.conditions`
+    in `setEditorWorld` beside the other three is the reading `releaseBuiltWorld`
+    already takes and is the smaller change; keeping them deliberately would mean
+    saying so where `flownConditions` decides, and giving the pilot a way back.
+    Either way the test is the pair that disagree today: a build kept with
+    conditions, a different preset chosen, and one assertion about what
+    `flownConditions` and `builtWorld` answer for it.
+  - From: Found Issue Override - A world's conditions outlive its build
+- [ ] `held-altitude-measures-from-the-ground`: the held `START ALTITUDE` row
+  reads a height from the ground on a row that means height from the sea
+  - **Issue**: `holdStartFields` in `js/settings.js` holds `altitudeFeet` at
+    `Math.round(point.heightFeet)`, and a start point's `heightFeet` is measured
+    from the ground under it - `js/start-point.js` says so in its own header,
+    and `startAtPoint` opens the flight at `ground + feetToAltitude(heightFeet)`.
+    The row it is drawn on declares the other thing: `START ALTITUDE` in
+    `js/config.js` carries the note *the height above sea level the flight opens
+    at*. So the figure and the row disagree by the height of the ground at the
+    point. On the UI/UX check's own world that is 132 feet - the row reads
+    `2600 FT` and the flight opens at 2732 - and on a highland world it is
+    thousands: a point 1,000 feet above ground where the terrain stands 3,000
+    draws `START ALTITUDE 1000 FT` for a flight that opens at 4,000. The pilot
+    cannot read the opening altitude off the panel, which is the row's stated
+    job. Display only: `entry.value` for a held row reaches nothing but
+    `entry.valueLabel`, `startSettings` still reads `state.values`, and no
+    figure the flight uses comes from here.
+  - **Goal**: decide which of the two the held row should say, and make the row
+    and the figure agree. Saying the above-sea altitude is the reading the row's
+    own note already promises, and means the holder is handed the resolved
+    altitude - `js/settings.js` is a pure module with no terrain to ask, so the
+    ground lookup stays in `js/main.js` where `startAtPoint` already does it.
+    Keeping the height above ground deliberately is the other answer, and the
+    cheaper one - it is the figure the builder's own `SELECT STARTING POINT` row
+    shows for the same point, so the two surfaces already agree - but then the
+    row has to stop promising sea level while it is held, by a note of its own
+    in place of `set by this environment`. Either way the test is the pair that
+    disagree: a start point over ground that is not at sea level, and one
+    assertion tying what `START ALTITUDE` reads to what the flight opens at.
+    This run's change did not introduce the mismatch so much as put a figure
+    where there was none - the row read the pilot's stale `1390 FT` before - and
+    `CHANGELOG.md` for 1.0.0-alpha.1.68.2 argues the ground-relative reading is
+    right, so this is a decision to confirm rather than a defect to assume.
+  - From: Found Issue Override - A world's conditions outlive its build
 
 ## Game UI/UX
 
@@ -894,89 +937,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 472 earlier items in `TODO-archive.md`, newest last.
+> 473 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The hand-off notification composed a count and left no line in the log,
-  on the first morning the count existed
-  - **Issue**: found by the agent note check *A folder's third skip no longer
-    reads like its first, and the reconcile says what the day did*, which this
-    run carried out and which fails on the third of its three readings. The
-    first two hold exactly. From the 11-27-26 day log alone: `automateTodo:
-    Linux loop start` at 09:54:24 and no `automate: working as` anywhere, which
-    is a hand-off made and refused, and the reconcile's sentence says *"this is
-    a hand-off refused, not a hand-off nobody made"*. Counted by hand from
-    `logs\run-cost.tsv` and the day logs on disk: py_maze's last row is
-    11-25-26 with `calls` 2 and `nonzero` 0, there is no row for 11-26-26 or
-    11-27-26, and both of those dates have an `automateTodo-<date>.log` - two
-    runs, and the sentence says *"py_maze has now gone 2 runs in a row with no
-    turn, 11-26-26 onwards. It was last worked on 11-25-26"*. The third reading
-    has nothing to compare against: `logs\automateTodo-11-28-26.log` holds no
-    `automateTodo: notified` line naming py_maze at all, where
-    `automateTodo-11-27-26.log` holds one at line 5. None of the three readers
-    the check names is the fault - `runlog.mjs --handoff --date previous
-    --streaks` answers `py_maze:2`, and `notify-message.mjs --handoff
-    --unreached "py_maze" --reached "" --runs "py_maze:2"` answers "the folder
-    the run before this one left to the other loop got no turn from either:
-    py_maze (2 runs in a row now)", count included. Nor was the line attempted
-    and lost: `reminder` is on PATH at `bin\reminder.bat`, so neither of
-    `_tellPersonAutomateTodo`'s two warning branches in
-    `cronjobs\automateTodo.bat` - the one for a missing `reminder` and the one
-    for a send that failed - was taken, and both of those write a line of their
-    own. What is left is the seam between composing the message and telling
-    anybody: `_handoffTextAutomateTodo` came back empty in the wrapper this
-    morning where the same call answers by hand, and an empty one returns
-    silently at `if NOT DEFINED _handoffTextAutomateTodo goto:eof`, the line
-    after the capture, `cronjobs\automateTodo.bat:1297`. The routine's own
-    earlier exit at `:1294` is not the one taken - it returns only when
-    `_unworkedFoldersAutomateTodo` and `_reachedFoldersAutomateTodo` are both
-    empty, and `--unreached` answers `py_maze`. Nor is the guard one routine
-    along, `if NOT DEFINED _tellTextAutomateTodo goto:eof` at `:1331`, which
-    this path cannot reach: the `call :_tellPersonAutomateTodo` above it runs
-    only when the text is defined. 11-27-26 evening is when `--runs` was added
-    to that call, so today is the first morning the chain ran with it and the
-    first morning it said nothing. The
-    cost is the fault the whole mechanism exists for: py_maze has now gone two
-    runs with no turn and nobody has been told once.
-  - **Goal**: find why `_handoffTextAutomateTodo` is empty in the wrapper when
-    the same invocation answers from a shell, and make the wrapper say
-    something either way. The capture is the `FOR /F "usebackq delims="` over
-    `notify-message.mjs --handoff` in `:_sendUnworkedHandoffAutomateTodo`, and
-    the new argument is `--runs "%_handoffRunsAutomateTodo%"`; `2^>nul` on that
-    call discards whatever the composer would have said about it, which is the
-    first thing to take off while looking. Then close the silent path: an empty
-    message where a folder was named is a fault in the notifier, not an
-    ordinary morning, and it should write a warning line of its own rather than
-    returning at `if NOT DEFINED _handoffTextAutomateTodo`, `:1297`, which is
-    the guard an empty message reaches. Nothing in this repository is
-    involved - the files are the automation tool's and the wrapper above it -
-    so this item records the reading and what was eliminated for whoever works
-    it, and applies no version here.
-  - **Settled**: the premise was wrong and the fault was one routine further
-    on. `_handoffTextAutomateTodo` is not empty: lifting
-    `:_tellUnworkedHandoffAutomateTodo` out of `cronjobs\automateTodo.bat` and
-    running it under `cmd.exe` answers the whole sentence, bracket included, so
-    the `if NOT DEFINED _handoffTextAutomateTodo goto:eof` the issue named at
-    `:1297` is never the line taken. `_tellBodyAutomateTodo` and
-    `_tellSentAutomateTodo` are the empty ones, because
-    `:_tellPersonAutomateTodo` returned before `where reminder` ran. Its
-    dry-run branch was a parenthesized block holding
-    `echo ... %_tellTextAutomateTodo%` unquoted, and cmd expands that value
-    while it is still matching the block's brackets, so the `(3 runs in a row
-    now)` that `--runs` added on 11-27-26 evening closed the block at its own
-    `)` and left that branch's `goto:eof` outside it, taken on every path.
-    `@echo on` renders it `if "" == "1" (echo ... 3 runs in a row now
-    1>>"...log" )` followed by a bare `goto:eof`. Fixed by making each of the
-    three branches that expand a message a label, so the text is only ever
-    expanded at statement level where the same bracket is literal; the
-    composer's stderr now joins the day log instead of `2^>nul`, which the
-    **Goal** asked for first; and a folder named with no sentence composed
-    writes a warning of its own rather than returning without a word. Seven
-    cases in the tool's `tests/automate-todo-notify.test.mjs` lift the real
-    routines by label and hold it, six failing against the wrapper as it stood
-    this morning. No file in this repository was changed for it, and no version
-    applies here.
-  - From: Code Review Override - the morning the hand-off notification said
-    nothing
 - [x] The grade notification has the branch shape that lost the hand-off
   notification, and is safe only because a different composer strips brackets
   - **Issue**: found while settling *The hand-off notification composed a count
@@ -1307,3 +1269,35 @@ how the simulator got here rather than as a list still to be worked.
     copy outlives it, the picked placement goes back as committed, and `UNDO`
     takes the copy back.
   - From: UI/UX Override - A world's own conditions
+- [x] A row drawn held shows the pilot's own value rather than the value
+  holding it
+  - **Issue**: the dim-when-held change verifies correctly, and made this
+    readable. Flying a Blank Canvas world naming hour 6.5, `stormy`, fog 1.5,
+    sea level 40 and a start point at `[180, -240]`, heading 95, 2600 ft, read
+    in Chromium at 1400 x 900: `FOG DENSITY` reads `NORMAL` while fog 1.5 is in
+    force (`sky.density` 0.000525), `WEATHER` reads `CLEAR` while `stormy` is
+    (5200 rain drops, lightning on), `START ALTITUDE` reads `1390 FT` while the
+    flight opened at 2732 ft, and `START HEADING` reads `000 DEG` while it
+    opened on 95. All four are the pilot's own stored settings, drawn under a
+    note saying somebody else set them - `set by the world being flown` on the
+    first two, `set by this environment` on the last two. `syncSettingsEntries`
+    in `js/settings.js` writes `entry.value = state.values[entry.id]` for an
+    `OPTION_ENTRY` whether or not it is locked, while the `TOGGLE_ENTRY` branch
+    eight lines below it does the opposite under a comment giving the reason:
+    "a box that says one thing while the world does another is a box nobody can
+    read". The world's `1.5` and `stormy` are the `HEAVY` and `STORMY` the rows
+    already offer, so there is a label for each.
+  - **Goal**: Resolve to [held-row-shows-the-pilots-value.prompt.md](.claude/prompts/held-row-shows-the-pilots-value.prompt.md)
+  - **Settled**: a held row reads what holds it. `holdStartFields` takes the
+    start point in place of a boolean and `holdWorldFields` takes the world's
+    conditions in place of a list of ids, so each holder carries what it is
+    holding each row at; `syncSettingsEntries` draws a locked `OPTION_ENTRY`
+    from that, the way the `TOGGLE_ENTRY` branch already did, and leaves
+    `state.values` alone - `applyWorldConditions` reads it as its fallback, so
+    it is still what the pilot gets back on leaving the world. The filtering
+    that drops a condition with no row moved into `holdWorldFields`, so
+    `heldConditionRows` in `js/main.js` has gone. A row held at a figure it has
+    no label for says the figure, since a held row drawn blank is worse than
+    the wrong label. Held by 14 mutants, all caught, and settled in Chromium on
+    the check's own world: `HEAVY`, `STORMY`, `095 DEG`, `2600 FT`.
+  - From: UI/UX Override - A held settings row's value

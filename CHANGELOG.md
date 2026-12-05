@@ -5,7 +5,102 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 45 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 46 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.68.2] - 2026-12-05
+
+The found issue the UI/UX review queued against 1.0.0-alpha.1.68.1's own
+fix: with the held rows finally drawn dimmer, what they were saying became
+legible, and all four of them were saying the wrong thing.
+
+### Fixed
+
+- **A settings row drawn held read the pilot's own value rather than the
+  value holding it.** Flying a world naming stormy weather, fog 1.5 and a
+  start point of its own at heading 95, 2,600 feet above the ground, the
+  panel read `FOG DENSITY NORMAL`, `WEATHER CLEAR`, `START HEADING 000 DEG`
+  and `START ALTITUDE 1390 FT` - the pilot's four stored settings, each
+  under a note saying somebody else had set it. `syncSettingsEntries` wrote
+  `entry.value = state.values[entry.id]` for an `OPTION_ENTRY` whether or
+  not the row was locked, while the `TOGGLE_ENTRY` branch eight lines below
+  it did the opposite under a comment giving the reason: a box that says one
+  thing while the world does another is a box nobody can read. The same
+  sentence applies to a row, so a held row now reads what holds it, and the
+  comment saying why sits over both branches.
+
+  The two holders carry their values rather than only their row names, which
+  is what they had no way to say before. `holdStartFields` takes the start
+  point - `{ at, heading, heightFeet }` - in place of the boolean it took,
+  and `holdWorldFields` takes the world's conditions in place of a list of
+  ids, which is the shape `worldConditions` already answers in; the filtering
+  that drops a condition with no row on the panel moved into it, so
+  `heldConditionRows` in `js/main.js` has gone and the one list of the
+  panel's rows is in `js/settings.js`. Both now report a change when a row
+  they already hold moves to a new value, so a world turning its start point
+  or thickening its fog redraws the row rather than leaving yesterday's
+  figure under today's note.
+
+  **The pilot's own settings are untouched**, which matters beyond tidiness:
+  `applyWorldConditions` reads them as its fallback -
+  `flownWeather(named, currentOption(this.settings, WEATHER_OPTION))` - so a
+  hold that wrote over them would lose the setting the pilot gets back on
+  leaving the world. Only what is drawn changed. A start point's height is
+  rounded to whole feet for the row, the way the builder's own
+  `SELECT STARTING POINT` row shows the same figure, since a height set in
+  metres is kept in fractional feet underneath; nothing else is converted,
+  both rows already being on degrees and feet.
+
+  A world may hold a row at a figure the row does not itself offer - a file's
+  fog is any number from 0.25 to 2, where `FOG DENSITY` offers five of them -
+  and `optionValueLabel` has no label for one off its list. The figure as
+  written is what the row says then, because a held row drawn blank reads as
+  a row with nothing in it, which is worse than the wrong label this replaces.
+  The same holds for a value outside a row's own range: a start point stands
+  up to 10,000 feet where `START ALTITUDE` stops at 8,000, and a held row
+  reports rather than offers.
+
+Held in Node by `test/world-conditions.test.js`, `test/insert-plane.test.js`
+and `test/page.test.js`, 2,709 tests in all. The new tests read the rows as
+drawn rather than the state behind them: the two conditions held at the
+world's `1.5` and `stormy` read `HEAVY` and `STORMY` while `state.values`
+still holds the pilot's `1` and `clear`, and letting the hold go puts both
+labels back; the two start rows held at a start point on the UI/UX check's
+own heading, 2,732 feet up, read `095 DEG` and `2732 FT` where the panel
+had read `000 DEG` and
+`1390 FT`; a fog of 1.33 reads `1.33` rather than blank; a height of 2732.48
+reads `2732 FT`; and a start point that is not one - a boolean, an `{ at }`
+with no heading - holds nothing rather than holding the rows at nothing.
+
+Fourteen mutants, each caught by the test named for it, with every file
+restored from a byte copy and the restore checked: the held row drawn from
+`state.values` again, which is the defect itself; the row drawn from the hold
+whether or not anything holds it, so an unheld row reads blank; the label
+taken from `optionValueLabel` alone, so a held figure off the list draws
+blank; each holder recording its rows at `undefined`; `holdWorldFields`
+holding a condition with no row on the panel; the start height reaching the
+row in fractional feet; anything at all holding the two start rows, a boolean
+included; each holder's change detection reading the ids and not the values,
+so a moved condition or a turned start point reports nothing; a held start
+row read out of the world's conditions; and both call sites in `js/main.js`
+put back to the name-only forms they had.
+
+One mutant survived the first pass and was answered by removing code rather
+than by adding a test: the `entry.locked` guard in front of the held value
+was a second reading of what `heldOptionValue` already answers, since it
+returns undefined for a row nothing holds. The guard is gone and the line is
+shorter for it.
+
+Settled in Chromium at 1400 x 900, flying the UI/UX check's own world - a
+Blank Canvas naming hour 6.5, dayTurns false, stormy, fog 1.5, sea level 40
+and a start point at `[180, -240]`, heading 95, 2,600 feet: the four held
+rows read `FOG DENSITY ‹ HEAVY ›`, `WEATHER ‹ STORMY ›`,
+`START HEADING ‹ 095 DEG ›` and `START ALTITUDE ‹ 2600 FT ›`, each still
+dimmed under its own note, against 5,200 rain drops and a sky density of
+0.000525 actually in force, with `state.values` still reading `clear` and
+`1`. The screenshots show all four. `START ALTITUDE` reads the start point's
+2,600 feet rather than the 2,732 the flight opened at, which is right and
+worth saying: a start point's height is measured from the ground under it,
+and the ground there stands about 130 feet up.
 
 ## [1.0.0-alpha.1.68.1] - 2026-12-04
 
@@ -6269,100 +6364,3 @@ read the hint. It reads a row now.
   that replaced it: it fails the first assertion, naming the row it read. The
   row is matched with `[^<\r\n]*`, so the span cannot run past the `<br>` that
   ends it into the rows either side.
-
-## [1.24.1-alpha] - 2026-10-05
-
-`A` rolls left. The `ROLL AXIS` row shipped last version offering its two
-settings the wrong way round, so the `DIRECTIONAL` default flew what this
-repository calls inverted: held from level, `A` dropped the right wing and
-turned right. The row itself was sound and so was the binding behind it - the
-sign was two lines of the flight model that predate the setting, and nothing in
-the suite could see them, because nothing in the suite had ever read which way
-the aircraft physically goes for a given input. That test exists now, for all
-four pitch and roll controls.
-
-### Fixed
-
-- **`A` drops the left wing and turns left on the default axis, and `D` the
-  mirror of it.** The two roll lines of `Aircraft.update` in `js/aircraft.js`
-  had `rollLeft` raising `rotation.z`, and a raised `rotation.z` drops the right
-  wing: the model flies nose-first along `+Z`, which carries its right wing on
-  `-X`. So the control named for the left wing was attached to the end of the
-  flight model that banks right, and the coordinated turn below rode the same
-  sign the whole way round. The signs are swapped, with the reason written
-  beside them the way the pitch keys four lines above already carry it - that
-  pair fell into this same hole once, and their comment still records it as
-  "Raising it here flew W into a dive."
-
-  Nothing else moved with it. `js/input-map.js` was already correct and is
-  untouched; the tilt and the touch pads write `rollLeft` and `rollRight` rather
-  than the angle, so they come right for free; and `CHEATSHEET.md`, `README.md`,
-  `docs/cheatsheet.html` and `docs/controls/control-settings.html` all already
-  described this behaviour, so they become true rather than wanting an edit.
-- **The controls page no longer contradicts the README about stepping a value.**
-  **Working a menu** in `docs/controls/index.html` named only the settings panel
-  and the element editor, so the published page said the control settings
-  panel's rows could not be stepped while `README.md` said they could. The
-  paragraph names all three now, and links the panel's own page.
-
-### Added
-
-- **`test/control-sense.test.js` pins which way every pitch and roll control
-  flies the aircraft.** This is the gap that let the sign above sit here: the
-  suite pinned which input field a key writes (`test/input-map.test.js`), which
-  field a tilt writes (`test/tilt-controls.test.js`) and `rotation.z` as a value
-  carried or zeroed (`test/flight-state.test.js`), and none of that can tell a
-  field wired to the wrong end of the flight model from one wired to the right
-  end. The fifteen tests here read the attitude instead - where the nose and the
-  right wing are actually pointing - so they state what a pilot would notice and
-  stay true whichever way the model signs its Euler: `pitchUp` raises
-  `forwardY`, `rollLeft` raises `rightY`, `rollRight` lowers it, and the
-  coordinated turn follows the dropped wing. Both settings of both axes are
-  flown on real key presses through `applyKeyToInput`, so the test that would
-  have caught this one is the one asserting `A` rolls left on the default.
-
-  `js/aircraft.js` imports Three.js and wants a scene, so the frame's rotation
-  steps are mirrored out of the same shared functions it calls, in the same
-  order - the idiom `test/flight-model.test.js` already flies a glide with. Two
-  of the tests read `js/aircraft.js` as source text to hold that mirror honest,
-  so a sign changed in the frame and not in the mirror fails rather than passing
-  against a copy nobody flies.
-- **`attitudeFrom` in `js/attitude.js`.** Where the nose, the right wing and the
-  aircraft's own up are pointing, as the vertical part of each direction, from
-  the pitch and the bank that decide it. `Aircraft.getAttitude` read the same
-  three directions off its own quaternion and now asks this for them, which is
-  what lets a test state which way a control flies the aircraft: the frame
-  cannot be run in Node, but the answer it is reaching for can be. It also puts
-  the code that moves an angle and the code that reads it in one file instead of
-  two, which is the whole of how a control ends up flying the opposite way to
-  its own label. The heading drops out of the arithmetic rather than being
-  ignored by it: the aircraft turns on a `YXZ` Euler, where the heading is
-  applied outermost about the world's own up and so swings all three directions
-  round the horizon without raising or lowering any of them.
-
-### Changed
-
-- **The collapsed control list is named for the list it reopens.** `HELP_HINT`
-  in `js/controls-help.js` was `H - CONTROLS`, while the expanded list it
-  collapses to is headed `CONTROL REFERENCE` - which is also the label on the
-  control settings panel row that opens it. The point of that rename was that
-  the row and the list are named the same thing, and the collapsed form was one
-  of two places still naming it something else, so a pilot who collapsed the
-  list saw it change its own name. (This entry claimed it was the only one. The
-  `H` row inside the list still read `H - Hide Controls`, and `1.24.2-alpha`
-  below is where that was caught.) It reads `H - CONTROL REFERENCE` now, in
-  `js/controls-help.js`, in `index.html` and in
-  `docs/controls/clearing-the-screen.html`, with the key still at the front
-  because saying which key brings the list back is the whole reason the line is
-  left behind. `test/controls-help.test.js` pins the hint against
-  `CONTROL_REFERENCE_LABEL` rather than against a second spelling of it.
-- **Every panel opener closes the other three.** `openControlSettingsPanel` in
-  `js/main.js` closed the other three, but none of `openSettingsPanel`,
-  `openEditorPanel` or `openGameModesPanel` had been taught to close it, so the
-  set was mutually exclusive only because `syncOverlays` ranks `controls` below
-  `modes` and `settings` and because an open panel swallows every key that would
-  open another. Nothing reached it, which is why this is not filed as a fix: the
-  next panel, or the next open key, is what would have made a closed panel
-  reappear from under the one over it. Each opener states what it closes now
-  rather than resting on the order something else happens to rank them in, and
-  `test/control-settings.test.js` reads the exclusion across all four of them.
