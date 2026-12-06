@@ -141,7 +141,7 @@ import { runwayWanted } from './config.js';
 import { headingDegrees, altitudeToFeet, feetToAltitude, directionToBearing } from './units.js';
 import { nearestRunway } from './environment/elements.js';
 import { planeById, chaseFor } from './planes.js';
-import { startAtPoint, startFromRows, startKnobPoint, startDiscLoop } from './start-point.js';
+import { startAtPoint, startAltitudeFeet, startFromRows, startKnobPoint, startDiscLoop } from './start-point.js';
 import { objectFootprint } from './objects.js';
 import { snapRoad } from './roads.js';
 import { flownDay, flownFog, flownWeather, withSeaLevel } from './world-conditions.js';
@@ -1110,8 +1110,12 @@ class FlightSimulator {
         const rebuilt = this.buildWorld();
         this.flyPlane();
         // The start rows a world's own start point sets are drawn held while
-        // it is the world being flown, reading its heading and its height.
-        holdStartFields(this.settings, this.worldStartPoint());
+        // it is the world being flown, reading its heading and the altitude
+        // above the sea the flight opens at. The altitude is worked out here
+        // rather than in `js/settings.js`, which is pure and has no terrain to
+        // ask: a start point's own height is measured from the ground under it,
+        // and `START ALTITUDE` says the height above sea level.
+        holdStartFields(this.settings, this.worldStartPoint(), this.worldStartAltitudeFeet());
         // The world's own fog and weather, in force and drawn held on the
         // rows they outrank, each reading what the world set it to. The hour,
         // whether the day turns and the sea level have no rows of their own on
@@ -1355,6 +1359,18 @@ class FlightSimulator {
     worldStartPoint() {
         if (isRunning(this.run)) return null;
         return flownStartPoint(this.editor, currentEnvironment(this.settings));
+    }
+
+    /**
+     * The altitude above sea level a flight on the world being flown opens at,
+     * in feet, or null for a world with no start point - which is what
+     * `START ALTITUDE` is held at while such a world is flown. The ground under
+     * the point is the one figure `js/start-point.js` cannot work out on its
+     * own, and the terrain is here, so the lookup is handed to it the way
+     * `buildStart` hands it to `startAtPoint`.
+     */
+    worldStartAltitudeFeet() {
+        return startAltitudeFeet(this.worldStartPoint(), (x, z) => this.terrain.getTerrainHeightAt(x, z));
     }
 
     /** The plane the world being flown is flown in, as an id, or null for the trainer - which every mode flies. */

@@ -615,19 +615,31 @@ export function setFileNotice(state, id, text, { refused = false } = {}) {
  * reading what holds it, so the holder has to say what that is: a row saying
  * `000 DEG` while the flight opened on 95 is a row nobody can read.
  *
- * The height is rounded to whole feet, which is what the builder's own
- * `SELECT STARTING POINT` row shows for the same figure - a height set in
- * metres is kept in fractional feet underneath. The heading is already whole
- * degrees, by `cleanStartPoint`, and both rows are on those units, so neither
- * is converted.
+ * `altitudeFeet` is the altitude above sea level the flight opens at, in feet,
+ * which is `startAltitudeFeet` in `js/start-point.js`. The caller works it out
+ * because only it has the ground under the point to ask, this being a pure
+ * module; the heading needs nothing asked and is read off the point. It is a
+ * figure of its own rather than the point's `heightFeet` because the two are
+ * different heights - a start point stands a height above the *ground*, and
+ * `START ALTITUDE` says the height above the *sea* - and a row drawn from the
+ * stored figure reads low by the height of the ground under the point.
+ *
+ * Both are wanted: without the altitude there is nothing for the second row to
+ * say, so nothing is held rather than the row being held at a figure that is
+ * not the one it names.
+ *
+ * The altitude is rounded to whole feet, `START ALTITUDE` being a row of whole
+ * feet. The heading is already whole degrees, by `cleanStartPoint`, and both
+ * rows are on those units, so neither is converted.
  *
  * Returns true when what is held, or what it is held at, changed.
  */
-export function holdStartFields(state, point = null) {
-    const holds = point != null && Number.isFinite(point.heading) && Number.isFinite(point.heightFeet);
+export function holdStartFields(state, point = null, altitudeFeet = null) {
+    const holds = point != null && Number.isFinite(point.heading) && Number.isFinite(point.heightFeet)
+        && Number.isFinite(altitudeFeet);
     const next  = holds ? [...HELD_START_FIELDS] : [];
     const at    = holds
-        ? { headingDegrees: point.heading, altitudeFeet: Math.round(point.heightFeet) }
+        ? { headingDegrees: point.heading, altitudeFeet: Math.round(altitudeFeet) }
         : {};
 
     if (JSON.stringify(next) === JSON.stringify(state.held ?? [])

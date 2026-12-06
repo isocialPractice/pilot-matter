@@ -10,6 +10,13 @@
  * inside a mountain on half of a highland world. A takeoff opens on the runway
  * nearest the point, by the rule a takeoff already has.
  *
+ * Measured from the ground is how the height is *held*, and not how every
+ * surface reads it: `START ALTITUDE` on the settings panel says the height
+ * above sea level the flight opens at, so what holds that row is
+ * `startAltitudeFeet` rather than `heightFeet`. The builder's own
+ * `SELECT STARTING POINT` row is the surface that reads the stored figure, the
+ * height above the ground being what it is placing.
+ *
  * Held as `{ at: [x, z], heading, heightFeet }`: a point in world units, a
  * compass heading in whole degrees, and a height above the ground in feet,
  * which is how the settings hold a start altitude. The dock writes the height
@@ -19,7 +26,7 @@
  */
 
 import { DEFAULT_SIZE, scalar } from './environment/elements.js';
-import { feetToAltitude, headingToYaw, METERS_PER_FOOT, altitudeUnit } from './units.js';
+import { feetToAltitude, altitudeToFeet, headingToYaw, METERS_PER_FOOT, altitudeUnit } from './units.js';
 
 /** How far from the middle of the world a start point may stand, either way, in world units. */
 export const START_REACH = DEFAULT_SIZE / 2;
@@ -170,6 +177,35 @@ export function startAtPoint(start, point, groundAt = () => 0) {
         yaw: headingToYaw(point.heading),
         altitude: ground + feetToAltitude(point.heightFeet)
     };
+}
+
+/**
+ * The altitude above sea level a flight opened at a start point opens at, in
+ * feet - the ground under the point plus the point's own height above it - or
+ * null for no point to open at.
+ *
+ * This is what `START ALTITUDE` is held at while a world with a start point is
+ * flown, the row saying the height above sea level the flight opens at. The
+ * stored `heightFeet` is the other figure, measured from the ground, and a row
+ * drawn from it disagrees with the flight by the height of the ground: a point
+ * 1,000 feet up over terrain standing 3,000 drew `1000 FT` for a flight that
+ * opened at 4,000.
+ *
+ * It is the same reading as `startAtPoint`'s altitude, in the row's own unit -
+ * `ground + feetToAltitude(point.heightFeet)`, written out here rather than
+ * taken from a start the caller may not have built yet, and held to that by a
+ * test asserting the two agree exactly.
+ *
+ * `groundAt(x, z)` is the height of the ground in world units, as
+ * `startAtPoint` takes it. A takeoff is the one flight this does not describe:
+ * it opens on the strip nearest the point at the strip's own elevation, which
+ * is why `startAtPoint` leaves a grounded start alone.
+ */
+export function startAltitudeFeet(point, groundAt = () => 0) {
+    if (point == null || !Number.isFinite(point.heightFeet) || !Array.isArray(point.at)) return null;
+    const [x, z] = point.at;
+    const ground = Number(groundAt(x, z)) || 0;
+    return altitudeToFeet(ground + feetToAltitude(point.heightFeet));
 }
 
 // --- On the overlay ----------------------------------------------------------------

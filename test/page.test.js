@@ -6249,7 +6249,7 @@ test('every list a held row can be drawn into is dimmed', () => {
     // The settings panel: a world's start point, a world's own conditions, and
     // the runway box a takeoff holds, all held at once.
     const settings = createSettingsState();
-    holdStartFields(settings, { at: [0, 0], heading: 95, heightFeet: 2732 });
+    holdStartFields(settings, { at: [0, 0], heading: 95, heightFeet: 2600 }, 2732);
     holdWorldFields(settings, { [FOG_OPTION]: 1.5, [WEATHER_OPTION]: 'stormy' });
     settings.values.startMode = START_TAKEOFF;
     syncSettingsEntries(settings);

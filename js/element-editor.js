@@ -204,6 +204,15 @@ export function createEditorState(environmentId, runway = false) {
  * turning the strip on or off keeps it - the strip is laid after it, and a
  * start state changed in the settings is no reason to lose a built mountain.
  *
+ * All four of the things a build keeps go together - its placements, its start
+ * point, its plane and its conditions - which is the reading `releaseBuiltWorld`
+ * takes and the reading `keepBuiltWorld` writes them under. A condition left
+ * standing while the other three went would be read as the *new* world's own,
+ * `flownConditions` asking only whether the settings' choice matches, so a
+ * storm kept with a build would follow the pilot to a preset that never had
+ * one - and `builtWorld` would report that preset as a build, a condition alone
+ * being enough to make one.
+ *
  * "Another environment" is another than the settings last chose, read off
  * `chosen` rather than off the world the editor is on. The two differ after a
  * build on Blank Canvas is kept, which the settings cannot name, and asking
@@ -222,6 +231,7 @@ export function setEditorWorld(state, environmentId, runway = false) {
         state.built = [];
         state.start = null;
         state.plane = null;
+        state.conditions = {};
         state.environmentId = wanted;
     }
     state.chosen = wanted;
