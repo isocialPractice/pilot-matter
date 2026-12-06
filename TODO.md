@@ -97,73 +97,53 @@ from, so its context survives being archived.
   - After: A world's own settings
   - From: Interactive Build Mode `->` Starter Worlds
 
-### Found Issue Override - A world's conditions outlive its build
+### UI/UX Override - the panel around the held altitude row
 
 #### Found Issues
 
-- [ ] `world-conditions-outlive-build`: a world's own conditions follow the
-  pilot to the next preset, which never had them
-  - **Issue**: `setEditorWorld` in `js/element-editor.js` clears `built`,
-    `start` and `plane` when a different preset is chosen, and leaves
-    `state.conditions` exactly where it is, while `releaseBuiltWorld` eight
-    lines above it clears all four. So the conditions kept with a build survive
-    the build being thrown away and are then read as the *new* preset's own:
-    `flownConditions` only asks whether `state.chosen` matches, and `chosen` has
-    just been set to the new world. Reproduced in Node with nothing mocked -
-    keep a build on `highlands` naming `{ weather: 'stormy', fog: 1.5 }`, call
-    `setEditorWorld(state, 'dune-sea')`, and `flownConditions(state, 'dune-sea')`
-    still answers `{"weather":"stormy","fog":1.5}` - and in Chromium, where
-    choosing a plain preset left 5200 rain drops and a sky density of 0.000525
-    in force with `FOG DENSITY` and `WEATHER` still held. `builtWorld` then
-    reports the new preset as a built world, because a condition alone makes one
-    (`test/world-conditions.test.js` pins that), so its row reads "flying the
-    world built on it" with nothing built on it. This run's fix did not cause it
-    - `js/element-editor.js` is untouched - but made it visible: the two rows now
-    say `HEAVY` and `STORMY` where they used to echo the pilot's own figures and
-    hid it.
-  - **Goal**: decide whether a world's conditions belong to the build or to the
-    pilot, and make the two places agree either way. Clearing `state.conditions`
-    in `setEditorWorld` beside the other three is the reading `releaseBuiltWorld`
-    already takes and is the smaller change; keeping them deliberately would mean
-    saying so where `flownConditions` decides, and giving the pilot a way back.
-    Either way the test is the pair that disagree today: a build kept with
-    conditions, a different preset chosen, and one assertion about what
-    `flownConditions` and `builtWorld` answer for it.
-  - From: Found Issue Override - A world's conditions outlive its build
-- [ ] `held-altitude-measures-from-the-ground`: the held `START ALTITUDE` row
-  reads a height from the ground on a row that means height from the sea
-  - **Issue**: `holdStartFields` in `js/settings.js` holds `altitudeFeet` at
-    `Math.round(point.heightFeet)`, and a start point's `heightFeet` is measured
-    from the ground under it - `js/start-point.js` says so in its own header,
-    and `startAtPoint` opens the flight at `ground + feetToAltitude(heightFeet)`.
-    The row it is drawn on declares the other thing: `START ALTITUDE` in
-    `js/config.js` carries the note *the height above sea level the flight opens
-    at*. So the figure and the row disagree by the height of the ground at the
-    point. On the UI/UX check's own world that is 132 feet - the row reads
-    `2600 FT` and the flight opens at 2732 - and on a highland world it is
-    thousands: a point 1,000 feet above ground where the terrain stands 3,000
-    draws `START ALTITUDE 1000 FT` for a flight that opens at 4,000. The pilot
-    cannot read the opening altitude off the panel, which is the row's stated
-    job. Display only: `entry.value` for a held row reaches nothing but
-    `entry.valueLabel`, `startSettings` still reads `state.values`, and no
-    figure the flight uses comes from here.
-  - **Goal**: decide which of the two the held row should say, and make the row
-    and the figure agree. Saying the above-sea altitude is the reading the row's
-    own note already promises, and means the holder is handed the resolved
-    altitude - `js/settings.js` is a pure module with no terrain to ask, so the
-    ground lookup stays in `js/main.js` where `startAtPoint` already does it.
-    Keeping the height above ground deliberately is the other answer, and the
-    cheaper one - it is the figure the builder's own `SELECT STARTING POINT` row
-    shows for the same point, so the two surfaces already agree - but then the
-    row has to stop promising sea level while it is held, by a note of its own
-    in place of `set by this environment`. Either way the test is the pair that
-    disagree: a start point over ground that is not at sea level, and one
-    assertion tying what `START ALTITUDE` reads to what the flight opens at.
-    This run's change did not introduce the mismatch so much as put a figure
-    where there was none - the row read the pilot's stale `1390 FT` before - and
-    `CHANGELOG.md` for 1.0.0-alpha.1.68.2 argues the ground-relative reading is
-    right, so this is a decision to confirm rather than a defect to assume.
-  - From: Found Issue Override - A world's conditions outlive its build
+- [ ] The builder and the settings draw two figures for one start point, with
+  no word on either saying which height each one is
+  - **Issue**: Insert Plane's `SELECT STARTING POINT` writes `HEIGHT FEET`,
+    the height above the ground under the point. The settings' `START
+    ALTITUDE`, held by that same point, says the height above sea level the
+    flight opens at. Both are right and they are never the same figure: read
+    in one sitting in Chromium on a Highlands build, the dock said `10000` and
+    the panel said `11759 FT` for the one point, the 1,759 ft between them
+    being the ground. Nothing a pilot can see says why. The dock section's
+    status line is the obvious place and it is empty once a point is placed -
+    `start.status = { text: point ? '' : START_HINT }` in `planeContent`,
+    `js/build-panel.js` - and `START ALTITUDE`'s own note, which does say
+    "the height above sea level the flight opens at", is replaced by "set by
+    this environment" for exactly as long as the point is holding it. So at
+    the moment the two surfaces disagree, neither is explaining itself.
+    `docs/terrain.html` and `docs/controls/settings.html` both draw the
+    distinction; the app does not.
+  - **Goal**: give the section a word where it already has somewhere to put
+    one. In `planeContent`, write a note into the status line when a point is
+    placed rather than an empty string - a `START_HEIGHT_NOTE` beside
+    `START_HINT` saying the height is measured from the ground under the
+    point - and hold it with the test that already reads `START_HINT` for a
+    section with no point. Leave the held row's note alone: "set by this
+    environment" is what says the row is not the pilot's, and the two notes
+    then say different things on purpose.
+  - From: UI/UX Override - the panel around the held altitude row
+- [ ] The RUNWAY box turned over loses the world's own rows a build was kept
+  with, so the ground moves under what is built on it
+  - **Issue**: a build is kept with five things, and the strip turning over
+    keeps four. `setEditorWorld` in `js/element-editor.js` refills
+    `state.elements` from the preset on every call that is not its early
+    return, so a world kept with its own rows stepped goes back to the
+    preset's rows when the `RUNWAY` box is pressed, while its placements, its
+    start point, its plane and its conditions all stay. Measured in Chromium:
+    a Highlands canvas whose mountain row was stepped from `[180, 500]` to
+    `[500, 900]` and built on read peaks of 758 and 730 units; one press of
+    the box and the same two points read 412 and 399, with the built mountain
+    still standing on them. Pre-existing - found while checking the half of
+    `world-conditions-outlive-build` that must not change, which is otherwise
+    sound: the storm, the start point, the plane and the placements survived
+    the box turned one way and back, twice over.
+  - **Goal**: Resolve to [strip-turned-over-loses-world-rows.prompt.md](.claude/prompts/strip-turned-over-loses-world-rows.prompt.md)
+  - From: UI/UX Override - the panel around the held altitude row
 
 ## Game UI/UX
 
@@ -937,133 +917,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 473 earlier items in `TODO-archive.md`, newest last.
+> 475 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The grade notification has the branch shape that lost the hand-off
-  notification, and is safe only because a different composer strips brackets
-  - **Issue**: found while settling *The hand-off notification composed a count
-    and left no line in the log*, which is the same defect in the same file.
-    `:_sendGradeMessageAutomateTodo` in `cronjobs\automateTodo.bat` expands
-    `%_gradeMessageAutomateTodo%` unquoted inside two parenthesized blocks -
-    the `"reminder" not found on PATH` branch and the `notified` branch of its
-    send test. Its third block, the no-message branch, expands
-    `%_gradeVerdictAutomateTodo%` and `%_gradeValueAutomateTodo%` instead, a
-    verdict word and a number, so it is the same shape over values that cannot
-    carry a bracket. A message holding `)` would end either of the two blocks
-    at its own bracket, exactly as the hand-off sentence did. It has
-    never lost a line, and the reason is not in this routine: `reminders.mjs`
-    composes that message through `finish()`, which calls `sanitize()`, which
-    strips `()` along with `"^|<>!` - so a bracket cannot reach the batch line.
-    `notify-message.mjs`, which composes the hand-off sentence, has no such
-    guard and only collapses newlines through `oneLine()`. So two composers
-    feeding the same kind of batch line follow opposite conventions, and the
-    grade path's correctness is a property of the other file. Not a live fault,
-    which is why it was left alone rather than refactored on a working path in
-    the same turn as the fix beside it.
-  - **Goal**: decide which layer owns this, and make it one layer rather than
-    two. Either give `:_sendGradeMessageAutomateTodo` the labels
-    `:_tellPersonAutomateTodo` now has, so the wrapper is safe whatever a
-    composer hands it and `sanitize()` is belt rather than braces; or make
-    `notify-message.mjs` sanitize as `reminders.mjs` does, which costs the
-    `(N runs in a row now)` brackets a reader now gets. The first is the
-    recommendation: the wrapper is where the bracket does its damage, the
-    hand-off fix already took that route, and it keeps the sentence readable.
-    Whichever is chosen, say it once where the next person looks - a line in
-    `notify-message.mjs` beside `oneLine()`. Nothing in this repository is
-    involved; the files are the automation tool's and the wrapper above it, so
-    this applies no version here.
-  - **Settled**: the wrapper took the decision, which is the route the
-    **Goal** recommended. The branches of `:_sendGradeMessageAutomateTodo` are
-    labels now - the routine itself for the no-message branch,
-    `:_haveGradeMessageAutomateTodo` for `"reminder" not found on PATH`, and
-    `:_sendGradeBodyAutomateTodo` for the send - so no value is expanded while
-    cmd is still matching a bracket, and `sanitize()` in `reminders.mjs` is
-    belt rather than braces. The one line the **Goal** asked for sits beside
-    `oneLine()` in `notify-message.mjs`: the wrapper owns cmd's
-    metacharacters, a bracket is therefore safe to send, and no caller of that
-    file should rely on a composer for it. The structural case *the grade
-    routines expand no value of their own inside a block*, in the tool's
-    `tests/automate-todo-notify.test.mjs`, names no line against the wrapper
-    now, and the hand-off case beside it names none either. On the count the
-    **Issue** above is right and was overtaken rather than mistaken, which the
-    12-01-26 review of this item read the other way round. Run with that
-    test's own algorithm, the copy at `cronjobs\.backups\automateTodo -
-    11-30-26.bat`, which is the routine as it stood at 11-29-26 16:07 and so
-    on the day this item was queued, has three of its bracketed blocks
-    expanding a named value and the reading names three lines - the `notified`
-    line among them, inside the `else (` of its send test - which is exactly
-    what the **Issue** describes. What un-bracketed it was the 11-30-26
-    rewrite that sent every message through `send-notify.bat`: it replaced
-    that send test with three one-line
-    `if "%_gradeSentAutomateTodo%"=="..."` tests, leaving two blocks and two
-    offending lines, and that is the shape the fix met the next morning. Three
-    lines on 11-29-26, two on 12-01-26 before 05:54, none after it. No file in
-    this repository was changed for it, and no version applies here.
-  - From: Code Review Override - the grade notification stands on its composer
-- [x] The item the 12-01-26 turn archived carries no `- **Settled**:`
-  paragraph, and the `**Issue**` it archives with names three parenthesized
-  blocks where the routine had two
-  - **Issue**: two faults in the same item, the last under `## Complete`.
-    First, it holds `**Issue**`, `**Goal**` and `From:` and nothing else, where
-    the other nine items in that section carry a nested `- **Settled**:`
-    paragraph before their `- From:` line - 9 of 9 - as do the last items in
-    `TODO-archive.md`. This is the defect the 11-26-26 review queued as *the
-    two items archived with no account of their own*, settled on 11-27-26 and
-    recurring here. Second, the `**Issue**` is wrong about the code it
-    describes: it says the routine "expands `%_gradeMessageAutomateTodo%`
-    unquoted inside two parenthesized blocks - the `"reminder" not found on
-    PATH` branch and the `notified` branch of its send test", and calls the
-    no-message branch "its third block". The routine as it stood held two
-    blocks, not three, and one of them expanded the message: the no-message
-    block expanded a verdict word and a number, the `errorlevel 1` block
-    expanded the message, and the `notified` line was `if
-    "%_gradeSentAutomateTodo%"=="1" >> ... echo ...` on one line, never
-    bracketed and never at risk. The 12-01-26 account agrees with the routine
-    rather than with the item: the structural reading names two offending
-    lines, not three. `TODO-archive.md` is the project's per-item record, so a
-    reader who finds this item there is told the pre-fix routine had a shape it
-    never had, with no settle note anywhere to correct it.
-  - **Goal**: add a `- **Settled**:` paragraph to the item, before its
-    `- From:` line, and have that paragraph both account for the work and
-    correct the count: the wrapper took the decision, the two blocks became
-    three labels, and the claim of a third block and a bracketed `notified`
-    branch was wrong. Leave the `**Issue**` and `**Goal**` as they are and
-    leave the item checked - it is not reopened, restated or renamed, exactly
-    as the 11-26-26 item asked. Two readings hold the correction without
-    trusting any log: the pre-edit copy of `cronjobs\automateTodo.bat` inside
-    the backup zip beside the tool's folder, `..tmp - FOR BACKUPING UP\Batch
-    Files.zip`, whose 00:30 12-01-26 copy predates the 05:54 edit; and the
-    tool's own `tests/automate-todo-notify.test.mjs`, whose structural case run
-    against that copy names the two lines. No code changes, and nothing in this
-    repository is involved beyond `TODO.md`, so this applies no version here.
-  - **Settled**: the first fault is fixed as asked. The archived item carries a
-    `- **Settled**:` paragraph before its `- From:` line now, its `**Issue**`
-    and `**Goal**` untouched and its box still checked. The second is written
-    the other way round, because the claim made about it here does not hold.
-    The reading this **Goal** names is gone: the nightly backup overwrote
-    `..tmp - FOR BACKUPING UP\Batch Files.zip` at 12-02-26 00:31, and its
-    `cronjobs/automateTodo.bat` entry is now the 131,174 byte 12-01-26 05:54
-    file the fix produced, so the 00:30 12-01-26 copy no longer exists. What
-    survives is `cronjobs\.backups\automateTodo - 11-30-26.bat`, the routine as
-    it stood at 11-29-26 16:07. Read with the structural test's own algorithm
-    it names three lines, the `notified` line among them inside the `else (` of
-    a bracketed send test, which is three blocks carrying an expansion and
-    exactly what the `**Issue**` describes - two over the message and a third
-    over a verdict word and a number. `git log -S` puts that `**Issue**` into
-    `TODO.md` at `9f68f1f`, 11-29-26 06:19, with that wording and that count,
-    and the commit's own message records the count being settled there. The
-    11-30-26 rewrite that routed every message through `send-notify.bat` is
-    what replaced the send test with one-line
-    `if "%_gradeSentAutomateTodo%"=="..."` tests and left the two blocks the
-    12-01-26 reading found. So the item was overtaken by a change made between
-    its being queued and its being fixed, rather than wrong about the code, and
-    the paragraph written into `## Complete` says that instead of the sentence
-    this **Goal** asked for - which would have put a false account of the
-    routine into the per-item record, the fault this chain exists to stop.
-    Nothing in this repository changed beyond `TODO.md` and `CHANGELOG.md`, so
-    no version applies here.
-  - From: Code Review Override - the archived grade item has no account, and
-    the one it has miscounts the blocks
 - [x] **Select more than one**: `Shift+Click` adds a placement to the
   selection or takes it out, a drag on empty ground draws a marquee that
   selects what it reaches, and the gumball moves, turns and scales the
@@ -1301,3 +1156,98 @@ how the simulator got here rather than as a list still to be worked.
     the wrong label. Held by 14 mutants, all caught, and settled in Chromium on
     the check's own world: `HEAVY`, `STORMY`, `095 DEG`, `2600 FT`.
   - From: UI/UX Override - A held settings row's value
+- [x] `world-conditions-outlive-build`: a world's own conditions follow the
+  pilot to the next preset, which never had them
+  - **Issue**: `setEditorWorld` in `js/element-editor.js` clears `built`,
+    `start` and `plane` when a different preset is chosen, and leaves
+    `state.conditions` exactly where it is, while `releaseBuiltWorld` eight
+    lines above it clears all four. So the conditions kept with a build survive
+    the build being thrown away and are then read as the *new* preset's own:
+    `flownConditions` only asks whether `state.chosen` matches, and `chosen` has
+    just been set to the new world. Reproduced in Node with nothing mocked -
+    keep a build on `highlands` naming `{ weather: 'stormy', fog: 1.5 }`, call
+    `setEditorWorld(state, 'dune-sea')`, and `flownConditions(state, 'dune-sea')`
+    still answers `{"weather":"stormy","fog":1.5}` - and in Chromium, where
+    choosing a plain preset left 5200 rain drops and a sky density of 0.000525
+    in force with `FOG DENSITY` and `WEATHER` still held. `builtWorld` then
+    reports the new preset as a built world, because a condition alone makes one
+    (`test/world-conditions.test.js` pins that), so its row reads "flying the
+    world built on it" with nothing built on it. This run's fix did not cause it
+    - `js/element-editor.js` is untouched - but made it visible: the two rows now
+    say `HEAVY` and `STORMY` where they used to echo the pilot's own figures and
+    hid it.
+  - **Goal**: decide whether a world's conditions belong to the build or to the
+    pilot, and make the two places agree either way. Clearing `state.conditions`
+    in `setEditorWorld` beside the other three is the reading `releaseBuiltWorld`
+    already takes and is the smaller change; keeping them deliberately would mean
+    saying so where `flownConditions` decides, and giving the pilot a way back.
+    Either way the test is the pair that disagree today: a build kept with
+    conditions, a different preset chosen, and one assertion about what
+    `flownConditions` and `builtWorld` answer for it.
+  - **Settled**: the conditions belong to the build, which is the reading
+    `releaseBuiltWorld` already took and the one `keepBuiltWorld` writes them
+    under. `setEditorWorld` now clears `state.conditions` beside the
+    placements, the start point and the plane when a different preset is
+    chosen, so all four of the things a build keeps go together; turning the
+    strip on or off still keeps all four, the strip being laid after what was
+    built. `test/world-conditions.test.js` holds the pair that disagreed - a
+    build kept on `highlands` with a storm, a start point and a plane, a
+    different preset chosen, and `flownConditions` answering `{}` with
+    `builtWorld` answering null - and a second test holds the strip toggle,
+    which a surviving mutant showed nothing was asking. Settled in Chromium on
+    the review's own world: choosing `HIGHLANDS` leaves 0 rain drops,
+    lightning false and a sky density of 0.00035, where the review read 5,200,
+    true and 0.000525, with both `WORLD` rows let go and reading the pilot's
+    own figures again.
+  - From: Found Issue Override - A world's conditions outlive its build
+- [x] `held-altitude-measures-from-the-ground`: the held `START ALTITUDE` row
+  reads a height from the ground on a row that means height from the sea
+  - **Issue**: `holdStartFields` in `js/settings.js` holds `altitudeFeet` at
+    `Math.round(point.heightFeet)`, and a start point's `heightFeet` is measured
+    from the ground under it - `js/start-point.js` says so in its own header,
+    and `startAtPoint` opens the flight at `ground + feetToAltitude(heightFeet)`.
+    The row it is drawn on declares the other thing: `START ALTITUDE` in
+    `js/config.js` carries the note *the height above sea level the flight opens
+    at*. So the figure and the row disagree by the height of the ground at the
+    point. On the UI/UX check's own world that is 132 feet - the row reads
+    `2600 FT` and the flight opens at 2732 - and on a highland world it is
+    thousands: a point 1,000 feet above ground where the terrain stands 3,000
+    draws `START ALTITUDE 1000 FT` for a flight that opens at 4,000. The pilot
+    cannot read the opening altitude off the panel, which is the row's stated
+    job. Display only: `entry.value` for a held row reaches nothing but
+    `entry.valueLabel`, `startSettings` still reads `state.values`, and no
+    figure the flight uses comes from here.
+  - **Goal**: decide which of the two the held row should say, and make the row
+    and the figure agree. Saying the above-sea altitude is the reading the row's
+    own note already promises, and means the holder is handed the resolved
+    altitude - `js/settings.js` is a pure module with no terrain to ask, so the
+    ground lookup stays in `js/main.js` where `startAtPoint` already does it.
+    Keeping the height above ground deliberately is the other answer, and the
+    cheaper one - it is the figure the builder's own `SELECT STARTING POINT` row
+    shows for the same point, so the two surfaces already agree - but then the
+    row has to stop promising sea level while it is held, by a note of its own
+    in place of `set by this environment`. Either way the test is the pair that
+    disagree: a start point over ground that is not at sea level, and one
+    assertion tying what `START ALTITUDE` reads to what the flight opens at.
+    This run's change did not introduce the mismatch so much as put a figure
+    where there was none - the row read the pilot's stale `1390 FT` before - and
+    `CHANGELOG.md` for 1.0.0-alpha.1.68.2 argues the ground-relative reading is
+    right, so this is a decision to confirm rather than a defect to assume.
+  - **Settled**: the row says the above-sea altitude the flight opens at, which
+    is the reading its own note already promised and the row's stated job; the
+    1.0.0-alpha.1.68.2 argument is not followed, because it describes the
+    builder's `HEIGHT FEET` row rather than this one. The new
+    `startAltitudeFeet` in `js/start-point.js` is the single reading -
+    `altitudeToFeet(ground + feetToAltitude(point.heightFeet))`, the expression
+    `startAtPoint` opens the flight with, in the row's unit - and
+    `holdStartFields` takes it as a second argument beside the point, holding
+    nothing without it rather than falling back to `heightFeet`. `js/main.js`
+    gained `worldStartAltitudeFeet`, which hands the terrain lookup over the
+    way `buildStart` hands it to `startAtPoint`, the settings module being pure.
+    The builder's `SELECT STARTING POINT` row is unchanged and still reads the
+    height above the ground. `test/world-conditions.test.js` ties the two
+    readings together with an exact equality between `startAltitudeFeet` and
+    `altitudeToFeet(startAtPoint(...).altitude)`, and reads the held row as
+    drawn. Settled in Chromium: the panel draws `START ALTITUDE ‹ 2731 FT ›`
+    against a flight that opened at 2,731 feet, where it read `2600 FT` before.
+  - From: Found Issue Override - A world's conditions outlive its build
