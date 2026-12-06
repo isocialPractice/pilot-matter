@@ -27,14 +27,16 @@ import {
     environmentDocument, readEnvironmentDocument, environmentText, DOCUMENT_FIELDS, CONDITION_FIELDS
 } from '../js/environment-file.js';
 import {
-    createEditorState, keepBuiltWorld, builtWorld, flownConditions, releaseBuiltWorld, editorPlacements
+    createEditorState, keepBuiltWorld, builtWorld, flownConditions, releaseBuiltWorld, editorPlacements,
+    setEditorWorld
 } from '../js/element-editor.js';
 import {
     createSettingsState, holdWorldFields, holdStartFields, worldFieldHeld, optionHeld, startFieldHeld,
     syncSettingsEntries, settingsEntries, WORLD_CONDITION_NOTE, FOG_OPTION, WEATHER_OPTION, adjustSetting,
     OPTION_ENTRY, currentOption, beginTypedSetting, ORBIT_RATE_OPTION
 } from '../js/settings.js';
-import { HELD_START_NOTE } from '../js/start-point.js';
+import { HELD_START_NOTE, startAtPoint, startAltitudeFeet } from '../js/start-point.js';
+import { altitudeToFeet, feetToAltitude } from '../js/units.js';
 import { CYCLE_LENGTH, CYCLE_START } from '../js/day-night.js';
 import { DEFAULT_PRECIPITATION, PRECIPITATION_IDS } from '../js/weather-math.js';
 import { getEnvironment } from '../js/environment/presets.js';
@@ -380,6 +382,50 @@ test('a world whose only change is a condition is still a built world to go back
     assert.deepEqual(editorPlacements(state).length > 0, true, 'and its ground is still the preset\'s');
 });
 
+test('a different preset chosen drops the conditions with the build, not just the build', () => {
+    // The pair that disagreed: `setEditorWorld` cleared the placements, the
+    // start point and the plane and left `state.conditions` standing, while
+    // `releaseBuiltWorld` cleared all four. A storm kept with a build then
+    // followed the pilot to a preset that never had one, `flownConditions`
+    // asking only whether the settings' choice matches - and `builtWorld`
+    // reported that preset as a build, a condition alone being enough to make
+    // one.
+    const state = createEditorState('highlands');
+    keepBuiltWorld(state, 'highlands', false, [], 'highlands', null, {
+        start: { at: [120, -80], heading: 95, heightFeet: 2600 },
+        plane: 'biplane',
+        conditions: { weather: 'stormy', fog: 1.5 }
+    });
+    assert.deepEqual(flownConditions(state, 'highlands'), { weather: 'stormy', fog: 1.5 });
+
+    assert.equal(setEditorWorld(state, 'dune-sea'), true);
+    assert.deepEqual(flownConditions(state, 'dune-sea'), {},
+        'the storm went with the build it was kept on');
+    assert.equal(builtWorld(state), null,
+        'and the preset chosen is the preset, not a built world to go back to');
+    assert.deepEqual(state.built, []);
+    assert.equal(state.start, null);
+    assert.equal(state.plane, null);
+});
+
+test('a strip turned on keeps the conditions, as it keeps everything else a build was kept with', () => {
+    // The conditions go with the environment rather than with the strip, which
+    // is the other half of the rule the item settled: the strip is laid after
+    // what was built, so a start state changed in the settings is no reason to
+    // lose a storm any more than it is to lose a built mountain.
+    const state = createEditorState('highlands');
+    keepBuiltWorld(state, 'highlands', false, [], 'highlands', null, { conditions: { weather: 'stormy', fog: 1.5 } });
+
+    assert.equal(setEditorWorld(state, 'highlands', true), true, 'a strip turned on rebuilds the panel');
+    assert.deepEqual(flownConditions(state, 'highlands'), { weather: 'stormy', fog: 1.5 },
+        'and keeps the world its own conditions');
+    assert.ok(builtWorld(state) != null, 'so it is still a built world to go back to');
+
+    assert.equal(setEditorWorld(state, 'highlands', false), true);
+    assert.deepEqual(flownConditions(state, 'highlands'), { weather: 'stormy', fog: 1.5 },
+        'and turned off again too');
+});
+
 // --- The rows the world outranks -----------------------------------------------
 
 /** The two conditions the panel has rows for, as a world naming both names them. */
@@ -432,6 +478,17 @@ test('a condition with no row on the panel holds nothing, there being nothing th
 });
 
 // --- What a held row says ------------------------------------------------------
+
+/**
+ * The start point the UI/UX check flew, the ground under it, and the altitude
+ * above sea level its flight opened at. The point stands 2,600 ft above ground
+ * that is 131 ft up, so the flight opens at 2,731 - the three figures the two
+ * readings of `START ALTITUDE` are told apart by, and the three the changelog
+ * and `docs/controls/settings.html` carry for the same flight.
+ */
+const CHECK_POINT         = Object.freeze({ at: [180, -240], heading: 95, heightFeet: 2600 });
+const CHECK_GROUND        = feetToAltitude(131);
+const CHECK_ALTITUDE_FEET = 2731;
 
 test('a held row reads what the world is holding it at, not what the pilot last left it on', () => {
     const state = createSettingsState(null);
@@ -493,19 +550,21 @@ test('a list of ids names no values, so it holds nothing', () => {
     assert.equal(optionRow(state, FOG_OPTION).locked, false);
 });
 
-test('a start point\'s heading and height are what its two held rows read', () => {
+test('a start point\'s heading and the altitude its flight opens at are what its two held rows read', () => {
     const state = createSettingsState(null);
     assert.equal(optionRow(state, 'headingDegrees').valueLabel, '000 DEG', 'the pilot\'s own');
 
-    // A start point on the heading the UI/UX check flew, 2732 ft above the
-    // ground, where the panel read 000 DEG and 1390 FT. The check's own point
-    // stood at 2600 ft; 2732 was the altitude above the sea its flight opened
-    // at, the ground under the point standing about 130 feet up.
-    holdStartFields(state, { at: [180, -240], heading: 95, heightFeet: 2732 });
+    // The start point the UI/UX check flew: turned to 95 degrees and standing
+    // 2600 ft above the ground, over ground 131 ft up, so the flight opened at
+    // 2731 ft above the sea. The panel read 000 DEG and 1390 FT before the
+    // rows were held at all, and 2600 FT once they were - a figure measured
+    // from the ground on a row that says it means the height above the sea.
+    holdStartFields(state, CHECK_POINT, CHECK_ALTITUDE_FEET);
     assert.equal(optionRow(state, 'headingDegrees').value, 95);
     assert.equal(optionRow(state, 'headingDegrees').valueLabel, '095 DEG');
-    assert.equal(optionRow(state, 'altitudeFeet').value, 2732);
-    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '2732 FT');
+    assert.equal(optionRow(state, 'altitudeFeet').value, 2731);
+    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '2731 FT',
+        'the altitude the flight opens at, not the 2600 ft the point stands above the ground');
     assert.equal(state.values.headingDegrees, 0, 'the pilot\'s own heading is where it was');
     assert.equal(state.values.altitudeFeet, 1390);
 
@@ -514,33 +573,75 @@ test('a start point\'s heading and height are what its two held rows read', () =
     assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '1390 FT');
 });
 
-test('a start point\'s height is rounded to whole feet, the way the builder\'s own row shows it', () => {
-    // A height set in metres is kept in fractional feet underneath, and
-    // START ALTITUDE is a row of whole feet.
+test('what START ALTITUDE is held at is the altitude the flight it describes opens at', () => {
+    // The two readings that disagreed, asked of the two functions that answer
+    // them: the row says the height above sea level the flight opens at, and
+    // `startAtPoint` is what opens it. `startAltitudeFeet` is the one reading
+    // both now come from, which is what keeps them from drifting apart again.
     const state = createSettingsState(null);
-    holdStartFields(state, { at: [0, 0], heading: 0, heightFeet: 2732.48 });
+    const ground  = (x, z) => (x === CHECK_POINT.at[0] && z === CHECK_POINT.at[1] ? CHECK_GROUND : 0);
+    const opened  = startAtPoint({ altitude: 0, grounded: false }, CHECK_POINT, ground);
+
+    assert.equal(startAltitudeFeet(CHECK_POINT, ground), altitudeToFeet(opened.altitude),
+        'the row\'s figure and the flight\'s altitude are one reading in two units');
+    assert.equal(Math.round(startAltitudeFeet(CHECK_POINT, ground)), CHECK_ALTITUDE_FEET);
+    assert.equal(startAltitudeFeet(CHECK_POINT), CHECK_POINT.heightFeet,
+        'and over ground at sea level the two heights are the same figure');
+
+    // The same non-points `holdStartFields` refuses, since the page hands both
+    // of them whatever `flownStartPoint` answered: null rather than a NaN that
+    // would hold the row at nothing, or a throw on reading `at` off a boolean.
+    for (const not of [null, undefined, true, {}, { at: [0, 0] }, { at: 'here', heightFeet: 900 }]) {
+        assert.equal(startAltitudeFeet(not, ground), null, 'no point, nothing for the row to say');
+    }
+
+    holdStartFields(state, CHECK_POINT, startAltitudeFeet(CHECK_POINT, ground));
+    assert.equal(optionRow(state, 'altitudeFeet').value, Math.round(altitudeToFeet(opened.altitude)));
+});
+
+test('a start point with no altitude worked out for it holds nothing, rather than holding the row low', () => {
+    // The altitude is the caller's to work out, the ground under the point
+    // being the one figure a pure module cannot ask for. Without it the row
+    // goes unheld - visibly the pilot's, and steppable - rather than being
+    // held at the point's own height above the ground, which is the figure
+    // this item was queued for.
+    const state = createSettingsState(null);
+    for (const missing of [undefined, null, 'high', NaN, Infinity]) {
+        assert.equal(holdStartFields(state, CHECK_POINT, missing), false, 'nothing to hold the altitude row at');
+        assert.deepEqual(state.held, []);
+    }
+    assert.equal(optionRow(state, 'altitudeFeet').locked, false);
+    assert.notEqual(adjustSetting(state, 'altitudeFeet', 1), null);
+});
+
+test('the altitude a row is held at is rounded to whole feet', () => {
+    // A height set in metres is kept in fractional feet underneath, the ground
+    // is any height at all, and START ALTITUDE is a row of whole feet.
+    const state = createSettingsState(null);
+    holdStartFields(state, { at: [0, 0], heading: 0, heightFeet: 1000 }, 2732.48);
     assert.equal(optionRow(state, 'altitudeFeet').value, 2732);
     assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '2732 FT');
 });
 
 test('a held row outside the range its own row offers still says what holds it', () => {
-    // A start point stands up to 10000 ft above the ground where START ALTITUDE
-    // stops at 8000, and a start point points at any whole degree where START
-    // HEADING steps in fives. A held row reports, it does not offer.
+    // A start point stands up to 10000 ft above the ground, over ground of its
+    // own, where START ALTITUDE stops at 8000; and a start point points at any
+    // whole degree where START HEADING steps in fives. A held row reports, it
+    // does not offer.
     const state = createSettingsState(null);
-    holdStartFields(state, { at: [0, 0], heading: 97, heightFeet: 10000 });
+    holdStartFields(state, { at: [0, 0], heading: 97, heightFeet: 10000 }, 12600);
     assert.equal(optionRow(state, 'headingDegrees').valueLabel, '097 DEG');
-    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '10000 FT');
+    assert.equal(optionRow(state, 'altitudeFeet').valueLabel, '12600 FT');
 });
 
 test('both holders at once hold four rows, each reading its own holder, the pilot keeping all four', () => {
     // The panel the UI/UX check read in Chromium: a Blank Canvas naming stormy
     // weather and fog 1.5, flown with a start point turned to 95 degrees at
-    // 2600 ft above the ground. All four rows read the pilot's own figures
-    // before this - NORMAL, CLEAR, 000 DEG and 1390 FT - while the storm was
-    // being flown. Two holders at once is the one state a row can be read off
-    // the wrong one, which is why the four are asked together rather than a
-    // pair at a time.
+    // 2600 ft above ground that stands 131 ft up, so the flight opens at 2731.
+    // All four rows read the pilot's own figures before this - NORMAL, CLEAR,
+    // 000 DEG and 1390 FT - while the storm was being flown. Two holders at
+    // once is the one state a row can be read off the wrong one, which is why
+    // the four are asked together rather than a pair at a time.
     const state = createSettingsState(null);
     const pilotFour = () => ({
         fog: state.values[FOG_OPTION], weather: state.values[WEATHER_OPTION],
@@ -549,13 +650,13 @@ test('both holders at once hold four rows, each reading its own holder, the pilo
     const pilot = pilotFour();
 
     holdWorldFields(state, STORMY_WORLD);
-    holdStartFields(state, { at: [180, -240], heading: 95, heightFeet: 2600 });
+    holdStartFields(state, CHECK_POINT, CHECK_ALTITUDE_FEET);
 
     const reads = [
         [FOG_OPTION,       'HEAVY',    WORLD_CONDITION_NOTE],
         [WEATHER_OPTION,   'STORMY',   WORLD_CONDITION_NOTE],
         ['headingDegrees', '095 DEG',  HELD_START_NOTE],
-        ['altitudeFeet',   '2600 FT',  HELD_START_NOTE]
+        ['altitudeFeet',   '2731 FT',  HELD_START_NOTE]
     ];
     for (const [id, label, note] of reads) {
         assert.equal(optionRow(state, id).locked, true, `${id} is drawn held`);

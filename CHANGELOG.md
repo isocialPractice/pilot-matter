@@ -5,7 +5,101 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 46 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 47 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.68.3] - 2026-12-06
+
+The two found issues 1.0.0-alpha.1.68.2's own work turned up. Both are
+questions of which of two things a figure belongs to, and both were answered
+the way the code already answered them somewhere else.
+
+### Fixed
+
+- **A world's own conditions outlived the build they were kept with.**
+  `setEditorWorld` cleared the placements, the start point and the plane when
+  a different preset was chosen and left `state.conditions` standing, while
+  `releaseBuiltWorld`, further down the same module, cleared all four. The
+  conditions kept with a build therefore survived the build being thrown away,
+  and were then read as the *new* preset's own: `flownConditions` asks only
+  whether `state.chosen` matches, and `chosen` had just been set to the new
+  world. So a storm kept on one world followed the pilot to a preset that
+  never had one, and `builtWorld` reported that preset as a build to go back
+  to, a condition alone being enough to make one.
+
+  **The conditions go with the build**, which is what `releaseBuiltWorld`
+  already said and what `keepBuiltWorld` writes them under: they are the
+  world's own, laid on ground the next preset never had, so `setEditorWorld`
+  now clears them beside the other three. Turning the runway on or off still
+  keeps all four - the strip is laid after what was built rather than instead
+  of it - and that half is now held by a test of its own, a mutant having
+  shown nothing was asking it.
+
+- **The held `START ALTITUDE` row read a height measured from the ground on a
+  row that says it means the height above the sea.** `holdStartFields` held
+  the row at `Math.round(point.heightFeet)`, and a start point's `heightFeet`
+  is measured from the ground under it - `startAtPoint` opens the flight at
+  `ground + feetToAltitude(heightFeet)`. The row declares the other thing, in
+  `js/config.js`: *the height above sea level the flight opens at*. The two
+  therefore disagreed by the height of the ground at the point - 131 feet on
+  the UI/UX check's own world, thousands on a highland one, where a point
+  1,000 feet above ground standing 3,000 drew `START ALTITUDE 1000 FT` for a
+  flight that opened at 4,000. The pilot could not read the opening altitude
+  off the panel, which is the row's stated job.
+
+  **The row says the altitude the flight opens at**, which is the reading its
+  own note already promised and needs no second note to explain. The new
+  `startAltitudeFeet` in `js/start-point.js` is that one reading -
+  `altitudeToFeet(ground + feetToAltitude(point.heightFeet))`, the same
+  expression `startAtPoint` opens the flight with, in the row's own unit - and
+  `holdStartFields` takes it as a second argument beside the point. The caller
+  works it out because the ground under the point is the one figure a pure
+  module cannot ask for, so `js/main.js` gained `worldStartAltitudeFeet`,
+  handing the terrain lookup over the way `buildStart` already hands it to
+  `startAtPoint`. Both are wanted: a caller that works out no altitude holds
+  nothing, rather than holding the row at the figure this item was queued for.
+
+  The builder's own `HEIGHT FEET` row on the Insert Plane panel still reads
+  the height above the ground, that being the height it is placing. The two
+  surfaces now say different figures on purpose, and the docs say which is
+  which.
+
+Held in Node by `test/world-conditions.test.js`, `test/insert-plane.test.js`
+and `test/page.test.js`, 2,713 tests in all. The new tests are the pairs that
+disagreed: a build kept on `highlands` with a storm, a start point and a
+plane, a different preset chosen, and `flownConditions` and `builtWorld` asked
+what they answer for it; the same build with the strip turned on and off, and
+the conditions still there; `startAltitudeFeet` and `startAtPoint` asked for
+the same point and the same ground and asserted exactly equal; and the held
+row read as drawn, saying the 2,732 the flight opens at rather than the 2,600
+the point stands above the ground.
+
+Nine mutants, each caught by the tests named for it, with every file restored
+from a byte copy and the restore checked: the conditions left standing when a
+preset changes, which is the defect itself; the conditions cleared on every
+call, so a strip turned on loses them too; the altitude row read off the point
+again; the altitude not wanted by the holder, so a caller that works out none
+holds the row at nothing; `startAltitudeFeet` left in world units; the ground
+left out of it, which is the mismatch in one line; a point that is not one
+answered with a figure rather than null; and both of `js/main.js`'s call sites
+put back to the forms they had. Two of the nine survived the first pass and
+were answered by adding the tests they named - the strip toggle, and the
+non-points `startAltitudeFeet` is handed whenever `holdStartFields` is handed
+one.
+
+Settled in Chromium at 1400 x 900 in 25 checks, flying the UI/UX check's own
+world - a Blank Canvas naming hour 6.5, dayTurns false, stormy, fog 1.5, sea
+level 40 and a start point at `[180, -240]`, heading 95, 2,600 feet above
+ground that stands 131 feet up. On the built world the panel draws
+`START ALTITUDE ‹ 2731 FT ›`, still dimmed under *set by this environment*,
+against a flight that opened at 832.68 units - the same 2,731 feet - with 728
+inked pixels at contrast 8.15, so the figure is drawn rather than passed over
+an empty row. Clicking `HIGHLANDS` then leaves the editor's conditions `{}`,
+0 rain drops, lightning false and a sky density of 0.00035, where the review
+that queued the item read 5,200, true and 0.000525; both `WORLD` rows read
+`NORMAL` and `CLEAR` again at full opacity with their own notes back, both
+start rows are let go, `START ALTITUDE` is the pilot's `1390 FT` and steps,
+and `builtWorld` answers null. The two screenshots show the storm and its
+absence.
 
 ## [1.0.0-alpha.1.68.2] - 2026-12-05
 
@@ -6311,56 +6405,3 @@ wider bound it did not hold.
   claim covered one row of fifteen - the same shape of overclaim as the
   `1.24.1-alpha` sentence that entry itself corrected. The claim is corrected in
   place and points at this version for the rest of it.
-
-## [1.24.2-alpha] - 2026-10-06
-
-The control list no longer calls itself `Controls` in its own body. Last
-version renamed the heading above the list and the hint the list collapses to,
-so that the row which opens it, the list itself and the line left behind were
-one name - and the row inside the list that does the collapsing was missed, so
-the list went on offering `Hide Controls` nine lines under its own
-`CONTROL REFERENCE` heading. Nothing failed, because nothing in the suite had
-ever read the rows of that list for what they say; it read the heading and it
-read the hint. It reads a row now.
-
-### Changed
-
-- **The `H` row of the control list says what the key does rather than naming
-  the list again.** `index.html` drew `H - Hide Controls` as the ninth row of
-  `#controls-help-list`, which put the word the renames were made to retire
-  back inside the list those renames had just given one name. The row reads
-  `H - Collapse List` now, which is the action rather than a second name for
-  the list, and it is the wording `README.md`, `CHEATSHEET.md`,
-  `docs/cheatsheet.html` and `docs/controls/index.html` were already describing
-  the key with - all four say the key collapses the control list, so the row
-  joins them rather than asking them to change. The rest of the rows are
-  untouched: they name actions already, which is the idiom the row was the one
-  exception to.
-- **The `1.24.1-alpha` entry above no longer says the collapsed hint was the
-  only place still reading `CONTROLS`.** It was one of two, and the row fixed
-  here was the other, so the entry recorded a rename as finished a version
-  before it was. The claim is corrected in place and points at this version for
-  the rest of it, rather than being quietly dropped - a changelog that edits
-  away what it got wrong leaves a reader no way to tell the two states apart.
-
-### Added
-
-- **`test/page.test.js` reads what a row of the control list says, not just
-  which key it names.** Three tests already reach this list, and the gap the row
-  sat in for a version runs between them: `the reference list is headed with the
-  name of the row that opens it` pins the `<h3>`, `the collapsed controls list
-  leaves the hint that reopens it` pins `HELP_HINT`, and `the control list names
-  the keys the flight is worked with` walks the rows for the keys - `C`, `Tab`,
-  `H`, `P`, `R` and the four it imports from the modules that own them - but
-  matches each as `X -` and stops at the dash. So the suite knew the `H` row
-  existed and had never read a word of what it offered. The new test pulls the
-  `H` row out of the list body and holds two things about it: that it opens with
-  `Collapse`, so it keeps saying what the key does in the words the
-  documentation uses, and that it contains no form of `control` at all. That
-  bound is held over the `H` row alone, so it stops a second name in that row
-  rather than anywhere in the list; `1.24.3-alpha` above widens it to the list. The
-  test was then run with `H - Hide Controls` put back in `index.html`, to see it
-  fail on the wording it was written for rather than only pass on the wording
-  that replaced it: it fails the first assertion, naming the row it read. The
-  row is matched with `[^<\r\n]*`, so the span cannot run past the `<br>` that
-  ends it into the rows either side.
