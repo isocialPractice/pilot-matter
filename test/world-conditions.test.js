@@ -28,7 +28,7 @@ import {
 } from '../js/environment-file.js';
 import {
     createEditorState, keepBuiltWorld, builtWorld, flownConditions, releaseBuiltWorld, editorPlacements,
-    setEditorWorld
+    setEditorWorld, canvasWorld
 } from '../js/element-editor.js';
 import {
     createSettingsState, holdWorldFields, holdStartFields, worldFieldHeld, optionHeld, startFieldHeld,
@@ -424,6 +424,67 @@ test('a strip turned on keeps the conditions, as it keeps everything else a buil
     assert.equal(setEditorWorld(state, 'highlands', false), true);
     assert.deepEqual(flownConditions(state, 'highlands'), { weather: 'stormy', fog: 1.5 },
         'and turned off again too');
+});
+
+/** The editor's row for an element type, there being one of each on these worlds. */
+const editorRow = (state, type) => state.elements.find(row => row.type === type);
+
+test('a strip turned on keeps the world\'s own rows too, which are the fifth thing a build is kept with', () => {
+    // What the strip turning over used to lose. `setEditorWorld` refilled the
+    // rows from the preset on every call that was not its early return, so a
+    // build kept on a stepped mountain row went back to the preset's range at
+    // one press of the `RUNWAY` box, while its placements, its start point, its
+    // plane and its conditions all stood - which left the built mountain
+    // standing on ground a third lower than the ground it was built on.
+    const state = createEditorState('highlands');
+    const world = canvasWorld(state, 'highlands');
+    world.find(row => row.type === 'mountain').config.height = [500, 900];
+
+    keepBuiltWorld(state, 'highlands', false, [], 'highlands', world, { conditions: { weather: 'stormy' } });
+    assert.deepEqual(editorRow(state, 'mountain').config.height, [500, 900], 'kept as the canvas left them');
+
+    assert.equal(setEditorWorld(state, 'highlands', true), true, 'a strip turned on rebuilds the panel');
+    assert.deepEqual(editorRow(state, 'mountain').config.height, [500, 900],
+        'and the world that was built on is the world still being held');
+    assert.deepEqual(flownConditions(state, 'highlands'), { weather: 'stormy' }, 'beside the other four');
+
+    assert.equal(setEditorWorld(state, 'highlands', false), true);
+    assert.deepEqual(editorRow(state, 'mountain').config.height, [500, 900], 'and turned off again too');
+
+    assert.equal(setEditorWorld(state, 'dune-sea'), true);
+    assert.deepEqual(editorRow(state, 'mountain').config.height,
+        editorRow(createEditorState('dune-sea'), 'mountain').config.height,
+        'while another world chosen is that preset\'s rows afresh, as it always was');
+});
+
+test('the strip\'s own row is what the box lays and takes away, so keeping the rows keeps no strip', () => {
+    const state = createEditorState('highlands');
+    assert.equal(editorRow(state, 'runway'), undefined, 'a world opens without one');
+
+    assert.equal(setEditorWorld(state, 'highlands', true), true);
+    assert.ok(editorRow(state, 'runway') != null, 'the box lays one');
+    assert.equal(editorPlacements(state).filter(row => row.type === 'runway').length, 1,
+        'last of the placements the ground is generated from, as the pipeline cuts it');
+    assert.equal(editorPlacements(state).at(-1).type, 'runway');
+
+    assert.equal(setEditorWorld(state, 'highlands', false), true);
+    assert.equal(editorRow(state, 'runway'), undefined, 'and takes it away again');
+    assert.equal(editorPlacements(state).filter(row => row.type === 'runway').length, 0);
+});
+
+test('the ground a flight is drawn from after the box turns over is the ground that was built on', () => {
+    // `editorPlacements` is what the ground is generated from, so reading it
+    // after the toggle pins the ground rather than the rows alone.
+    const state = createEditorState('highlands');
+    const world = canvasWorld(state, 'highlands');
+    world.find(row => row.type === 'mountain').config.height = [500, 900];
+    keepBuiltWorld(state, 'highlands', false, [], 'highlands', world);
+
+    const before = editorPlacements(state).find(placement => placement.type === 'mountain');
+    assert.equal(setEditorWorld(state, 'highlands', true), true);
+    const after = editorPlacements(state).find(placement => placement.type === 'mountain');
+    assert.deepEqual(after.config.height, [500, 900], 'the stepped range rather than the preset\'s');
+    assert.deepEqual(after.config, before.config, 'and every other range of it as it stood');
 });
 
 // --- The rows the world outranks -----------------------------------------------

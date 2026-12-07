@@ -191,27 +191,53 @@ export function createEditorState(environmentId, runway = false) {
 }
 
 /**
+ * A world's rows with the strip's own put right: every row that is not the
+ * strip's, left as it stands, and then the strip's rows afresh off the
+ * environment - none at all while the strip is off.
+ *
+ * The strip is the one row a start state changes, and it is cut last in the
+ * pipeline, so its rows belong at the end. `keepBuiltWorld` takes a canvas's
+ * rows this way, and `setEditorWorld` takes the editor's own this way when the
+ * strip turns over on a world that did not change.
+ */
+function withStripRows(rows, environment, runway) {
+    return [
+        ...rows.filter(row => row?.type !== 'runway'),
+        ...editorElements(environment, runway).filter(row => row.type === 'runway')
+    ];
+}
+
+/**
  * Puts the editor on a world.
  *
- * Edits belong to the world they were made on: choosing another environment,
- * or turning the strip on, is a different set of elements, and carrying a
- * mountain's height range across to it would be carrying it onto ground that
- * never had that mountain. So a different world empties the panel and fills it
- * again from the preset, and the same world leaves the pilot's edits alone.
+ * Edits belong to the world they were made on: choosing another environment is
+ * a different set of elements, and carrying a mountain's height range across to
+ * it would be carrying it onto ground that never had that mountain. So a
+ * different world empties the panel and fills it again from the preset, and the
+ * same world leaves the pilot's edits alone.
  *
  * What the builder kept goes with the environment rather than with the strip:
  * another environment drops it, being ground it was never built on, while
  * turning the strip on or off keeps it - the strip is laid after it, and a
  * start state changed in the settings is no reason to lose a built mountain.
  *
- * All four of the things a build keeps go together - its placements, its start
- * point, its plane and its conditions - which is the reading `releaseBuiltWorld`
- * takes and the reading `keepBuiltWorld` writes them under. A condition left
- * standing while the other three went would be read as the *new* world's own,
- * `flownConditions` asking only whether the settings' choice matches, so a
- * storm kept with a build would follow the pilot to a preset that never had
- * one - and `builtWorld` would report that preset as a build, a condition alone
- * being enough to make one.
+ * All five of the things a build keeps go together - its placements, its start
+ * point, its plane, its conditions and the world's own rows - which is the
+ * reading `releaseBuiltWorld` takes and the reading `keepBuiltWorld` writes them
+ * under. A condition left standing while the other four went would be read as
+ * the *new* world's own, `flownConditions` asking only whether the settings'
+ * choice matches, so a storm kept with a build would follow the pilot to a
+ * preset that never had one - and `builtWorld` would report that preset as a
+ * build, a condition alone being enough to make one.
+ *
+ * The rows are the fifth, and the strip turning over used to lose them while the
+ * other four stood: every call that is not the early return refilled them from
+ * the preset, so a build kept on a mountain row stepped from `[180, 500]` to
+ * `[500, 900]` went back to the preset's range at one press of the `RUNWAY` box,
+ * leaving the built mountain standing on ground a third lower than the ground it
+ * was built on. So the strip alone changing swaps the strip's own rows and keeps
+ * the rest, which makes "laid after what was built" true of the ground as well
+ * as of the placements, and keeps a pilot's own row edits across the box too.
  *
  * "Another environment" is another than the settings last chose, read off
  * `chosen` rather than off the world the editor is on. The two differ after a
@@ -227,7 +253,8 @@ export function setEditorWorld(state, environmentId, runway = false) {
 
     if (state.chosen === wanted && state.runway === strip) return false;
 
-    if (state.chosen !== wanted) {
+    const sameWorld = state.chosen === wanted;
+    if (!sameWorld) {
         state.built = [];
         state.start = null;
         state.plane = null;
@@ -236,9 +263,12 @@ export function setEditorWorld(state, environmentId, runway = false) {
     }
     state.chosen = wanted;
     state.runway = strip;
-    state.elements = editorElements(getEnvironment(state.environmentId), strip);
-    // A different world is a different set of rows, so a figure being typed into
-    // one of the old ones has nowhere left to land.
+    state.elements = sameWorld
+        ? withStripRows(state.elements, getEnvironment(state.environmentId), strip)
+        : editorElements(getEnvironment(state.environmentId), strip);
+    // A different world is a different set of rows, and the strip turning over
+    // takes the strip's away, so a figure being typed into one of the old ones
+    // has nowhere left to land either way.
     state.typing = null;
     syncEditorEntries(state);
 
@@ -278,11 +308,11 @@ export function keepBuiltWorld(
     state.chosen = getEnvironment(chosen).id;
     state.runway = runway === true;
     state.elements = Array.isArray(world)
-        ? [
-            ...world.filter(row => row?.type !== 'runway' && ELEMENTS_BY_ID.has(row?.type))
+        ? withStripRows(
+            world.filter(row => ELEMENTS_BY_ID.has(row?.type))
                 .map(row => ({ ...structuredClone(row), open: false })),
-            ...editorElements(getEnvironment(wanted), state.runway).filter(row => row.type === 'runway')
-        ]
+            getEnvironment(wanted), state.runway
+        )
         : editorElements(getEnvironment(wanted), state.runway);
     state.built = (Array.isArray(placements) ? placements : []).map(placement => structuredClone(placement));
     state.start = cleanStartPoint(flight?.start);

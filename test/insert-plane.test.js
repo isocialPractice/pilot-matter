@@ -31,8 +31,10 @@ import {
     clearBuildStartPoint, chooseBuildPlane
 } from '../js/build-mode.js';
 import {
-    dockContent, DOCK_PLANE, DOCK_START, PLANE_SECTION, START_SECTION, DOCK_CLEAR_START, START_HINT
+    dockContent, DOCK_PLANE, DOCK_START, PLANE_SECTION, START_SECTION, DOCK_CLEAR_START, START_HINT,
+    START_HEIGHT_NOTE
 } from '../js/build-panel.js';
+import { statusToShow, statusSaid } from '../js/panel-view.js';
 import { PLANE_TOOL, placesStartPoint, choosesPlane, isChoosableTool, buildTool } from '../js/build-tools.js';
 import { modeType } from '../js/mode-types.js';
 import {
@@ -362,6 +364,8 @@ test('the rows a start point holds are the settings\' own start rows', () => {
     assert.deepEqual(HELD_START_FIELDS, ['headingDegrees', 'altitudeFeet']);
     for (const id of HELD_START_FIELDS) assert.ok(START_FIELD_IDS.includes(id), `${id} is a start row`);
     assert.equal(HELD_START_NOTE, 'set by this environment');
+    assert.notEqual(HELD_START_NOTE, START_HEIGHT_NOTE,
+        'the two notes say different things on purpose: one says whose row it is, the other which ground the height is from');
 });
 
 // --- Insert Plane in the builder -----------------------------------------------------------
@@ -506,6 +510,7 @@ test('INSERT PLANE\'s panel is SELECT PLANE\'s cards and SELECT STARTING POINT\'
     assert.equal(start.kind, DOCK_START);
     assert.deepEqual(start.rows, [], 'nothing to write out before a click');
     assert.deepEqual(start.status, { text: START_HINT });
+    assert.ok(!START_HINT.includes('ground under'), 'the hint says how to place one, not what a height it has not written means');
     assert.deepEqual(shown.actions, [{ ...DOCK_CLEAR_START, disabled: true }], 'CLEAR there to see, with nothing to take');
 });
 
@@ -520,13 +525,49 @@ test('with a start point, its rows are written out in the unit asked for, and CL
     assert.deepEqual(start.rows.map(row => [row.row.label, row.value]),
         [['AT X', 1200], ['AT Z', -800], ['HEADING', 90], ['HEIGHT FEET', START_HEIGHT_FEET]]);
     assert.ok(start.rows.every(row => row.section === START_SECTION), 'each row says which section it writes');
-    assert.equal(start.status.text, '', 'no hint once there is a point');
+    assert.equal(start.status.text, START_HEIGHT_NOTE,
+        'and the hint gives way to the word saying which ground the height is measured from');
+    assert.match(START_HEIGHT_NOTE, /height/i, 'which is what the note is about');
+    assert.match(START_HEIGHT_NOTE, /ground under the point/,
+        'the settings\' START ALTITUDE being the other figure, measured from sea level');
     assert.deepEqual(feet.actions, [{ ...DOCK_CLEAR_START, disabled: false }]);
     assert.deepEqual(feet.sections[0].shapes[0].tools.filter(card => card.live).map(card => card.id), ['jet']);
 
     const meters = dockContent(state, { altitude: 'meters' }).sections[1];
     assert.deepEqual(meters.rows.map(row => [row.row.label, row.value]).at(-1), ['HEIGHT METERS', 305]);
     assert.equal(dockContent(state).sections[1].rows.at(-1).row.label, 'HEIGHT FEET', 'feet when nothing is asked');
+});
+
+test('the line the start section writes is news either way, so the dock scrolls to it', () => {
+    // The hint used to give way to an empty line, and an empty line is
+    // deliberately not news - there is nothing there to read - so the section
+    // was passed over and a dock scrolled away from the start rows stayed
+    // where it was. The note is words, so the change is news and the fields
+    // bring it into view. On a phone that is the difference between reading
+    // the line and never meeting it: the dock there is a window a few rows
+    // deep onto the whole panel, and the note is the last thing in it.
+    const state = planeCanvas();
+
+    const hinted = dockContent(state, { altitude: 'feet' });
+    assert.equal(hinted.sections[1].status.text, START_HINT);
+    const said = statusSaid(hinted);
+    assert.equal(statusToShow(hinted, said), null,
+        'a section on the line it always opens on is its resting state, not an answer to scroll to');
+
+    setBuildStartPoint(state, [1200, -800]);
+    const noted = dockContent(state, { altitude: 'feet' });
+    assert.deepEqual(statusToShow(noted, said), { id: START_SECTION, text: START_HEIGHT_NOTE, refused: false },
+        'the hint giving way to the note is news, so the fields scroll the note into view');
+    assert.notEqual(START_HEIGHT_NOTE, '',
+        'an empty line is never news, which is what passed the section over before the note was written');
+
+    // And back the other way: CLEAR writes a line that has to be read as much
+    // as the note does, and it is the line the section opens on rather than a
+    // first draw, so it is news too.
+    clearBuildStartPoint(state);
+    const cleared = dockContent(state, { altitude: 'feet' });
+    assert.deepEqual(statusToShow(cleared, statusSaid(noted)), { id: START_SECTION, text: START_HINT, refused: false },
+        'and the note giving way back to the hint is news the same way');
 });
 
 // --- Kept with a build ----------------------------------------------------------------------

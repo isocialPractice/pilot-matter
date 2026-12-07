@@ -198,6 +198,21 @@ function cityContent(state, holder, context) {
 export const START_HINT = 'click the ground to start a flight there';
 
 /**
+ * What it says once there is one, in the same place the hint was: which ground
+ * the height it writes out is measured from.
+ *
+ * The section's `HEIGHT FEET` and the settings' `START ALTITUDE` are two
+ * figures for one point and are never the same one - the height above the
+ * ground under the point, and the height above sea level the flight opens at,
+ * which differ by whatever that ground stands at. Both are right, and nothing
+ * a pilot could see said which was which: the settings' row is held by the
+ * point for as long as it stands, and its own note is replaced by "set by this
+ * environment" for exactly that long. So the word goes here, where the section
+ * already has somewhere to put one.
+ */
+export const START_HEIGHT_NOTE = 'height is measured from the ground under the point';
+
+/**
  * Free Paint's three sections, in the artwork's order, and the ranges each
  * holds: the colour under `COLOR SELECTION`; the brush's tip and edge under
  * `BRUSH SELECTION`, beneath the `DEFAULT` card that puts the brush back; and
@@ -476,9 +491,10 @@ function assetContent(state, context) {
  * Insert Plane's panel. SELECT PLANE is a card for each plane, the chosen one
  * pressed - the trainer until another is chosen. SELECT STARTING POINT is the
  * start point written out - where it stands, which way it points and how high
- * above the ground, in the altitude unit the settings read in - or, with none
- * placed yet, a line saying how to place one. `CLEAR` takes it away, and is
- * there to see but not pressed while there is nothing to take.
+ * above the ground, in the altitude unit the settings read in - under a note
+ * saying which ground that height is measured from, or, with none placed yet,
+ * a line saying how to place one. `CLEAR` takes it away, and is there to see
+ * but not pressed while there is nothing to take.
  *
  * Each section carries the mode type it is, off the tool's declaration.
  */
@@ -491,7 +507,7 @@ function planeContent(state, context, altitude) {
 
     const start = dockSection(START_SECTION, DOCK_START, 'SELECT STARTING POINT', point ? startRanges(altitude) : {}, holder, context);
     start.mode = modes.find(type => modeIs(type, 'insert', 'config', 'flight:start-point')) ?? null;
-    start.status = { text: point ? '' : START_HINT };
+    start.status = { text: point ? START_HEIGHT_NOTE : START_HINT };
 
     return {
         kind: DOCK_PLANE,

@@ -97,54 +97,6 @@ from, so its context survives being archived.
   - After: A world's own settings
   - From: Interactive Build Mode `->` Starter Worlds
 
-### UI/UX Override - the panel around the held altitude row
-
-#### Found Issues
-
-- [ ] The builder and the settings draw two figures for one start point, with
-  no word on either saying which height each one is
-  - **Issue**: Insert Plane's `SELECT STARTING POINT` writes `HEIGHT FEET`,
-    the height above the ground under the point. The settings' `START
-    ALTITUDE`, held by that same point, says the height above sea level the
-    flight opens at. Both are right and they are never the same figure: read
-    in one sitting in Chromium on a Highlands build, the dock said `10000` and
-    the panel said `11759 FT` for the one point, the 1,759 ft between them
-    being the ground. Nothing a pilot can see says why. The dock section's
-    status line is the obvious place and it is empty once a point is placed -
-    `start.status = { text: point ? '' : START_HINT }` in `planeContent`,
-    `js/build-panel.js` - and `START ALTITUDE`'s own note, which does say
-    "the height above sea level the flight opens at", is replaced by "set by
-    this environment" for exactly as long as the point is holding it. So at
-    the moment the two surfaces disagree, neither is explaining itself.
-    `docs/terrain.html` and `docs/controls/settings.html` both draw the
-    distinction; the app does not.
-  - **Goal**: give the section a word where it already has somewhere to put
-    one. In `planeContent`, write a note into the status line when a point is
-    placed rather than an empty string - a `START_HEIGHT_NOTE` beside
-    `START_HINT` saying the height is measured from the ground under the
-    point - and hold it with the test that already reads `START_HINT` for a
-    section with no point. Leave the held row's note alone: "set by this
-    environment" is what says the row is not the pilot's, and the two notes
-    then say different things on purpose.
-  - From: UI/UX Override - the panel around the held altitude row
-- [ ] The RUNWAY box turned over loses the world's own rows a build was kept
-  with, so the ground moves under what is built on it
-  - **Issue**: a build is kept with five things, and the strip turning over
-    keeps four. `setEditorWorld` in `js/element-editor.js` refills
-    `state.elements` from the preset on every call that is not its early
-    return, so a world kept with its own rows stepped goes back to the
-    preset's rows when the `RUNWAY` box is pressed, while its placements, its
-    start point, its plane and its conditions all stay. Measured in Chromium:
-    a Highlands canvas whose mountain row was stepped from `[180, 500]` to
-    `[500, 900]` and built on read peaks of 758 and 730 units; one press of
-    the box and the same two points read 412 and 399, with the built mountain
-    still standing on them. Pre-existing - found while checking the half of
-    `world-conditions-outlive-build` that must not change, which is otherwise
-    sound: the storm, the start point, the plane and the placements survived
-    the box turned one way and back, twice over.
-  - **Goal**: Resolve to [strip-turned-over-loses-world-rows.prompt.md](.claude/prompts/strip-turned-over-loses-world-rows.prompt.md)
-  - From: UI/UX Override - the panel around the held altitude row
-
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -917,47 +869,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 475 earlier items in `TODO-archive.md`, newest last.
+> 477 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Select more than one**: `Shift+Click` adds a placement to the
-  selection or takes it out, a drag on empty ground draws a marquee that
-  selects what it reaches, and the gumball moves, turns and scales the
-  selection about its middle as one
-  - The dock shows the rows the selection's placements share, a change applied
-    to each. Erase and the outliner act on the whole selection. Shift already
-    places a road free under Insert City; the two never meet, since Select is
-    its own tool.
-  - After: The outliner
-  - **Settled**: the selection is a list of committed indices beside the pick,
-    `state.selected`, and the two are never both filled - a selection of one
-    *is* the pick, so there is one description of what is selected rather than
-    two that could disagree, and `selectedIndices` is where the two fields are
-    read as one. `Shift+Click` toggles and a `Shift` drag marquees, the shifted
-    left press having been free: the camera's table takes no shifted left press
-    with Select. A marquee takes every placement whose screen square it
-    overlaps, which is what lets a small one inside a mountain take it. The
-    gumball is the Flat one less its blue arrow and its two ground arcs, moving,
-    turning and scaling about the middle of the members' own middles, every
-    write through `dragHandle` and the whole drag one step. The dock shows the
-    ranges every member declares under the same name with the same declaration,
-    read off the first member, written onto each; the outliner lights every
-    selected row and either of its boxes on a selected row reaches them all.
-  - From: Interactive Build Mode `->` Editor Workflow
-- [x] **Duplicate, copy and paste**: `Alt` held while dragging the gumball
-  leaves a copy behind, as engines' editors do; `Ctrl+C` and `Ctrl+V` copy the
-  selection and paste it under the pointer; `Delete` takes the selection away
-  - A copy is a new placement with an id of its own and its name numbered; a
-    pasted road snaps as a placed one does.
-  - After: Select more than one
-  - **Settled**: a copy is a clone with a stream of its own and its name
-    numbered one past the highest number any name on that stem already carries,
-    in the new `js/build-clipboard.js`. `Alt` at a gumball press leaves copies
-    where the originals stand and drags the originals off them; `Ctrl+C` and
-    `Ctrl+V` use a clipboard of the canvas's own, pasting with the set's shape
-    kept, a road snapped and the paste selected; `Delete` erases the selection
-    as one step. The two combinations are declared as tables the control list
-    reads, so it cannot describe a press the canvas does not answer to.
-  - From: Interactive Build Mode `->` Editor Workflow
 - [x] **A world's own settings**: a WORLD section of the SAVE / LOAD dock
   setting the time of day a world is flown at and whether the day turns, its
   weather, its fog and its sea level, written to the environment file and
@@ -1251,3 +1164,70 @@ how the simulator got here rather than as a list still to be worked.
     drawn. Settled in Chromium: the panel draws `START ALTITUDE ‹ 2731 FT ›`
     against a flight that opened at 2,731 feet, where it read `2600 FT` before.
   - From: Found Issue Override - A world's conditions outlive its build
+- [x] The builder and the settings draw two figures for one start point, with
+  no word on either saying which height each one is
+  - **Issue**: Insert Plane's `SELECT STARTING POINT` writes `HEIGHT FEET`,
+    the height above the ground under the point. The settings' `START
+    ALTITUDE`, held by that same point, says the height above sea level the
+    flight opens at. Both are right and they are never the same figure: read
+    in one sitting in Chromium on a Highlands build, the dock said `10000` and
+    the panel said `11759 FT` for the one point, the 1,759 ft between them
+    being the ground. Nothing a pilot can see says why. The dock section's
+    status line is the obvious place and it is empty once a point is placed -
+    `start.status = { text: point ? '' : START_HINT }` in `planeContent`,
+    `js/build-panel.js` - and `START ALTITUDE`'s own note, which does say
+    "the height above sea level the flight opens at", is replaced by "set by
+    this environment" for exactly as long as the point is holding it. So at
+    the moment the two surfaces disagree, neither is explaining itself.
+    `docs/terrain.html` and `docs/controls/settings.html` both draw the
+    distinction; the app does not.
+  - **Goal**: give the section a word where it already has somewhere to put
+    one. In `planeContent`, write a note into the status line when a point is
+    placed rather than an empty string - a `START_HEIGHT_NOTE` beside
+    `START_HINT` saying the height is measured from the ground under the
+    point - and hold it with the test that already reads `START_HINT` for a
+    section with no point. Leave the held row's note alone: "set by this
+    environment" is what says the row is not the pilot's, and the two notes
+    then say different things on purpose.
+  - **Settled**: as the goal asked. `START_HEIGHT_NOTE` stands beside
+    `START_HINT` in `js/build-panel.js`, and `planeContent` writes it into the
+    start section's status line once a point is placed instead of the empty
+    string - so the line now says how to place one, and then what the figure it
+    wrote out means. The held row's note is untouched, and a test asserts the
+    two are different words on purpose. Read in Chromium on a Highlands canvas:
+    the line is drawn under `HEIGHT FEET 10000`, over two lines of 274 px of
+    dock, and the settings' `START ALTITUDE` for the same point reads `10021 FT`
+    under `set by this environment` - the 21 ft between them being the ground
+    there, which the line is now what explains.
+  - From: UI/UX Override - the panel around the held altitude row
+- [x] The RUNWAY box turned over loses the world's own rows a build was kept
+  with, so the ground moves under what is built on it
+  - **Issue**: a build is kept with five things, and the strip turning over
+    keeps four. `setEditorWorld` in `js/element-editor.js` refills
+    `state.elements` from the preset on every call that is not its early
+    return, so a world kept with its own rows stepped goes back to the
+    preset's rows when the `RUNWAY` box is pressed, while its placements, its
+    start point, its plane and its conditions all stay. Measured in Chromium:
+    a Highlands canvas whose mountain row was stepped from `[180, 500]` to
+    `[500, 900]` and built on read peaks of 758 and 730 units; one press of
+    the box and the same two points read 412 and 399, with the built mountain
+    still standing on them. Pre-existing - found while checking the half of
+    `world-conditions-outlive-build` that must not change, which is otherwise
+    sound: the storm, the start point, the plane and the placements survived
+    the box turned one way and back, twice over.
+  - **Goal**: Resolve to [strip-turned-over-loses-world-rows.prompt.md](.claude/prompts/strip-turned-over-loses-world-rows.prompt.md)
+  - **Settled**: the prompt's recommended answer - the rows are kept across a
+    strip turned over and only the strip's own row is swapped. `withStripRows`
+    in `js/element-editor.js` is the shape both callers now take: every row that
+    is not the strip's as it stands, then the strip's rows afresh off the
+    environment, which is where the pipeline cuts them. `setEditorWorld` takes
+    it when the world is unchanged and the strip is not, and fills from the
+    preset only when the world itself changed, so the fifth thing a build is
+    kept with survives the box as the other four already did - and a pilot's own
+    row edits in the settings panel survive it too, which they did not before.
+    Read in Chromium on the same Highlands build the issue was measured on: the
+    stepped `[500, 900]` row is still `[500, 900]` after the box, the peaks the
+    built mountain stands on read 758 and 730 against the 412 and 399 they went
+    to before, and the only ground that moves is the four sample points the
+    strip's own grading reached, by at most 6 units.
+  - From: UI/UX Override - the panel around the held altitude row
