@@ -5,7 +5,100 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 47 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 48 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.68.4] - 2026-12-07
+
+The two found issues 1.0.0-alpha.1.68.3's own check turned up. Both are about
+the start point and what stands under it: one surface saying which of two
+heights it means, and one surface losing the ground the other was measured
+against.
+
+### Fixed
+
+- **The builder and the settings drew two figures for one start point, with no
+  word on either saying which height each one is.** Insert Plane's
+  `SELECT STARTING POINT` writes `HEIGHT FEET`, the height above the ground
+  under the point; the settings' `START ALTITUDE`, held by that same point,
+  says the height above sea level the flight opens at. Both are right and they
+  are never the same figure - read in one sitting on a Highlands build, the
+  dock said `10000` and the panel said `11759 FT` for the one point, the 1,759
+  feet between them being the ground - and nothing a pilot could see said why.
+  The dock section's status line was empty from the moment a point was placed,
+  and `START ALTITUDE`'s own note, which does say *the height above sea level
+  the flight opens at*, is replaced by *set by this environment* for exactly
+  as long as the point is holding it. So at the moment the two surfaces
+  disagreed, neither was explaining itself.
+
+  **The word goes where the section already had somewhere to put one.**
+  `START_HEIGHT_NOTE` stands beside `START_HINT` in `js/build-panel.js`, and
+  `planeContent` writes it into the start section's status line when a point
+  is placed rather than writing an empty string. The section now says how to
+  place a point, and then what the figure it wrote out means. The held row's
+  note is deliberately left alone: *set by this environment* is what says the
+  row is not the pilot's, so the two notes say different things on purpose,
+  which a test of its own now asserts.
+
+- **The `RUNWAY` box turned over lost the world's own rows a build was kept
+  with, so the ground moved under what was built on it.** A build is kept with
+  five things - its placements, its start point, its plane, its conditions and
+  the environment's own rows as the canvas left them - and the strip turning
+  over kept four. `setEditorWorld` refilled `state.elements` from the preset on
+  every call that was not its early return, while the four were cleared one
+  branch up under `state.chosen !== wanted`, which is why they survived and the
+  rows did not. A Highlands canvas whose mountain row was stepped from
+  `[180, 500]` to `[500, 900]` and built on read peaks of 758 and 730 units;
+  one press of the box and the same two points read 412 and 399, with the
+  built mountain still standing on them and nothing on the panel saying the
+  world had changed. Pre-existing, and found while checking the half of the
+  previous version's work that must *not* change.
+
+  **Only the strip's own row is swapped.** The new `withStripRows` in
+  `js/element-editor.js` is the shape both callers take: every row that is not
+  the strip's, left as it stands, then the strip's rows afresh off the
+  environment, which is where the pipeline cuts them. `keepBuiltWorld` already
+  had that shape and now shares it; `setEditorWorld` takes it when the world is
+  unchanged and the strip is not, and fills from the preset only when the world
+  itself changed. This makes *laid after what was built* true of the ground as
+  well as of the placements, and it keeps a pilot's own row edits in the
+  settings' element panel across the box too, which were lost the same way.
+
+Held in Node by `test/world-conditions.test.js` and
+`test/insert-plane.test.js`, 2,717 tests in all. The new tests are the two
+defects stated as questions: a build kept on `highlands` whose mountain row
+carries `[500, 900]`, the strip turned on and off again, and the row asked for
+after each; the strip's own row asked for separately, so keeping the rows is
+not keeping a strip that was turned off; `editorPlacements` asked after the
+toggle, which pins the ground rather than the rows alone; and the start
+section's status line read with no point and with one, against the hint and
+against the held row's note. One more was promoted out of the Chromium reading
+of the note on a phone, where the dock is a window a few rows deep: the line is
+news to `statusToShow` either way it changes, where the empty line it replaced
+was deliberately passed over, so the draw that writes the note is a draw that
+scrolls to it.
+
+Seven mutants, each caught by the tests named for it, with every file restored
+from a byte copy and the restore checked: the status line emptied once a point
+is placed, which is the defect itself; the note rewritten to name a height
+without saying which ground it is from; the note written into the hint instead,
+so a section with no point reads it; the rows refilled from the preset on every
+call again; the rows kept across another world chosen too, which is the
+over-correction; the strip's own row kept by `withStripRows`, so the box could
+never take it away; and the strip's rows never added back, so the box could
+never lay one.
+
+Settled in Chromium at 1400 x 900 in 13 checks across two scripts. On a
+Highlands canvas with Insert Plane live and no point placed, the dock draws
+the hint alone; a point at `[180, -240]`, heading 95, written at 10,000 feet
+above the ground draws the note under `HEIGHT FEET 10000`, over two lines of
+274 x 29 px, at 11 px in `rgb(201, 209, 214)` - while the settings' own
+`START ALTITUDE` for that point reads `10021 FT` under *set by this
+environment*, the 21 feet between them being the ground there. On the strip
+check's own world, a build kept on a mountain row stepped to `[500, 900]` and
+the `RUNWAY` box pressed once: the row still reads `[500, 900]`, the peaks the
+built mountain stands on still read 758 and 730 against the 412 and 399 they
+went to before, and of 49 sample points only the four the strip's own grading
+reached moved at all, by at most 6 units.
 
 ## [1.0.0-alpha.1.68.3] - 2026-12-06
 
@@ -6353,55 +6446,3 @@ everything before the first nested close.
   paragraph now names that same row and keeps its point - over the title the
   list is a panel rather than a toggle, so a click closes it the way choosing
   the row again would.
-
-## [1.24.3-alpha] - 2026-10-07
-
-The control list's self-name guard holds the whole list rather than one row of
-it. `1.24.2-alpha` added `the row that collapses the list names the action
-rather than the list` to close the gap that had let the `H` row read
-`Hide Controls` for a version - but the test captured the body of
-`#controls-help-list`, narrowed the span to the `H` row, and then ran both of
-its assertions on the text after `H - `. The list could therefore still carry a
-second name for itself in any of its other fourteen rows with all 1245 tests
-passing, which was verified by adding one. The gap was narrowed from the whole
-list to one row rather than closed, and the test's own docstring stated the
-wider bound it did not hold.
-
-### Changed
-
-- **`test/page.test.js` reads the captured list body for a second name rather
-  than the `H` row.** The `doesNotMatch` for `/controls?/i` runs over the
-  captured list body now, with the `<h3>CONTROL REFERENCE</h3>` heading sliced
-  off the span first so the list's own correct name is not read as the thing
-  being forbidden - that heading is held to that name by `the reference list is
-  headed with the name of the row that opens it` a few lines above, so excluding
-  it loses nothing. The `^Collapse` assertion stays on the `H` row, which is the
-  one part of the test genuinely about that row's wording. The failure names the
-  offending row rather than printing the whole body, so a reader is sent to the
-  line. Re-run with `X - Show Controls<br>` added under the last row it fails on
-  the row it read, the way the test was already checked against
-  `H - Hide Controls`; the suite is otherwise green at 1245. The captured body
-  was not the whole list, though it was that day: the capture ran to the first
-  `</div>` and the list carried no nested element to stop it short. See
-  `1.24.4-alpha` for the rest of it.
-- **Four comments say the `CONTROL REFERENCE` row opens the control list, rather
-  than the retired `Controls` entry.** That entry was renamed `CONTROL SETTINGS`
-  in `1.23.0-alpha` and sends to `openControlSettingsPanel()`, with the list one
-  level in from there, but `index.html`, two comments in `js/main.js` and one in
-  `test/page.test.js` were not brought along and went on asserting the old chain
-  in the present tense - leaving `js/main.js` contradicting itself twice inside
-  one module, since the comment beside the entry already said the list "is a row
-  inside that panel now". All four now name the row that opens the list and the
-  `H` key that collapses it over a flight, which is the arrangement that comment
-  and `docs/controls/clearing-the-screen.html` already describe. Each keeps the
-  point it was written to make: the two about `#controls-help` taking the pointer
-  still say why it takes it, and the one on `titleHelp` is still about the start
-  screen, where the row turns the list over rather than only opening it. The
-  comment in `test/control-settings.test.js` is untouched - it names the entry in
-  the past tense on purpose, "before this panel was between them", and was the
-  one of the five already correct.
-- **The `1.24.2-alpha` entry below no longer says its new test stops a second
-  name "by any spelling".** It held that bound over the `H` row only, so the
-  claim covered one row of fifteen - the same shape of overclaim as the
-  `1.24.1-alpha` sentence that entry itself corrected. The claim is corrected in
-  place and points at this version for the rest of it.
