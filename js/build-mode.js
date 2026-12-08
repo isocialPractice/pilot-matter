@@ -33,6 +33,7 @@ import {
 } from './templates.js';
 import { getElement, isElementId, resolveConfig } from './environment/elements.js';
 import { cleanStartPoint, placeStartPoint, turnStartPoint } from './start-point.js';
+import { starterWorld } from './starter-worlds.js';
 import { placeObject, objectConfig, keepObjectOnCanvas } from './objects.js';
 import { prefabById, PREFAB_CATEGORIES } from './prefabs.js';
 import { isRoad, snapRoad } from './roads.js';
@@ -207,6 +208,12 @@ export function createBuildState() {
         library: [],
         assetStep: null,
         assetChosen: null,
+        // The worlds the simulator ships, handed in as the library is - see
+        // `setStarterWorlds` - and which of them is chosen on SAVE / LOAD,
+        // null for none. They outlive any session, so the session holds what
+        // it was told rather than fetching anything.
+        starters: [],
+        starterChosen: null,
         // The world's own flight, which Insert Plane sets: where a flight on it
         // starts, as `js/start-point.js` holds one, and which plane it is flown
         // in, by id - each null for none. One of each per world, so they are
@@ -234,6 +241,15 @@ export function createBuildState() {
         // the pointer drives the camera, and the tool it was is the one it
         // goes back to. Null while nothing holds it.
         camera: null,
+        // While the key that reaches Select is held on a canvas, `{ resumes }`:
+        // the tool it interrupted, which is live again on the release.
+        //
+        // It stands beside `tool` rather than being written over it, so the
+        // draft in hand, the tool's own values and its panel are all exactly
+        // as the hold found them - which is the whole of why a hold is not a
+        // change of tool. `liveTool` is what reads the two together, and is
+        // what every question about which tool is live goes through.
+        selectHold: null,
         // While the builder's settings are open over the canvas, `{ resumes }`:
         // the tool suspended under them, as a held pan suspends it.
         settingsOver: null,
@@ -436,7 +452,9 @@ export function answerConfirm(state, answer) {
     if (answer !== CONFIRM_YES && answer !== CONFIRM_NO) return { stay: true };
 
     // `YES` goes on to the file; anything else - and it has no `NO` - stays.
-    if (asked.ask === REPLACE_WORLD) return answer === CONFIRM_YES ? { load: true } : { stay: true };
+    if (asked.ask === REPLACE_WORLD) {
+        return answer === CONFIRM_YES ? { load: true, starter: asked.then?.starter ?? null } : { stay: true };
+    }
     if (asked.ask === REMOVE_ASSET) return answer === CONFIRM_YES ? { remove: asked.then?.asset ?? null } : { stay: true };
 
     if (asked.ask === SAVE_AND_EXIT) {
@@ -522,10 +540,13 @@ export function replacesBuild(state) {
  * its `YES` goes on to the file. Null off a canvas, under a question, or with
  * an edit in hand.
  */
-export function requestLoad(state) {
+export function requestLoad(state, starter = null) {
     if (!buildModeDrawing(state) || confirmOpen(state) || draftPending(state)) return null;
-    if (!replacesBuild(state)) return { load: true };
-    state.confirm = { ask: REPLACE_WORLD, then: null };
+    if (!replacesBuild(state)) return { load: true, starter };
+    // Which world the load is of travels with the question, so `YES` goes on
+    // to the world that was asked about rather than to whatever is chosen by
+    // the time it is answered.
+    state.confirm = { ask: REPLACE_WORLD, then: starter == null ? null : { starter } };
     return { confirm: REPLACE_WORLD };
 }
 
@@ -791,6 +812,23 @@ export function pickablePlacements(state) {
 }
 
 /**
+ * What a question Select raised has to carry about the tool: Select itself
+ * while the hold is what made it live, and nothing the rest of the time.
+ *
+ * The hold ends as the question opens - a confirm takes every key, so the
+ * release that would have ended it never arrives - and the question is
+ * answered a press or two later, by which time the tool the hold interrupted
+ * is the live one again. Without this the answer would settle the edit and
+ * then write a pick, or a selection, under that tool: a pick is Select's own,
+ * and a drop tool holding one lays nothing at a click, because `dropDraft`
+ * refuses a draft its own tool did not begin. So the answer makes Select live,
+ * which is the tool the press that asked was working with.
+ */
+function heldSelectTool(state) {
+    return selectHeld(state) ? { tool: SELECT_TOOL } : {};
+}
+
+/**
  * A click with Select on the canvas: `index` is the committed placement under
  * it, or null for bare ground.
  *
@@ -815,7 +853,7 @@ export function pickablePlacements(state) {
  * nothing changed.
  */
 export function selectPlacement(state, index = null) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || state.tool !== SELECT_TOOL) return null;
+    if (!buildModeDrawing(state) || confirmOpen(state) || liveTool(state) !== SELECT_TOOL) return null;
 
     const target = Number.isInteger(index) && index >= 0 && index < state.placements.length ? index : null;
     const picked = pickedIndex(state);
@@ -828,7 +866,7 @@ export function selectPlacement(state, index = null) {
     if (target == null && !draftPending(state)) return null;
 
     if (editPending(state)) {
-        state.confirm = { ask: ACCEPT_EDITS, then: { pick: target } };
+        state.confirm = { ask: ACCEPT_EDITS, then: { pick: target, ...heldSelectTool(state) } };
         return { confirm: ACCEPT_EDITS };
     }
 
@@ -937,13 +975,13 @@ function selectableIndices(state, indices) {
  * but Select, or when nothing changed.
  */
 export function selectPlacements(state, indices = []) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || state.tool !== SELECT_TOOL) return null;
+    if (!buildModeDrawing(state) || confirmOpen(state) || liveTool(state) !== SELECT_TOOL) return null;
 
     const wanted = selectableIndices(state, indices);
     if (sameSelection(selectedIndices(state), wanted)) return null;
 
     if (editPending(state)) {
-        state.confirm = { ask: ACCEPT_EDITS, then: { select: wanted } };
+        state.confirm = { ask: ACCEPT_EDITS, then: { select: wanted, ...heldSelectTool(state) } };
         return { confirm: ACCEPT_EDITS };
     }
 
@@ -963,7 +1001,7 @@ export function selectPlacements(state, indices = []) {
  * Returns what `selectPlacements` returns.
  */
 export function togglePlacementSelected(state, index = null) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || state.tool !== SELECT_TOOL) return null;
+    if (!buildModeDrawing(state) || confirmOpen(state) || liveTool(state) !== SELECT_TOOL) return null;
     if (!Number.isInteger(index) || !placementSelectable(state, index)) return null;
 
     const held = selectedIndices(state);
@@ -1146,7 +1184,7 @@ export function buildClipboard(state) {
  */
 export function pasteClipboard(state, point, { middle = null, moved = (placement) => placement } = {}) {
     if (!buildModeDrawing(state) || confirmOpen(state) || draftPending(state)) return 0;
-    if (state.tool !== SELECT_TOOL) return 0;
+    if (liveTool(state) !== SELECT_TOOL) return 0;
 
     const held = buildClipboard(state);
     if (held.length === 0) return 0;
@@ -1232,7 +1270,7 @@ export function startDraft(state, placement, tool = null) {
 export function dropDraft(state, point, { size = 0 } = {}) {
     if (!buildModeDrawing(state) || confirmOpen(state)) return false;
 
-    const tool      = buildTool(state.tool);
+    const tool      = buildTool(liveTool(state));
     const placement = droppedPlacement(tool, state.toolValues?.[tool?.id], point);
     if (placement == null) return false;
 
@@ -1321,11 +1359,11 @@ export function runwayCard(state, id, at, heading = 0) {
  * chosen.
  */
 export function chooseRunwayTemplate(state, id) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsTemplate(state.tool) || !runwayCardOffered(state, id)) return false;
+    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsTemplate(liveTool(state)) || !runwayCardOffered(state, id)) return false;
 
     state.runwayTemplate = id;
     const draft = state.draft;
-    if (draftPending(state) && draft.tool === state.tool && draft.replaces == null) {
+    if (draftPending(state) && draft.tool === liveTool(state) && draft.replaces == null) {
         // A new draft rather than the old one changed, so what the panel
         // steps it through is made again from the template now in hand.
         const { at, heading } = groupConfig(draft.placement);
@@ -1349,6 +1387,49 @@ export function setAssetLibrary(state, library = []) {
 /** The models the pilot has loaded, as the session was last handed them. */
 export function assetLibrary(state) {
     return state?.library ?? [];
+}
+
+/**
+ * The worlds the simulator ships, handed in from the page that fetched the
+ * folder's list - `js/starter-worlds.js` reads it - so this module never
+ * fetches anything and the session works without them.
+ *
+ * Handed in rather than held here for the reason the asset library is: they
+ * outlive any session, and a list that is empty because the page could not
+ * reach the folder is a dock with no STARTER WORLDS cards rather than an error
+ * anybody has to handle.
+ */
+export function setStarterWorlds(state, worlds = []) {
+    state.starters = Array.isArray(worlds) ? [...worlds] : [];
+    if (starterWorld(state.starters, state.starterChosen) == null) state.starterChosen = null;
+    return state.starters;
+}
+
+/** The worlds the simulator ships, as the session was last handed them. */
+export function starterWorlds(state) {
+    return state?.starters ?? [];
+}
+
+/**
+ * The shipped world chosen on SAVE / LOAD, which `LOAD STARTER` then opens, or
+ * null for none. Choosing the one already chosen lets go of it, the way a card
+ * already live is pressed again.
+ *
+ * Refused off a canvas, under a question, and for a world the list does not
+ * name. Returns true when the choice changed.
+ */
+export function chooseStarterWorld(state, id) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+    if (id != null && starterWorld(starterWorlds(state), id) == null) return false;
+    const wanted = state.starterChosen === id ? null : id;
+    if (state.starterChosen === wanted) return false;
+    state.starterChosen = wanted;
+    return true;
+}
+
+/** The shipped world chosen, as the list holds it, or null while none is. */
+export function chosenStarterWorld(state) {
+    return buildModeDrawing(state) ? starterWorld(starterWorlds(state), state.starterChosen) : null;
 }
 
 /** True for a plane a world can be flown in: one of the five, or a loaded plane the library holds. */
@@ -1514,10 +1595,10 @@ export function openCitySection(state, id) {
  * for a card there is not.
  */
 export function chooseCityPrefab(state, id) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsCity(state.tool) || !cityCardOffered(state, id)) return false;
+    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsCity(liveTool(state)) || !cityCardOffered(state, id)) return false;
     state.cityPrefab = id;
     const draft = state.draft;
-    if (draftPending(state) && draft.tool === state.tool && draft.replaces == null) {
+    if (draftPending(state) && draft.tool === liveTool(state) && draft.replaces == null) {
         const { at, heading, scale } = objectConfig(draft.placement);
         state.draft = { ...draft, placement: cityCard(state, id, at, { heading, scale }) };
     }
@@ -1553,12 +1634,12 @@ export function cityPlacement(state, point, heading = 0, { size = 0, free = fals
  * ground, and with an edit in hand this tool did not begin.
  */
 export function insertObject(state, point, heading = 0, { size = 0, free = false } = {}) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsCity(state.tool)) return false;
+    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsCity(liveTool(state))) return false;
     if (buildCityPrefab(state) == null) return false;
 
     if (draftPending(state)) {
         const draft = state.draft;
-        if (draft.tool !== state.tool || draft.replaces != null) return false;
+        if (draft.tool !== liveTool(state) || draft.replaces != null) return false;
         const held = objectConfig(draft.placement);
         const moved = cityPlacement(state, point, held.heading, { size, free, scale: held.scale });
         if (moved == null) return false;
@@ -1567,7 +1648,7 @@ export function insertObject(state, point, heading = 0, { size = 0, free = false
     }
 
     const placed = cityPlacement(state, point, heading, { size, free });
-    return placed != null && startDraft(state, placed.placement, state.tool);
+    return placed != null && startDraft(state, placed.placement, liveTool(state));
 }
 
 /**
@@ -1582,13 +1663,13 @@ export function insertObject(state, point, heading = 0, { size = 0, free = false
  * tool did not begin. Returns true when a template was placed or moved.
  */
 export function insertTemplate(state, point, heading = 0, { size = 0 } = {}) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsTemplate(state.tool)) return false;
+    if (!buildModeDrawing(state) || confirmOpen(state) || !insertsTemplate(liveTool(state))) return false;
     const id = buildRunwayTemplate(state);
     if (id == null || !Number.isFinite(point?.x) || !Number.isFinite(point?.z)) return false;
 
     if (draftPending(state)) {
         const draft = state.draft;
-        if (draft.tool !== state.tool || draft.replaces != null) return false;
+        if (draft.tool !== liveTool(state) || draft.replaces != null) return false;
         const at = keepStripOnCanvas([point.x, point.z], groupReach(draft.placement), size);
         draft.placement.config = { ...draft.placement.config, at: at.map(value => Math.round(value) || 0) };
         return true;
@@ -1596,7 +1677,7 @@ export function insertTemplate(state, point, heading = 0, { size = 0 } = {}) {
 
     const placement = runwayCard(state, id, [point.x, point.z], heading);
     placement.config.at = keepStripOnCanvas(placement.config.at, groupReach(placement), size).map(value => Math.round(value) || 0);
-    return startDraft(state, placement, state.tool);
+    return startDraft(state, placement, liveTool(state));
 }
 
 // --- The stroke tools: the cover tool and Free Paint ------------------------------
@@ -1613,7 +1694,7 @@ export function insertTemplate(state, point, heading = 0, { size = 0 } = {}) {
  * its colour, opacity and blend, and its brush; Erase's are its target and its
  * strength, and the same brush. Null for a tool that draws no strokes.
  */
-export function strokeValues(state, id = state?.tool) {
+export function strokeValues(state, id = liveTool(state)) {
     const tool = buildTool(id);
     const ranges = toolRanges(tool);
     if (!isStrokeTool(id) || ranges == null) return null;
@@ -1641,9 +1722,9 @@ export function strokeValues(state, id = state?.tool) {
  * ground has to be drawn again.
  */
 export function setStrokeValues(state, values = {}) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || !isStrokeTool(state.tool)) return false;
+    if (!buildModeDrawing(state) || confirmOpen(state) || !isStrokeTool(liveTool(state))) return false;
 
-    const id = state.tool;
+    const id = liveTool(state);
     state.toolValues = { ...state.toolValues, [id]: { ...(state.toolValues?.[id] ?? {}), ...own(values) } };
 
     const draft = state.draft;
@@ -1682,7 +1763,7 @@ export function setStrokeValues(state, values = {}) {
 export function layStroke(state, points = [], stamp = {}, { size = 0, alt = false } = {}) {
     if (!buildModeDrawing(state) || confirmOpen(state)) return false;
 
-    const tool = buildTool(state.tool);
+    const tool = buildTool(liveTool(state));
     if (!isStrokeTool(tool?.id)) return false;
 
     const stroke = {
@@ -1722,7 +1803,7 @@ export function layStroke(state, points = [], stamp = {}, { size = 0, alt = fals
 export function resetBrush(state) {
     if (brushIsDefault(state) || confirmOpen(state)) return false;
     if (!isPaintTool(buildModeTool(state))) return false;
-    setStrokeValues(state, defaultBrush(buildTool(state.tool)));
+    setStrokeValues(state, defaultBrush(buildTool(liveTool(state))));
     return true;
 }
 
@@ -1730,7 +1811,7 @@ export function resetBrush(state) {
 export function brushIsDefault(state) {
     if (!isPaintTool(buildModeTool(state))) return false;
     const values = strokeValues(state);
-    return Object.entries(defaultBrush(buildTool(state.tool))).every(([name, value]) => values[name] === value);
+    return Object.entries(defaultBrush(buildTool(liveTool(state)))).every(([name, value]) => values[name] === value);
 }
 
 // --- The eye dropper ------------------------------------------------------------
@@ -2260,10 +2341,14 @@ function openCanvas(state, environmentId, kept, world, flight = null) {
     state.citySection = PREFAB_CATEGORIES[0].id;
     state.dropper = false;
     state.popup = null;
+    // The shipped worlds themselves are the page's and outlive a canvas; which
+    // of them was chosen on the panel does not.
+    state.starterChosen = null;
     state.extrudeTool = DEFAULT_EXTRUDE_TOOL;
     state.extrudeValues = {};
     state.camera = null;
     state.settingsOver = null;
+    state.selectHold = null;
     state.kept = null;
     // A canvas opens with nothing behind it to go back to, which is as true of
     // one a file was loaded over as of one begun from the picker: the world a
@@ -2283,9 +2368,23 @@ function openCanvas(state, environmentId, kept, world, flight = null) {
     state.fileStatus = null;
 }
 
+/**
+ * The tool a canvas is being worked with this instant: Select while the hold
+ * that reaches it is down, and `state.tool` the rest of the time.
+ *
+ * Every question about which tool is live is asked here rather than off
+ * `state.tool`, because the hold is a second place the answer can come from.
+ * A reader left on `state.tool` is a reader that goes on answering with the
+ * interrupted tool while Select is live - which is not a hold that half works
+ * but a canvas where the panel says Select and a click drops a mountain.
+ */
+export function liveTool(state) {
+    return selectHeld(state) ? SELECT_TOOL : (state?.tool ?? null);
+}
+
 /** The tool the canvas is being worked with, and null while there is no canvas. */
 export function buildModeTool(state) {
-    return buildModeDrawing(state) ? state.tool : null;
+    return buildModeDrawing(state) ? liveTool(state) : null;
 }
 
 /**
@@ -2332,6 +2431,10 @@ export function chooseBuildTool(state, id) {
     // it works inside it; this one is worked *on*, which is the difference.
     if (id !== SELECT_TOOL) state.selected = [];
     state.tool = id;
+    // A tool chosen outright is the last word on which one is live, so a hold
+    // standing over it is let go of rather than left to put the old tool back
+    // on a release the pilot has already overruled.
+    state.selectHold = null;
     state.dropper = false;
     state.popup = null;
     return true;
@@ -2421,6 +2524,94 @@ export function resumeFromSettings(state) {
 /** True while the live tool is suspended - by a held pan, or by the builder's settings over the canvas. */
 export function toolSuspended(state) {
     return cameraHeld(state) || settingsOver(state);
+}
+
+// --- Select, reached by a held key ----------------------------------------------------
+
+/**
+ * The keys Select can be held on: a modifier, since the hold has to be
+ * readable with a press of the mouse and nothing else.
+ *
+ * Each is `{ value, label, codes }` - what the builder's settings store, what
+ * a pilot reads on the row and on the control list, and the two codes a
+ * keyboard sends for it. The codes are a pair because a keyboard has two of
+ * each modifier and either is the same hold.
+ *
+ * `Control` is where it starts, and it is the one of the three that costs
+ * nothing: a canvas reads `Ctrl` only in combinations - the history's two and
+ * the clipboard's two - and a combination is a second key going down, which
+ * ends the hold by the rule below. `Alt` and `Shift` are offered because a
+ * pilot may prefer them, and the row says what choosing one costs: both are
+ * read with a press on a canvas - `Shift` adds to the selection and draws a
+ * marquee, `Alt` cuts a shape and leaves a copy behind - so a tool held out
+ * of reach by one of them is a tool whose own modified drag cannot be made
+ * while it is held.
+ */
+export const SELECT_HOLD_MODIFIERS = Object.freeze([
+    Object.freeze({ value: 'Control', label: 'CTRL',  codes: Object.freeze(['ControlLeft', 'ControlRight']) }),
+    Object.freeze({ value: 'Alt',     label: 'ALT',   codes: Object.freeze(['AltLeft', 'AltRight']) }),
+    Object.freeze({ value: 'Shift',   label: 'SHIFT', codes: Object.freeze(['ShiftLeft', 'ShiftRight']) })
+]);
+
+/** The modifier Select is held on until a pilot moves it. */
+export const DEFAULT_SELECT_HOLD = SELECT_HOLD_MODIFIERS[0].value;
+
+/** One of the three by what the settings store, or null for anything else. */
+export function selectHoldModifier(value = DEFAULT_SELECT_HOLD) {
+    return SELECT_HOLD_MODIFIERS.find(entry => entry.value === value) ?? null;
+}
+
+/** True for either of the two codes the chosen modifier is sent as. */
+export function isSelectHoldKey(code, value = DEFAULT_SELECT_HOLD) {
+    return selectHoldModifier(value)?.codes.includes(code) === true;
+}
+
+/**
+ * Select reached without leaving the live tool: a key held on a canvas makes
+ * it live, and the release puts the tool that was live back.
+ *
+ * It is the same shape as a held pan - a field beside the tool rather than a
+ * change of one - and for the same reason. A change of tool settles the draft:
+ * it commits it, or opens `ACCEPT EDITS` to ask. So picking a placement in the
+ * middle of a stroke by changing tool would cost the stroke, or a question
+ * about it, and then cost a second change coming back - which is the two
+ * presses each way this exists to save. Held instead, nothing is committed,
+ * nothing is asked, the draft is still the draft and the tool is the tool it
+ * was.
+ *
+ * It differs from a held pan in one way that matters: a pan *suspends* the
+ * tool, so nothing is live and no press draws, while this makes another tool
+ * live in its place. Select is the safe one to make live that way - it looks
+ * and picks, and lays nothing on the ground - which is why it is the only tool
+ * a hold reaches.
+ *
+ * Refused off a canvas, with a question open, with Select already live, while
+ * the tool is suspended, and while already held. Returns true when it is held.
+ */
+export function holdSelect(state) {
+    const tool = buildModeTool(state);
+    if (tool == null || tool === SELECT_TOOL || confirmOpen(state) || toolSuspended(state)) return false;
+    state.selectHold = { resumes: tool };
+    return true;
+}
+
+/** True while the key that reaches Select is held on a canvas. */
+export function selectHeld(state) {
+    return state?.selectHold != null && buildModeDrawing(state);
+}
+
+/**
+ * The hold let go of: the tool it interrupted is live again, as it was.
+ * Returns that tool, or null when nothing was held.
+ */
+export function releaseSelect(state) {
+    if (!selectHeld(state)) {
+        if (state) state.selectHold = null;
+        return null;
+    }
+    const { resumes } = state.selectHold;
+    state.selectHold = null;
+    return resumes;
 }
 
 // --- Auto accept ---------------------------------------------------------------------
@@ -2635,7 +2826,7 @@ function extrudeDraft(state) {
  * in hand yet - see `js/extrude.js`. Null for any other tool.
  */
 export function extrudeStage(state) {
-    if (!buildModeDrawing(state) || !isExtrudeTool(state.tool)) return null;
+    if (!buildModeDrawing(state) || !isExtrudeTool(liveTool(state))) return null;
     return extrudeDraft(state) ? state.draft.stage ?? EXTRUDE_DRAWING : EXTRUDE_DRAWING;
 }
 
@@ -2651,7 +2842,7 @@ export function extrudeDrawing(state) {
  */
 export function extrudeRegion(state) {
     if (extrudeDraft(state)) return own(state.draft.placement.footprint);
-    if (isExtrudeTool(state?.tool) && selectionLive(state)) return own(state.selection);
+    if (isExtrudeTool(liveTool(state)) && selectionLive(state)) return own(state.selection);
     return null;
 }
 
@@ -2673,7 +2864,7 @@ export function extrudeReady(state, { size = 0 } = {}) {
  * shape Extrude does not offer. Returns true when the shape is now chosen.
  */
 export function chooseExtrudeTool(state, id) {
-    if (!buildModeDrawing(state) || confirmOpen(state) || !isExtrudeTool(state.tool) || extrudeTool(id) == null) return false;
+    if (!buildModeDrawing(state) || confirmOpen(state) || !isExtrudeTool(liveTool(state)) || extrudeTool(id) == null) return false;
     if (extrudeDraft(state) && state.draft.stage !== EXTRUDE_DRAWING) acceptDraft(state);
     state.extrudeTool = id;
     return true;
@@ -2711,7 +2902,7 @@ export function drawExtrudeShape(state, shape, op = 'union', { size = 0 } = {}) 
 
 /** An extrusion of `region` begun, at the stage of drawing, from where Extrude's panel was left. */
 function beginExtrusion(state, region) {
-    const tool = buildTool(state.tool);
+    const tool = buildTool(liveTool(state));
     const values = { ...resolveConfig({ ranges: toolRanges(tool) }, {}), ...own(state.toolValues?.[tool.id] ?? {}) };
     delete values.level;
     const placement = toolPlacement(tool, values, placeFootprint(region));
