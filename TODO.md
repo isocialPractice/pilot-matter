@@ -98,6 +98,62 @@ from, so its context survives being archived.
     below about 660 px, which is the same squeeze from the other side.
   - **Goal**: Resolve to [control-list-has-no-height-on-a-short-window.prompt.md](.claude/prompts/control-list-has-no-height-on-a-short-window.prompt.md)
   - From: UI/UX Override - the two panels the new rows outgrew
+- [ ] Two comments about the tool key pool count keys the pool does not hold
+  - **Issue**: `TOOL_KEY_VALUES` in `js/builder-settings.js:169` is commented
+    "`TOOL_KEY_POOL` is the whole of it - 25 keys for 14 tools"; the pool holds
+    22 - twelve letters and ten digits, which the same file's own paragraph
+    above it adds up correctly, and which `CHANGELOG.md` states as
+    twenty-two. And the paragraph over `TOOL_KEY_POOL` in
+    `js/build-tools.js:177` says "four of the table's keys have no letter of
+    their own left in them and are named rather than derived", naming `B`, `J`,
+    `1` and `2`; six are by that test. `SELECT` takes
+    `Q` with no `Q` in its name - `S`, `L` and `C` are reserved, `E` went to
+    Erase and `T` to Water - and `SNOW` takes `K` with `S`, `O` and `W`
+    reserved and `N` gone to Sand, so both were named exactly as the four were.
+  - **Goal**: correct the figure to 22 and the count to six, naming `Q` and `K`
+    beside the four already named. Both comments are what the next reader
+    measures the table against rather than counting it again, which is why they
+    are written out; a figure that disagrees with the array beneath it is worse
+    than no figure.
+  - From: UI/UX Override - the two panels the new rows outgrew
+- [ ] `strokeHolderFor` is the one reader left asking `state.tool` which tool
+  is live
+  - **Issue**: this run moved twenty-five readers from `state.tool` to
+    `liveTool`, on the stated grounds that "a reader left on `state.tool` is a
+    reader that goes on answering with the interrupted tool while Select is
+    live". `strokeHolderFor(state, id = state?.tool)` in `js/build-panel.js:809`
+    is still on the field, while `strokeValues(state, id = liveTool(state))`
+    beside it - the call it makes on the next line - was moved. Nothing fails
+    today: all three live callers pass an id read off `buildModeTool`, so only
+    `test/cover.test.js:484` and `test/paint.test.js:482` reach the default. It
+    is a trap rather than a defect: the next caller that omits the id gets the
+    holder of the tool a hold interrupted, with two sibling defaults in one
+    file disagreeing about which field answers.
+  - **Goal**: default it to `liveTool(state)`, as `strokeValues` does, and say
+    in the docstring that the default is the live tool rather than the field.
+    Both tests that reach the default pass either way - the canvas they run on
+    holds no hold - so the suite is the verification.
+  - From: UI/UX Override - the two panels the new rows outgrew
+- [ ] The interrupted tool's own tile does nothing while the hold is down
+  - **Issue**: `chooseBuildTool` refuses a tool already live with
+    `if (state.tool === id || toolSuspended(state)) return false;`
+    (`js/build-mode.js:2416`), and the hold leaves `state.tool` on the tool it
+    interrupted. So with Mountain live and the hold key down - Select lit, the
+    dock headed `SELECTION MODE` - a click on the Mountain tile is refused and
+    nothing happens: no tool change, no release, and `onPaletteClick` has
+    nothing else to do with a `false`. Every other tile works, because its id
+    differs from `state.tool` and `chooseBuildTool` then clears the hold. The
+    pilot does get Mountain back on the release, so nothing is lost; what is
+    wrong is an unlit tile that answers a press with nothing, which reads as a
+    dead button.
+  - **Goal**: decide what a press on the interrupted tool's tile means under a
+    hold and make it do that - letting the hold go is the reading that matches
+    the comment already on `state.selectHold = null` in `chooseBuildTool`, that
+    "a tool chosen outright is the last word on which one is live". Guard it so
+    a press on the tile that is actually live, with no hold, still changes
+    nothing. A test holds the key with Mountain live, presses Mountain's tile,
+    and reads Mountain live with nothing held.
+  - From: UI/UX Override - the two panels the new rows outgrew
 
 ## Game UI/UX
 

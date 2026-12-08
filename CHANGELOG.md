@@ -5,7 +5,150 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 48 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 49 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.69.0] - 2026-12-08
+
+The older half of the dock's label column, decided rather than fixed; the two
+ways a tool is reached without pointing at its tile, which is the habit every
+level editor has and this builder lacked; and the first of the worlds the
+simulator ships, with the file, the list and the two surfaces that offer them.
+
+The label column is the half the coarse-pointer fix could not reach. Under a
+finger a label was given its own row, because a row there is 32 px and the
+label's own line costs 13 of it. Under a mouse a row is 18, so the same line
+costs more than the row it is added to, and what it would buy is less: the two
+19 character labels the town element writes are read in full over two lines
+today, in a row that grows from 18 px to 24 rather than cutting them. That is
+now written over the rule, with the two ways it refused, and the test that
+recorded the shortfall records the decision instead - including that nothing
+in those rules holds a label to one line, which is the only way the wrap stops
+being readable.
+
+### Added
+
+- **A key held reaches Select, and the release puts the tool back.** `Ctrl`
+  held on a canvas makes Select the live tool for as long as it is down: the
+  dock, the lit tile and the cursor all follow it, and the key coming up leaves
+  the tool that was live exactly as the hold found it. It is a hold rather than
+  a change of tool, and that is the whole of why it exists - a change of tool
+  settles the draft, so picking a placement in the middle of a run of road cost
+  the draft or a question about it, and then a second change coming back. Held,
+  nothing is committed, nothing is asked, and the draft in hand is still the
+  draft. `state.selectHold` stands beside `state.tool` rather than over it, and
+  `liveTool` in `js/build-mode.js` is where the two are read as one answer: the
+  twenty-five readers that asked `state.tool` which tool is live now ask it,
+  because a reader left behind is not a hold that half works but a canvas whose
+  panel says Select while a click drops a mountain. **Any other key going down
+  ends the hold**, which is what keeps `Ctrl+Z` an undo and the clipboard's two
+  the clipboard's - nothing is listed as an exception, since the rule covers
+  whatever a modifier is read with later. The hold is read ahead of the `alt`
+  swallow in `onBuilderKey` for the one reason that branch returns: a pilot who
+  moves the hold onto `ALT` would otherwise have a key that did nothing at all.
+  A pick or a marquee made under the hold with an edit in hand still asks
+  `ACCEPT EDITS`, as it does on Select itself, and **the question carries
+  Select**: a confirm takes every key, so the release that would have ended the
+  hold never arrives, and an answer that put the interrupted tool back would
+  leave a pick held under a drop tool - which lays nothing at a click, since
+  `dropDraft` refuses a draft its own tool did not begin.
+
+- **A key of its own for each tool.** Each built tool carries one - `Q` Select,
+  `B` Lasso, `U` Mountain, `G` Grass, `N` Sand, `T` Water, `K` Snow, `R`
+  Runway, `I` Free Paint, `E` Erase, `X` Extrude, `J` Insert City, `1` Insert
+  Plane and `2` SAVE / LOAD - declared with the tool in `js/build-tools.js`, so
+  one added to the palette later brings its own, and shown on its tile beside
+  the name it already carried on `title` and `aria-label`. It is read on a
+  canvas where no edit is in hand and with nothing held: a letter that opened
+  `ACCEPT EDITS` would be a key doing something a pilot had no way of seeing
+  coming, and the hold above is the answer for an edit in hand. The press goes
+  through the tile's own answer, so a key and a click can never come to choose
+  a tool differently. `TOOL_KEY_POOL` is the twenty-two keys the palette may
+  use: the twelve letters nothing a canvas or the game already reads answers
+  to, and the ten digits. `Z`, `Y` and `V` are left out for the pilot rather
+  than for the code - bare they are free, but a hand that misses `Ctrl` while
+  meaning to undo should not get a different tool for it.
+
+- **A `TOOL KEYS` heading on the builder's settings**, carrying both: the
+  switch for the hold and the key it is held on - `CTRL`, `ALT` or `SHIFT`,
+  with the row saying what the other two cost - the switch for the tool keys,
+  and a row for each tool showing the key that makes it live. A tool's row
+  steps over the whole pool and walks past the keys its neighbours hold, so two
+  tools can never come to share one, and a key moved there is the key the tile
+  says, the key the control list names and the key a canvas reads.
+
+- **Starter worlds, and the first of them.** `worlds/` holds built worlds the
+  simulator ships, each an ordinary environment file saved through the
+  builder's own `SAVE ENVIRONMENT…` - there is nothing a shipped world holds
+  that a pilot's cannot. With no build step and no server to ask what a folder
+  holds, the folder carries its own list in `worlds/index.json`: a name, a line
+  saying what each world is, its file and a picture of it, read in one request
+  rather than fetching fourteen worlds to draw fourteen rows. `STARTER WORLDS`
+  is a section of the `SAVE / LOAD` panel - a card per world, its picture
+  across it and its name under, the line beneath saying what the chosen one is,
+  and `LOAD STARTER` unpressable until a card is pressed - and the settings
+  list the same worlds among the worlds that can be flown, after the presets.
+  Both go through the door a file the pilot chose goes through:
+  `adoptChosenWorld` in `js/main.js` is the one call the settings' two rows
+  share, and `loadIntoCanvas` the one the dock's two share, so a starter and a
+  file cannot come to be loaded differently. **A shipped world is not a trusted
+  one** - it is read through `readEnvironmentDocument` and refused on the same
+  terms - and the suite reads every file in the folder through that same door,
+  so a world the repository ships that this version would refuse fails here
+  rather than in front of a pilot. `LAKESIDE AIRSTRIP` is the first: a strip, a small apron and the
+  trainer on the lakeside base, with the start point on the strip.
+
+### Changed
+
+- **The dock's label column under a mouse is described rather than widened.**
+  The 130 px the row's three fixed columns and three gaps leave the label holds
+  67 of the 69 labels the ranges can write; `BUILDING HEIGHT MIN` and `MAX` are
+  19 characters and 144.44 px, so both read as two lines and the row grows from
+  18 px to 24 for the second. The two other ways were weighed and refused in
+  writing: 16 px taken off the marks or the reading narrows a target a pilot
+  presses on every edit, or clips a figure, to settle two labels out of 69; and
+  dropping the label's letter-spacing to 0 fits 19 characters with 4.6 px to
+  spare, where the coarse column has 130, so one character more added to any
+  element later would wrap again with nothing to say the margin had gone.
+
+- **The dock follows the hold.** A draft in hand takes the panel, except under
+  the hold, where Select is live and the panel is Select's - a dock headed
+  `BUILD MOUNTAINS` with Select's tile lit and a click picking is the
+  half-state the hold exists to avoid. The draft is untouched behind it and its
+  rows are back, row for row, on the release.
+
+Held in Node by 2,752 tests, 18 of them new in `test/tool-keys.test.js` and 16
+in `test/starter-worlds.test.js`, and by a mutation run of 21 mutants, all 21
+caught: a row holding its label to one line; a third label joining the pair the
+mouse column cannot hold; the live tool read off `state.tool` alone; the hold
+written over the tool rather than beside it; a tool chosen outright leaving the
+hold standing; the key coming up no longer letting it go; the hold read after
+the `alt` swallow; the dock keeping the draft's panel under a hold; a tool put
+on the key that frames the selection; two tools on one key; a key read with an
+edit in hand; a tool's key stepping onto its neighbour's; the tiles naming the
+key the palette shipped rather than the one it is on; a list naming a file
+outside the folder; a list read half way; a world listed under its bare name;
+`STARTER WORLDS` taken off the panel; `LOAD STARTER` pressable with nothing
+chosen; the question forgetting which world it was asked about; a shipped world
+drawn among the options; and a world's card back at the 90 px every other card
+is held to.
+
+Settled in Chromium at 1280 x 800 and 1400 x 900 in 116 checks across two
+scripts. On a `LAKESIDE` canvas with every `WORLD:` section open, Select writes
+78 label rows: the two `BUILDING HEIGHT` labels read over two lines in 24 px
+rows, the other 76 read as one line, no label anywhere is cut, and the column
+measures the 130 px the stylesheet is read as leaving. With a mountain in hand,
+`Ctrl` down lights Select's tile and heads the dock `SELECTION MODE` with the
+draft still in hand and nothing asked; the release puts `BUILD MOUNTAINS` back
+with the same draft; and with the mountain committed, `Ctrl` held and `Z`
+pressed walks it back - an undo, not a tool change, with Mountain still the
+tool and the hold ended by the second key. Each of the fourteen keys makes its
+own tool live and begins no edit, every tile reads `Mountain (U)` and so on,
+and `G` with an edit in hand changes nothing and opens no question. The
+`STARTER WORLDS` card draws the world's own picture, `LOAD STARTER` opens
+`Lakeside Airstrip` onto the canvas with its four placements, its start point
+and its trainer, a mountain built over it is asked about through `REPLACE THE
+BUILT WORLD` and the card's world comes back on `YES`, and the settings' row
+fetches it, flies it and says `loaded Lakeside Airstrip` under itself.
 
 ## [1.0.0-alpha.1.68.4] - 2026-12-07
 
@@ -6400,49 +6543,3 @@ tags still in it, so every nested element's attributes were in the scan.
   between `<br>`s, and the one wrapper nested in the suite's other fixtures
   happens to carry no `control`. The suite is green at 1247, one test up from
   1246.
-
-## [1.24.4-alpha] - 2026-10-08
-
-The control list's self-name guard reads the list's own close rather than the
-first one after it. `1.24.3-alpha` widened the guard from the `H` row to the
-whole captured body, which is the bound its docstring states - but the capture
-it read was `/<div id="controls-help-list">([\s\S]*?)<\/div>/`, non-greedy to
-the *first* `</div>`. The list happens to carry no nested element today, so
-that capture happens to reach the end of the list and nothing held that it
-did. The gap was narrowed again rather than closed: from one row of fifteen to
-everything before the first nested close.
-
-### Changed
-
-- **`test/page.test.js` reads an element's body to the close that balances its
-  open.** A new `elementBody(html, id)` counts `<div` and `</div` as they go by
-  and returns the span at depth zero, so a row group or a footnote wrapper
-  written inside the list no longer cuts the span off at that group's close.
-  Both checks that read the whole list body take it - `the row that collapses
-  the list names the action rather than the list` and `the control list names
-  the keys the flight is worked with`, which shared the old capture and shared
-  its reach. The heading-only capture a few lines above is left alone: it is
-  anchored to `<h3>` rather than reading a body. Verified the way the override
-  asked: with `<div class="group">` wrapped around the first row and an
-  `X - Show Controls<br>` row added after the last, the guard fails and names
-  the row it read, while the capture it replaced sees no second name at all and
-  passes the same markup.
-- **A test states that reach, rather than leaving the page to demonstrate it by
-  accident.** `a list body is read past a nested close rather than up to the
-  first one` runs `elementBody` over markup that does nest, and holds both
-  bounds - the span reaches a row written after a nested group, and stops at
-  the list's own close rather than running on into the
-  `#controls-help-hint` beside it. Today's markup can show neither, which is
-  how a guard written to read the whole list read one row of it for a version
-  and then everything-before-the-first-nested-close for another.
-- **The fifth comment naming the start menu as what opens the control list.**
-  The four `1.24.3-alpha` corrected were the four that version's item named,
-  and the second paragraph of the docblock on `onHelpClick()` was not among
-  them - it still read "a panel the start menu opened" three lines below the
-  paragraph rewritten to say the `CONTROL REFERENCE` row is what puts the list
-  on screen, so the two halves of one docblock disagreed about what opens it.
-  The menu is two levels removed: its `CONTROL SETTINGS` entry opens the
-  control settings panel, and the row inside that panel sets `titleHelp`. The
-  paragraph now names that same row and keeps its point - over the title the
-  list is a panel rather than a toggle, so a click closes it the way choosing
-  the row again would.
