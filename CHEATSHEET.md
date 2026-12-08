@@ -213,6 +213,13 @@ writes the world as it would be flown to `<name>.pilot-matter.json`. A refused
 file says why and changes nothing. The browser keeps the last world loaded
 across a reload. Neither row is offered while a game mode runs.
 
+The worlds the simulator ships are listed there too, between the five above
+and those two rows, each under its own name with a line saying what it is.
+Pressing one reads it from `worlds/` and flies it - which is what a file the
+pilot chose does, through the same call - and the row says what it came to,
+or why it was refused. They are on the builder's `SAVE / LOAD` dock as well,
+under `STARTER WORLDS`, each drawn as a picture of itself.
+
 ## Elements
 
 | Element | Configured through |
@@ -263,6 +270,8 @@ back.
 | Click in Free Paint, with the eye dropper armed | Take the colour of the ground there as the brush's |
 | Drag, or a finger, in Erase | Take away the target under the stroke, from what was laid before it |
 | `Alt` and drag in Erase | Put back what was erased |
+| Hold `Ctrl` on a canvas | Reach Select without leaving the live tool: the panel, the lit tile and the cursor all follow it, the edit in hand is untouched, and the release puts the tool back. Any other key going down ends the hold, so `Ctrl+Z` is still an undo |
+| A tool's own key, with no edit in hand | Make that tool live - `Q` Select, `B` Lasso, `U` Mountain, `G` Grass, `N` Sand, `T` Water, `K` Snow, `R` Runway, `I` Free Paint, `E` Erase, `X` Extrude, `J` Insert City, `1` Insert Plane, `2` SAVE / LOAD - each shown on its tile and movable on the builder's settings |
 | Right click on the selection | Open a popup carrying `DESELECT` |
 | Drag, or a finger, in Extrude | Draw a shape into the region to lift, or within the selection |
 | `Shift` and drag in Extrude | Add the shape to the region |
@@ -318,6 +327,21 @@ is for in brackets.
 | Shift+Drag (Extrude) | Add a Shape to the Region |
 | Alt+Drag (Extrude) | Cut a Shape From the Region |
 | Click (Extrude) | Choose the Top or the Wall to Colour |
+| Hold CTRL | Reach Select, and Go Back on the Release |
+| Q | Choose Select |
+| B | Choose Lasso |
+| U | Choose Mountain |
+| G | Choose Grass |
+| N | Choose Sand |
+| T | Choose Water |
+| K | Choose Snow |
+| R | Choose Runway |
+| I | Choose Free paint |
+| E | Choose Erase |
+| X | Choose Extrude |
+| J | Choose Insert city |
+| 1 | Choose Insert plane |
+| 2 | Choose Save / load |
 | Right Click | Offer Deselect, on the Selection |
 | Drag a Handle | Move or Shape What Is in Hand |
 | Esc | Accept Edits or Save and Exit |
@@ -492,6 +516,12 @@ ground whatever was set here while they were built.
 | `WHEN LEAVING` | On, off | Off |
 | `WHEN CHANGING TOOL` | On, off | Off |
 | `CAMERA SPEED` | `SLOW`, `NORMAL`, `FAST` | `NORMAL` |
+| `GRID SIZE` | `5 M`, `10 M`, `25 M`, `50 M`, `100 M` | `10 M` |
+| `ANGLE SIZE` | `5°`, `15°`, `30°`, `45°`, `90°` | `15°` |
+| `HOLD FOR SELECT` | On, off | On |
+| `HOLD KEY` | `CTRL`, `ALT`, `SHIFT` | `CTRL` |
+| `A KEY FOR EACH TOOL` | On, off | On |
+| A row for each tool | Every key the palette may use | The key the tool shipped on |
 | `RESET TO DEFAULTS` | Puts every row back | |
 
 The four under `AUTO ACCEPT` are when a draft is kept without being asked
@@ -505,7 +535,20 @@ be changed or cancelled.
 `WHEN CHANGING TOOL`: another tool keeps it rather than asking `ACCEPT EDITS`.
 With `ALL` on the three read on and do not step; off, they are what they were.
 A pan never keeps anything. `CAMERA SPEED` scales the orbit, the pan and the
-wheel's zoom together.
+wheel's zoom together. `GRID SIZE` and `ANGLE SIZE` are how far apart a
+snapped move and a snapped turn land, with `GRID` and `ANGLE` on the dock's
+bar.
+
+Under `TOOL KEYS` are the two ways a tool is reached without pointing at its
+tile. `HOLD FOR SELECT` and `HOLD KEY` are the key Select is borrowed on;
+`A KEY FOR EACH TOOL` and the row under it per tool are the key that makes
+each one live. A tool's row steps over every key the palette may use - the
+twelve letters nothing on a canvas or in the game already reads, and the ten
+digits - and walks past the keys its neighbours hold, so no two tools can
+come to share one. `ALT` or `SHIFT` for the hold costs the interrupted tool
+its own modified drag, both being read with a press on a canvas as well;
+`CTRL` is read only in combinations, and a combination is a second key going
+down, which is what ends the hold.
 
 Opened over a canvas the screen is modal and the live tool waits under it:
 nothing is kept or dropped, the draft is the draft when it closes, and a

@@ -23,6 +23,9 @@ import {
     optionEntryText, optionValueLabel, cycleOptionValue, isOptionValue
 } from './settings.js';
 import { TOGGLE_FIELD } from './config.js';
+import { SELECT_HOLD_MODIFIERS, DEFAULT_SELECT_HOLD, selectHoldModifier } from './build-mode.js';
+import { TOOL_KEY_POOL, toolKeys, toolName, buildTool } from './build-tools.js';
+import { keyLabel } from './key-bindings.js';
 
 export const BUILDER_SETTINGS_STORAGE_KEY = 'pilot-matter.builder-settings';
 
@@ -30,12 +33,14 @@ export const BUILDER_SETTINGS_TITLE = 'BUILDER SETTINGS';
 export const AUTO_ACCEPT_HEADING    = 'AUTO ACCEPT';
 export const VIEW_HEADING           = 'VIEW';
 export const SNAPPING_HEADING       = 'SNAPPING';
+export const TOOL_KEYS_HEADING      = 'TOOL KEYS';
 
 // The headings the rows are drawn under. The cursor walks the screen as one
 // list whichever group a row is in, so a group is a heading rather than a mode.
 export const AUTO_ACCEPT_GROUP = 'autoAccept';
 export const VIEW_GROUP        = 'view';
 export const SNAPPING_GROUP    = 'snapping';
+export const TOOL_KEYS_GROUP   = 'toolKeys';
 export const BUILDER_END_GROUP = 'end';
 
 // A row that does something rather than holding a value.
@@ -50,6 +55,29 @@ export const AUTO_ACCEPT_TOOL_OPTION = 'autoAcceptTool';
 export const CAMERA_SPEED_OPTION     = 'cameraSpeed';
 export const GRID_SIZE_OPTION        = 'gridSize';
 export const SNAP_ANGLE_OPTION       = 'snapAngle';
+export const HOLD_SELECT_OPTION      = 'holdSelect';
+export const SELECT_HOLD_KEY_OPTION  = 'selectHoldKey';
+export const TOOL_KEYS_OPTION        = 'toolKeys';
+
+/**
+ * A tool's own key row, as `toolKey:<tool id>`. The id is in the option's name
+ * rather than in a field beside it because every reader - the stored values,
+ * the rows, `isOptionValue` - keys off the option's id alone, and a row per
+ * tool is the only part of this screen whose rows are not written out by hand.
+ */
+export const TOOL_KEY_OPTION_PREFIX = 'toolKey:';
+
+/** The option id a tool's key is stored and stepped under. */
+export function toolKeyOption(id) {
+    return `${TOOL_KEY_OPTION_PREFIX}${id}`;
+}
+
+/** The tool an option id names, or null for an option that is not a tool's key. */
+export function toolKeyOptionTool(id) {
+    return typeof id === 'string' && id.startsWith(TOOL_KEY_OPTION_PREFIX)
+        ? id.slice(TOOL_KEY_OPTION_PREFIX.length)
+        : null;
+}
 
 /**
  * The moments a pending draft can be kept without the pilot being asked, each
@@ -127,8 +155,45 @@ export const SNAP_ANGLES = Object.freeze([
 ]);
 
 /**
+ * The modifiers Select can be held on, as the row reads them. The three are
+ * the builder's own - see `SELECT_HOLD_MODIFIERS` - so the row offers exactly
+ * the keys the hold can be read on rather than a list that could drift from
+ * them.
+ */
+export const SELECT_HOLD_VALUES = Object.freeze(
+    SELECT_HOLD_MODIFIERS.map(entry => Object.freeze({ value: entry.value, label: entry.label }))
+);
+
+/**
+ * The keys a tool's row steps over: every key the palette may use, as a pilot
+ * reads them. `TOOL_KEY_POOL` is the whole of it - 25 keys for 14 tools - so a
+ * row always has somewhere to go, and `stepToolKey` is what keeps two tools off
+ * one key while it goes there.
+ */
+export const TOOL_KEY_VALUES = Object.freeze(
+    TOOL_KEY_POOL.map(code => Object.freeze({ value: code, label: keyLabel(code) }))
+);
+
+/**
+ * One row per tool that carries a key, in the palette's order, built from the
+ * tools rather than written out: a tool added to the palette brings its key
+ * with it, so it brings its row with it too.
+ */
+const TOOL_KEY_OPTIONS = Object.freeze(toolKeys().map(entry => Object.freeze({
+    id: toolKeyOption(entry.id),
+    tool: entry.id,
+    label: buildTool(entry.id)?.label ?? entry.id.toUpperCase(),
+    note: `the key that makes ${toolName(entry.id)} live on a canvas`,
+    group: TOOL_KEYS_GROUP,
+    default: entry.key,
+    values: TOOL_KEY_VALUES
+})));
+
+/**
  * The screen's options in the order they are drawn: `ALL` over the three
- * moments it covers, then the view.
+ * moments it covers, then the view, then snapping, then the keys a tool is
+ * reached by - the hold that reaches Select, and a row for each tool's own
+ * key.
  */
 export const BUILDER_OPTIONS = Object.freeze([
     {
@@ -190,7 +255,34 @@ export const BUILDER_OPTIONS = Object.freeze([
         group: SNAPPING_GROUP,
         default: 15,
         values: SNAP_ANGLES
-    }
+    },
+    {
+        id: HOLD_SELECT_OPTION,
+        kind: TOGGLE_FIELD,
+        label: 'HOLD FOR SELECT',
+        note: 'a key held on a canvas reaches Select, and the release puts the tool back',
+        group: TOOL_KEYS_GROUP,
+        default: true,
+        values: BOX_VALUES
+    },
+    {
+        id: SELECT_HOLD_KEY_OPTION,
+        label: 'HOLD KEY',
+        note: 'the key it is held on - ALT and SHIFT are read with a press as well',
+        group: TOOL_KEYS_GROUP,
+        default: DEFAULT_SELECT_HOLD,
+        values: SELECT_HOLD_VALUES
+    },
+    {
+        id: TOOL_KEYS_OPTION,
+        kind: TOGGLE_FIELD,
+        label: 'A KEY FOR EACH TOOL',
+        note: 'each tool below is chosen by its key, with no edit in hand',
+        group: TOOL_KEYS_GROUP,
+        default: true,
+        values: BOX_VALUES
+    },
+    ...TOOL_KEY_OPTIONS
 ]);
 
 export function isBuilderSettingsCloseKey(code) {
@@ -393,6 +485,33 @@ function flipToggle(state, entry) {
 }
 
 /**
+ * Steps a tool's key on to the next key no other tool holds.
+ *
+ * Every tool's row offers the whole pool, so the plain step would walk one tool
+ * onto a key another already has - and two tools on one key is a key that
+ * chooses whichever the palette lists first, with nothing on either row to say
+ * so. Walking past the taken ones instead means the rows can never disagree,
+ * and no row has to be told which keys its neighbours hold.
+ *
+ * It walks at most as far as the pool is long, so a pool with nothing free in
+ * it leaves the key where it was rather than looping.
+ */
+function stepToolKey(state, id, step) {
+    const options = state.options ?? BUILDER_OPTIONS;
+    const taken = new Set(options
+        .filter(option => toolKeyOptionTool(option.id) != null && option.id !== id)
+        .map(option => state.values[option.id]));
+
+    let value = state.values[id];
+    for (let walked = 0; walked < TOOL_KEY_POOL.length; walked++) {
+        value = cycleOptionValue(id, value, step, options);
+        if (!taken.has(value)) return applyBuilderSetting(state, id, value);
+    }
+
+    return null;
+}
+
+/**
  * Steps a row on by one place either way: a box turns over, and a reading moves
  * along its settings. The rows that hold no value mean nothing to the arrows.
  * Returns the option's id when it moved, and null when nothing changed.
@@ -405,6 +524,7 @@ export function adjustBuilderSetting(state, id, step) {
 
     const options = state.options ?? BUILDER_OPTIONS;
     if (!builderOption(id, options)) return null;
+    if (toolKeyOptionTool(id) != null) return stepToolKey(state, id, step);
     return applyBuilderSetting(state, id, cycleOptionValue(id, state.values[id], step, options));
 }
 
@@ -473,6 +593,43 @@ export function builderAutoAccept(state) {
  */
 export function builderCameraSpeed(state) {
     return state?.values?.[CAMERA_SPEED_OPTION] ?? 1;
+}
+
+/**
+ * The hold that reaches Select: `{ on, key }` - whether a key reaches it at
+ * all, and the modifier it is held on, as `SELECT_HOLD_MODIFIERS` names one.
+ *
+ * Read where the key is read rather than inside the session, which holds the
+ * hold itself and no preference - the same division the two snaps are under.
+ */
+export function builderSelectHold(state) {
+    const values = state?.values ?? {};
+    return {
+        on: values[HOLD_SELECT_OPTION] !== false,
+        key: selectHoldModifier(values[SELECT_HOLD_KEY_OPTION]) != null
+            ? values[SELECT_HOLD_KEY_OPTION]
+            : DEFAULT_SELECT_HOLD
+    };
+}
+
+/**
+ * The keys the tools are chosen on: `{ on, keys }` - whether a key chooses a
+ * tool at all, and where each tool's key stands now, as `{ [tool id]: code }`
+ * for `toolForKey`.
+ *
+ * Every tool that carries a key is in `keys`, at the palette's own key for any
+ * a pilot has not moved, so a caller never has to fall back to the declaration
+ * itself.
+ */
+export function builderToolKeys(state) {
+    const values = state?.values ?? {};
+    const keys = {};
+    for (const entry of toolKeys()) {
+        const stored = values[toolKeyOption(entry.id)];
+        keys[entry.id] = TOOL_KEY_POOL.includes(stored) ? stored : entry.key;
+    }
+
+    return { on: values[TOOL_KEYS_OPTION] !== false, keys };
 }
 
 /**

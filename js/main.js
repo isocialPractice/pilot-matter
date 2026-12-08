@@ -29,6 +29,7 @@ import {
     buildExtrudeTool, chooseExtrudeTool, extrudeValues, setExtrudeValues, extrudeStage, extrudeDrawing, extrudeRegion,
     drawExtrudeShape, pressExtrudeStage, extrudeSurface, chooseExtrudeSurface, backFromSurfaces,
     holdCamera, cameraHeld, releaseCamera, suspendForSettings, settingsOver, resumeFromSettings,
+    holdSelect, selectHeld, releaseSelect, isSelectHoldKey,
     setAutoAccept, drawAgain, editPending,
     isBuilderOpenKey, BUILDER_ENTRY_ID, CONFIRM_ENTRIES, CONFIRM_HEADINGS, CONFIRM_STAY,
     BUILD_FROM_TITLE, BUILD_FROM_PAUSE,
@@ -36,6 +37,7 @@ import {
     buildStartPoint, setBuildStartPoint, turnBuildStartPoint, writeBuildStartPoint, clearBuildStartPoint, chooseBuildPlane,
     chooseCityPrefab, openCitySection, cityPlacement, insertObject, buildCityPrefab,
     setAssetLibrary, assetStep, beginAssetStep, writeAssetStep, setAssetStepName, finishAssetStep, cancelAssetStep,
+    setStarterWorlds, starterWorlds, chooseStarterWorld, chosenStarterWorld,
     chooseLibraryAsset, chosenLibraryAsset, requestRemoveAsset, removeAssetFromCanvas, runwayCard,
     undoBuild, redoBuild, endBuildEditRun, buildSnap, toggleBuildSnap, buildSnapSteps,
     renamePlacement, hidePlacement, lockPlacement,
@@ -46,7 +48,7 @@ import {
 import { historyKey, HISTORY_UNDO } from './build-history.js';
 import {
     paletteTools, BUILT_TOOLS, isPaletteBar, dropsAtClick, toolMark, toolName, isStrokeTool, isPaintTool, isEraseTool, isExtrudeTool, strokeStamp, buildTool,
-    insertsTemplate, placesStartPoint, insertsCity, ACCEPT_TOOL, SELECT_TOOL
+    insertsTemplate, placesStartPoint, insertsCity, toolForKey, ACCEPT_TOOL, SELECT_TOOL
 } from './build-tools.js';
 import { placeTemplate, groupStrips, groupLots, groupReach, keepStripOnCanvas, arrivalHeading } from './templates.js';
 import {
@@ -84,7 +86,7 @@ import {
     DOCK_COVER, DOCK_PAINT, DOCK_ERASE, DOCK_EXTRUDE, DOCK_RUNWAY, DOCK_ACCEPT, DOCK_CANCEL, DOCK_DESELECT, DOCK_DEFAULT_BRUSH,
     DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, FILES_NAME_FIELD, DOCK_PLANE, DOCK_START, DOCK_CLEAR_START, DOCK_CITY,
     DOCK_FILES, DOCK_LOAD_ASSET, DOCK_REMOVE_ASSET, DOCK_ASSET, DOCK_ADD_ASSET, DOCK_CANCEL_ASSET, ASSET_NAME_FIELD,
-    DOCK_OUTLINER, OUTLINER_SECTION, DOCK_UNDO, DOCK_REDO, barSnap,
+    DOCK_OUTLINER, OUTLINER_SECTION, DOCK_UNDO, DOCK_REDO, barSnap, DOCK_LOAD_STARTER,
     DOCK_SELECTION, DOCK_CONDITIONS, DOCK_DUPLICATE, DOCK_ERASE_SELECTION
 } from './build-panel.js';
 import {
@@ -112,7 +114,7 @@ import {
     typedSettingRow, beginTypedSetting, applyTypedSettingKey, cancelTypedSetting,
     chooseSetting, adjustSetting, currentEnvironment, currentOption, startSettings,
     isSettingsCloseKey, isSettingsOpenKey, isEnvironmentId,
-    SETTINGS_BACK_ID, ENVIRONMENT_ENTRY, START_GROUP, BUILDER_GROUP, BUILDER_SETTINGS_ID,
+    SETTINGS_BACK_ID, ENVIRONMENT_ENTRY, STARTER_ENTRY, START_GROUP, BUILDER_GROUP, BUILDER_SETTINGS_ID,
     FILE_GROUP, LOADED_ENVIRONMENT_ID, LOAD_ENVIRONMENT_ID, SAVE_ENVIRONMENT_ID,
     setSettingsWorlds, loadedChosen, chooseLoadedWorld, setFileNotice, holdStartFields, holdWorldFields,
     setSettingsBuilt, builtChosen,
@@ -132,11 +134,11 @@ import {
 import {
     createBuilderSettingsState, openBuilderSettings, closeBuilderSettings, builderSettingsShowing,
     chooseBuilderSetting, adjustBuilderSetting, isBuilderSettingsCloseKey, isBuilderSettingsOpenKey, builderAutoAccept, builderCameraSpeed,
-    builderSnapSizes,
+    builderSnapSizes, builderSelectHold, builderToolKeys,
     BUILDER_SETTINGS_FROM_BUILDER, BUILDER_SETTINGS_FROM_SETTINGS, BUILDER_SETTINGS_BACK_ID,
-    AUTO_ACCEPT_GROUP, VIEW_GROUP, SNAPPING_GROUP
+    AUTO_ACCEPT_GROUP, VIEW_GROUP, SNAPPING_GROUP, TOOL_KEYS_GROUP
 } from './builder-settings.js';
-import { aircraftBindings } from './key-bindings.js';
+import { aircraftBindings, keyLabel } from './key-bindings.js';
 import { runwayWanted } from './config.js';
 import { headingDegrees, altitudeToFeet, feetToAltitude, directionToBearing } from './units.js';
 import { nearestRunway } from './environment/elements.js';
@@ -189,6 +191,10 @@ import {
 import { readModel, registerAsset, keepModel, forgetModel, hasAssetModel, assetModel, placedModel, AssetRefused } from './asset-loader.js';
 import { readKeptAssets, keepAsset, forgetAsset, readKeptWorld, keepWorld, forgetKeptWorld } from './asset-store.js';
 import { readLoadedWorld, writeLoadedWorld, loadedWorldOf, loadedWorldEntry } from './loaded-world.js';
+import {
+    readStarterWorlds, starterWorldPath, starterRowWorld, starterWorld,
+    STARTER_WORLDS_INDEX
+} from './starter-worlds.js';
 import { LoopCourse } from './rings.js';
 import { CanyonWalls } from './walls.js';
 import { ApproachGuidance } from './guidance.js';
@@ -350,6 +356,11 @@ class FlightSimulator {
         this.assets = [];
         this.assetRead = null;
         this.assetPreview = null;
+
+        // The worlds the simulator ships, as `worlds/index.json` lists them.
+        // Empty until `readStarterWorlds` has fetched the folder's list, and
+        // empty afterwards in a copy that ships none.
+        this.starters = [];
 
         // Free flight is the run every session opens in, so the first world is
         // the settings panel's rather than a mode's.
@@ -681,7 +692,7 @@ class FlightSimulator {
         // world is flown under the last, all walked as though they were one.
         this.settingsMenu = new MenuList(
             document.getElementById('settings-menu'), this.settingsState,
-            entry => entry.kind === ENVIRONMENT_ENTRY || entry.group === FILE_GROUP
+            entry => entry.kind === ENVIRONMENT_ENTRY || entry.kind === STARTER_ENTRY || entry.group === FILE_GROUP
         );
         this.settingsStart = new MenuList(
             document.getElementById('settings-start'), this.settingsState,
@@ -689,7 +700,8 @@ class FlightSimulator {
         );
         this.settingsOptions = new MenuList(
             document.getElementById('settings-options'), this.settingsState,
-            entry => entry.kind !== ENVIRONMENT_ENTRY && entry.group !== START_GROUP && entry.group !== BUILDER_GROUP && entry.group !== FILE_GROUP
+            entry => entry.kind !== ENVIRONMENT_ENTRY && entry.kind !== STARTER_ENTRY
+                && entry.group !== START_GROUP && entry.group !== BUILDER_GROUP && entry.group !== FILE_GROUP
         );
         this.settingsBuilder = new MenuList(
             document.getElementById('settings-builder'), this.settingsState,
@@ -707,7 +719,7 @@ class FlightSimulator {
         // The builder's own settings the same way: auto accept under one
         // heading, the view under the next, snapping under the third, and the
         // reset and the way out under none of them.
-        const grouped = [AUTO_ACCEPT_GROUP, VIEW_GROUP, SNAPPING_GROUP];
+        const grouped = [AUTO_ACCEPT_GROUP, VIEW_GROUP, SNAPPING_GROUP, TOOL_KEYS_GROUP];
         this.builderSettingsMenus = [
             new MenuList(document.getElementById('builder-settings-auto'), this.builderSettingsMenuState,
                 entry => entry.group === AUTO_ACCEPT_GROUP),
@@ -715,6 +727,8 @@ class FlightSimulator {
                 entry => entry.group === VIEW_GROUP),
             new MenuList(document.getElementById('builder-settings-snap'), this.builderSettingsMenuState,
                 entry => entry.group === SNAPPING_GROUP),
+            new MenuList(document.getElementById('builder-settings-keys'), this.builderSettingsMenuState,
+                entry => entry.group === TOOL_KEYS_GROUP),
             new MenuList(document.getElementById('builder-settings-end'), this.builderSettingsMenuState,
                 entry => !grouped.includes(entry.group))
         ];
@@ -824,6 +838,11 @@ class FlightSimulator {
         this.clock = new THREE.Clock();
         this.animate();
         this.restoreAssets();
+        // The shipped worlds, fetched once: one request for the folder's list,
+        // which is what both screens that list them draw from. Not awaited -
+        // the simulator is already flying, and a copy that ships none is a copy
+        // with two lists one row shorter.
+        this.readStarterWorlds();
     }
 
     // --- Loaded assets ---------------------------------------------------------
@@ -1596,9 +1615,19 @@ class FlightSimulator {
         // view would slide on after it.
         window.addEventListener('keyup', (e) => {
             this.buildKeys.delete(e.code);
+            // The hold that reaches Select is let go of on the release of the
+            // key it is on, which is the half of it a release has to carry:
+            // nothing else puts the interrupted tool back.
+            if (isSelectHoldKey(e.code, builderSelectHold(this.builderSettings).key)) this.letSelectGo();
             if (buildModeDrawing(this.builder) && CANVAS_SWALLOWED_KEYS.includes(e.code)) e.preventDefault();
         });
-        window.addEventListener('blur', () => this.buildKeys.clear());
+
+        // A release made behind another window never arrives, so the keys the
+        // window loses are let go of with it - the held moves, and the hold.
+        window.addEventListener('blur', () => {
+            this.buildKeys.clear();
+            this.letSelectGo();
+        });
     }
 
     onStartKey(e) {
@@ -1892,7 +1921,9 @@ class FlightSimulator {
      */
     refreshSettingsWorlds() {
         const on = selectedId(this.settingsState);
-        setSettingsWorlds(this.settings, { loaded: loadedWorldEntry(this.loadedWorld), files: !runningMode(this.run) });
+        setSettingsWorlds(this.settings, {
+            loaded: loadedWorldEntry(this.loadedWorld), files: !runningMode(this.run), starters: this.starters
+        });
         setMenuEntries(this.settingsState, this.settings.entries);
         const at = this.settings.entries.findIndex(entry => entry.id === on);
         if (at >= 0) this.settingsState.index = at;
@@ -2012,6 +2043,16 @@ class FlightSimulator {
             return;
         }
 
+        // A world the simulator ships, pressed: fetched, read and flown, with
+        // what it came to written under the row that was pressed. It is read
+        // like a file row rather than like a world row, because that is what
+        // it does - the row that reads as current afterwards is the loaded
+        // world, which this then is.
+        if (starterRowWorld(applied) != null) {
+            this.loadStarterFromSettings(applied);
+            return;
+        }
+
         // The world a file brought, chosen: flown as a kept build is.
         if (applied === LOADED_ENVIRONMENT_ID) {
             this.chooseLoaded();
@@ -2092,6 +2133,65 @@ class FlightSimulator {
     }
 
     /**
+     * The worlds the simulator ships, fetched once at start-up and handed to
+     * the two screens that list them: SAVE / LOAD's cards, and the settings'
+     * rows among the worlds that can be flown.
+     *
+     * A folder that cannot be reached is not an error a pilot reads about -
+     * it is a copy of the simulator with no shipped worlds in it, which is
+     * exactly what a clone without `worlds/` is. The list is refused whole
+     * where it is there and malformed, and that is worth saying once in the
+     * console, because it is a fault in the repository rather than in
+     * anything the pilot did.
+     */
+    async readStarterWorlds() {
+        let read = { ok: true, worlds: [], problems: [] };
+        try {
+            const response = await fetch(STARTER_WORLDS_INDEX, { cache: 'no-cache' });
+            if (response.ok) read = readStarterWorlds(await response.text());
+        } catch {
+            read = { ok: true, worlds: [], problems: [] };
+        }
+
+        if (!read.ok) console.warn(`${STARTER_WORLDS_INDEX}: ${read.problems[0]}`);
+        this.starters = read.worlds;
+        setStarterWorlds(this.builder, this.starters);
+        // Through the one place the settings' world list is made again, so the
+        // rows are rebuilt and the cursor is left on the row it was on.
+        this.refreshSettingsWorlds();
+        this.syncOverlays();
+        return this.starters;
+    }
+
+    /**
+     * A shipped world fetched and read, in the shape a chosen file is read in -
+     * `{ name, loaded }` or `{ name, refused }` with why - so everything after
+     * this point is the path a file the pilot chose already takes.
+     *
+     * A shipped world is read through `readEnvironmentDocument` like any other:
+     * being in the repository is not a reason to trust it, and a world this
+     * version would refuse should be refused in front of the pilot rather than
+     * half opened.
+     */
+    async fetchStarterWorld(world) {
+        const name = world?.name ?? '';
+        const path = starterWorldPath(world);
+        if (path == null) return { name, refused: 'the list names no file for it' };
+
+        let text;
+        try {
+            const response = await fetch(path, { cache: 'no-cache' });
+            if (!response.ok) return { name, refused: `the world could not be read (${response.status})` };
+            text = await response.text();
+        } catch (error) {
+            return { name, refused: error?.message ?? 'the world could not be read' };
+        }
+
+        const read = loadedWorldOf(text);
+        return read.loaded ? { name, loaded: read.loaded } : { name, refused: read.problems[0] };
+    }
+
+    /**
      * A file chosen in the dialog, read: `{ loaded }` for a world, `{ refused }`
      * with why for anything else, or null for a dialog closed with nothing in it.
      */
@@ -2123,23 +2223,48 @@ class FlightSimulator {
      * chosen there is - or refused with why, nothing changed.
      */
     async loadEnvironmentFromSettings() {
-        const chosen = await this.chooseEnvironmentFile();
+        await this.adoptChosenWorld(await this.chooseEnvironmentFile(), LOAD_ENVIRONMENT_ID);
+    }
+
+    /**
+     * A shipped world's row on the settings pressed: the world fetched, read
+     * and flown - which is the whole of what LOAD ENVIRONMENT does with a file
+     * the pilot chose, through the same call, so a starter and a file can
+     * never come to be loaded differently.
+     *
+     * `row` is the row's own id, which carries the world's.
+     */
+    async loadStarterFromSettings(row) {
+        const world = starterWorld(this.starters, starterRowWorld(row));
+        if (world == null) return;
+        await this.adoptChosenWorld(await this.fetchStarterWorld(world), row);
+    }
+
+    /**
+     * A world read - from a file the pilot chose or from the folder the
+     * simulator ships - kept and flown, or refused with why under the row that
+     * asked for it, nothing changed.
+     *
+     * `row` is the settings row the outcome is written under, so a refusal is
+     * read where the press was made.
+     */
+    async adoptChosenWorld(chosen, row) {
         if (!chosen) return;
         if (chosen.refused) {
-            setFileNotice(this.settings, LOAD_ENVIRONMENT_ID, `could not load ${chosen.name}: ${chosen.refused}`, { refused: true });
+            setFileNotice(this.settings, row, `could not load ${chosen.name}: ${chosen.refused}`, { refused: true });
             this.syncOverlays();
             return;
         }
         const assetsRefused = await this.adoptAssets(chosen.loaded.world.assets);
         if (assetsRefused) {
-            setFileNotice(this.settings, LOAD_ENVIRONMENT_ID, `could not load ${chosen.name}: ${assetsRefused}`, { refused: true });
+            setFileNotice(this.settings, row, `could not load ${chosen.name}: ${assetsRefused}`, { refused: true });
             this.syncOverlays();
             return;
         }
         this.assetsChanged();
         const kept = this.adoptLoadedWorld(chosen.loaded);
         this.chooseLoaded();
-        setFileNotice(this.settings, LOAD_ENVIRONMENT_ID,
+        setFileNotice(this.settings, row,
             `loaded ${chosen.loaded.name}${kept ? '' : ' - too large to keep after a reload'}`);
         this.syncOverlays();
     }
@@ -2181,12 +2306,30 @@ class FlightSimulator {
     }
 
     /**
+     * LOAD STARTER on the builder's dock: the shipped world whose card is
+     * pressed, opened on the canvas in place of what is there - and asked
+     * about first, through the same `REPLACE THE BUILT WORLD` a file is asked
+     * about through. Which world the question is about travels with it, so
+     * `YES` opens the world that was asked about rather than whatever card is
+     * live by the time it is answered.
+     */
+    loadStarterFromBuilder() {
+        const world = chosenStarterWorld(this.builder);
+        if (world == null) return;
+        const asked = requestLoad(this.builder, world.id);
+        if (asked?.confirm) this.confirmOpened();
+        else if (asked?.load) this.loadIntoCanvas(world.id);
+        this.syncOverlays();
+    }
+
+    /**
      * The file chosen and read into the canvas in place of what was there,
      * kept as the world the browser holds, and the ground drawn from it - or
      * refused with why, the canvas as it was.
      */
-    async loadIntoCanvas() {
-        const chosen = await this.chooseEnvironmentFile();
+    async loadIntoCanvas(starter = null) {
+        const world = starter == null ? null : starterWorld(this.starters, starter);
+        const chosen = world == null ? await this.chooseEnvironmentFile() : await this.fetchStarterWorld(world);
         if (!chosen || !buildModeDrawing(this.builder)) return;
         if (chosen.refused) {
             setFileStatus(this.builder, `could not load ${chosen.name}: ${chosen.refused}`, { refused: true });
@@ -2271,6 +2414,11 @@ class FlightSimulator {
     applyBuilderSettings() {
         setAutoAccept(this.builder, builderAutoAccept(this.builderSettings));
         this.buildCameraSpeed = builderCameraSpeed(this.builderSettings);
+        // The tiles and the control list both carry the keys a tool is reached
+        // on, so a key moved - or either switch turned over - is drawn again
+        // here rather than on the next thing that happened to redraw them.
+        this.drawPalette();
+        this.drawBuildHelp();
     }
 
     onBuilderSettingsKey(e) {
@@ -4469,7 +4617,12 @@ class FlightSimulator {
             return;
         }
         if (this.dockShown?.kind === DOCK_FILES) {
-            if (chooseLibraryAsset(this.builder, id)) this.syncDock();
+            // Two rows of cards on the one panel: the worlds the simulator
+            // ships, and the models the pilot has loaded. An asset's card
+            // carries a reference rather than a bare name, so the two sets of
+            // ids cannot collide, and each answer refuses an id that is not
+            // its own - which is what lets them be asked in order.
+            if (chooseStarterWorld(this.builder, id) || chooseLibraryAsset(this.builder, id)) this.syncDock();
             return;
         }
         if (this.dockShown?.kind === DOCK_CITY) {
@@ -4820,6 +4973,10 @@ class FlightSimulator {
             this.loadEnvironmentFromBuilder();
             return;
         }
+        if (id === DOCK_LOAD_STARTER.id) {
+            this.loadStarterFromBuilder();
+            return;
+        }
 
         // Extrude's one button: the region lifted - and the ground drawn with
         // it - the surfaces opened, or come back from.
@@ -5019,6 +5176,25 @@ class FlightSimulator {
     }
 
     onBuilderKey(e) {
+        // The key that reaches Select, read before anything else a canvas
+        // answers to - and then every other key ends the hold before being
+        // read itself.
+        //
+        // That order is the whole of how `Ctrl+Z` stays an undo. `Ctrl` going
+        // down holds Select; `Z` going down with it is another key, so the hold
+        // goes and the press carries on to the history below, which reads the
+        // combination exactly as it always did. The same is true of the
+        // clipboard's two and of anything a modifier is read with later:
+        // nothing has to be listed here as an exception, because the rule is
+        // that a second key ends the hold.
+        //
+        // It is also why the hold is read above the `alt` swallow rather than
+        // below it. `AltLeft` is one of the swallowed keys and that branch
+        // returns, so a pilot who moved the hold onto `ALT` would have had a
+        // key that did nothing at all.
+        if (this.pressHoldsSelect(e)) return;
+        this.letSelectGo();
+
         // `alt` cuts a shape out of the selection, and on its own some browsers
         // lift the focus to the window's menu with it, which in the middle of
         // a cut takes the next key from the canvas. On a canvas it is the
@@ -5143,6 +5319,12 @@ class FlightSimulator {
                 this.stepHistory(step === HISTORY_UNDO);
                 return;
             }
+
+            // A tool chosen by its own key, read last so nothing the canvas
+            // already answers to is displaced by one - the keys are held clear
+            // of those, and reading them here means a key that joins the canvas
+            // later wins rather than quietly losing to a tool.
+            if (this.pressChoosesTool(e)) return;
         }
 
         // The picker is the builder's first screen rather than a gate in front
@@ -5162,6 +5344,77 @@ class FlightSimulator {
         const chosen = applyMenuKey(this.pickerState, e.code, true, e.repeat);
         if (chosen) this.choosePickerRow(chosen);
         this.syncOverlays();
+    }
+
+    /**
+     * The key that reaches Select, taken on its way down. True when the press
+     * was the hold's, which is also when nothing else should read it - a bare
+     * modifier means nothing to a canvas otherwise.
+     *
+     * The hold is refused in the middle of a gesture, and that is deliberate
+     * rather than a gap. Select live would be read by the drag already under
+     * way - the lasso's own mode, the stroke's own tool - and ending a stroke
+     * on a key the pilot pressed to look at something else is the opposite of
+     * what the hold is for. Between gestures is where it is wanted, which is
+     * also where it is safe.
+     */
+    pressHoldsSelect(e) {
+        const { on, key } = builderSelectHold(this.builderSettings);
+        if (!on || !isSelectHoldKey(e.code, key) || !buildModeDrawing(this.builder)) return false;
+
+        // `alt` is the one of the three the browser would otherwise take the
+        // focus away on, and the swallow below this is what usually keeps it.
+        if (CANVAS_SWALLOWED_KEYS.includes(e.code)) e.preventDefault();
+
+        const drawing = this.canvasDrag || this.gumballDrag || this.lassoDrawing || this.strokeDrawing || this.marquee;
+        if (!drawing && holdSelect(this.builder)) {
+            this.renderer.domElement.style.cursor = this.canvasCursor();
+            this.syncOverlays();
+        }
+
+        return true;
+    }
+
+    /**
+     * The hold let go of, wherever the release came from: the key coming up,
+     * another key going down, a question opening over the canvas, or the
+     * window losing the keys. The tool it interrupted is live again, as it was.
+     *
+     * Returns true when a hold was let go, and false when there was none -
+     * which is most presses, so every caller may ask without checking first.
+     */
+    letSelectGo() {
+        if (releaseSelect(this.builder) == null) return false;
+        this.renderer.domElement.style.cursor = this.canvasCursor();
+        this.syncOverlays();
+        return true;
+    }
+
+    /**
+     * A tool's own key, taken on its way down: the key alone, with no edit in
+     * hand. True when a tool was chosen.
+     *
+     * Modified presses are left alone - the canvas reads four of its own with
+     * `Ctrl`, and the hold reads the modifiers themselves - and so is a press
+     * with an edit pending. Changing tools then opens `ACCEPT EDITS`, and a
+     * letter that opened a question would be a key doing something a pilot had
+     * no way of seeing coming. The hold is the answer for an edit in hand, and
+     * it keeps the edit rather than asking about it.
+     */
+    pressChoosesTool(e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.repeat) return false;
+
+        const { on, keys } = builderToolKeys(this.builderSettings);
+        if (!on) return false;
+
+        const id = toolForKey(e.code, keys);
+        if (id == null || editPending(this.builder)) return false;
+
+        e.preventDefault();
+        // Through the tile's own answer, so a key and a press on the palette
+        // can never come to choose a tool differently.
+        this.onPaletteClick(id);
+        return true;
     }
 
     /**
@@ -5227,6 +5480,10 @@ class FlightSimulator {
         this.cancelLasso();
         this.cancelStroke();
         this.buildKeys.clear();
+        // A question is about the tool the pilot was working, so a hold that
+        // had Select live over it goes with the rest: the confirm takes every
+        // key, so the release that would have ended it never arrives here.
+        releaseSelect(this.builder);
         this.syncOverlays();
         this.overlays.confirmPanel.focus({ preventScroll: true });
     }
@@ -5283,8 +5540,9 @@ class FlightSimulator {
             this.leaveBuilder(changed);
         } else if (answered.load) {
             // `YES` on REPLACE THE BUILT WORLD is the press the file dialog
-            // opens from.
-            this.loadIntoCanvas();
+            // opens from - or, for a shipped world, the press it is fetched
+            // from, the question having carried which one all along.
+            this.loadIntoCanvas(answered.starter);
         } else if (answered.remove) {
             // `YES` on REMOVE THE ASSET: it goes, and what used it with it.
             this.removeAsset(answered.remove);
@@ -5305,6 +5563,12 @@ class FlightSimulator {
     drawPalette(built = BUILT_TOOLS) {
         const palette = this.overlays.palette;
         palette.replaceChildren();
+
+        // Where each tool's key stands now, or nothing at all while the switch
+        // for them is off: a tile that named a key nothing reads would be worse
+        // than a tile that names none.
+        const tools = builderToolKeys(this.builderSettings);
+        const keyed = tools.on ? tools.keys : {};
 
         // The chevrons across the head of the column, which fold the tools
         // away and bring them back: the one button on the palette that is not
@@ -5349,8 +5613,15 @@ class FlightSimulator {
             } else {
                 tile.append(markImage(toolMark(tool.id)));
             }
-            tile.setAttribute('aria-label', toolName(tool.id));
-            tile.title = `${toolName(tool.id)} - ${tool.hint}`;
+            // The key the tool is chosen on, beside the name, the way the gear
+            // carries its `(O)` - read from the settings rather than from the
+            // declaration, so a key moved there is a tile that says the key it
+            // is on now. A tool with no key, and the switch turned off, leave
+            // the name as it was.
+            const key = keyed[tool.id];
+            const named = key == null ? toolName(tool.id) : `${toolName(tool.id)} (${keyLabel(key)})`;
+            tile.setAttribute('aria-label', named);
+            tile.title = `${named} - ${tool.hint}`;
             tile.addEventListener('click', (event) => {
                 this.onPaletteClick(tool.id);
                 // A tile clicked with the pointer gives the focus back, or the
@@ -5385,12 +5656,25 @@ class FlightSimulator {
         this.syncOverlays();
     }
 
-    /** Writes the canvas's control list from the bindings a canvas reads. */
+    /**
+     * The keys a canvas reaches a tool on, as the builder's settings have them:
+     * `{ hold, tools }`, which is what `buildHelpLines` writes its two kinds of
+     * row from.
+     */
+    builderKeys() {
+        return { hold: builderSelectHold(this.builderSettings), tools: builderToolKeys(this.builderSettings) };
+    }
+
+    /**
+     * Writes the canvas's control list from the bindings a canvas reads, the
+     * keys that reach a tool included - as they stand on the builder's
+     * settings, not as the palette shipped them.
+     */
     drawBuildHelp() {
         const rows = this.overlays.buildHelpRows;
         rows.replaceChildren();
 
-        for (const line of buildHelpLines()) {
+        for (const line of buildHelpLines(this.builderKeys())) {
             const row = document.createElement('div');
             row.dataset.buildHelpRow = line.id;
             row.textContent = line.text;

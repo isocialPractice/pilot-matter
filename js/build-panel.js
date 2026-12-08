@@ -25,11 +25,12 @@ import {
     pickedIndex, worldPlacements, selectionLive, buildLassoTool, lassoValues, strokeValues, buildRunwayTemplate,
     brushIsDefault, eyeDropperArmed, buildExtrudeTool, extrudeValues, extrudeStage, extrudeReady, extrudeSurface,
     saveName, fileStatus, buildStartPoint, buildPlane, buildCityPrefab, buildCitySection,
-    assetLibrary, assetStep, chosenLibraryAsset,
-    canUndoBuild, canRedoBuild, buildSnap, placementSelectable, confirmOpen, editPending,
+    assetLibrary, assetStep, chosenLibraryAsset, starterWorlds, chosenStarterWorld,
+    canUndoBuild, canRedoBuild, buildSnap, placementSelectable, confirmOpen, editPending, selectHeld,
     selectedIndices, manySelected, selectedPlacements, worldConditionValues, buildConditions,
     SNAP_GRID, SNAP_ANGLE
 } from './build-mode.js';
+import { starterWorldPicture } from './starter-worlds.js';
 import { placementHidden, placementLocked, placementNamed, PLACEMENT_NAME_LIMIT } from './outliner.js';
 import {
     EXTRUDE_HEADING, EXTRUDE_DRAWING, EXTRUDE_SURFACES, EXTRUDE_STAGE_ROWS, EXTRUDE_BACK, extrudeRows, extrudeTool,
@@ -116,6 +117,19 @@ export const DOCK_REMOVE_ASSET = Object.freeze({ id: 'remove-asset', label: 'REM
 
 /** SAVE / LOAD's section listing the loaded assets. */
 export const ASSETS_SECTION = 'assets';
+
+/**
+ * SAVE / LOAD's section listing the worlds the simulator ships, and the answer
+ * that opens the one chosen.
+ *
+ * `LOAD STARTER` carries no ellipsis, unlike the two answers above it: nothing
+ * is chosen in a dialog, because the choice is the card already pressed. It is
+ * unpressable until one is, which is what the card and the answer being two
+ * steps is for - a card that loaded a world on the first press would replace
+ * what is on the canvas before a pilot had read the line under it.
+ */
+export const STARTERS_SECTION = 'starters';
+export const DOCK_LOAD_STARTER = Object.freeze({ id: 'load-starter', label: 'LOAD STARTER' });
 
 /** The step after loading: its panel, its two sections, its name field, and its two answers. */
 export const DOCK_ASSET = 'asset';
@@ -372,6 +386,8 @@ function filesContent(state, context) {
     const tool = buildTool(buildModeTool(state));
     const library = assetLibrary(state);
     const chosen = chosenLibraryAsset(state);
+    const shipped = starterWorlds(state);
+    const starter = chosenStarterWorld(state);
     return {
         kind: DOCK_FILES,
         heading: tool?.heading ?? '',
@@ -379,7 +395,11 @@ function filesContent(state, context) {
         holder: { config: {} },
         rows: [],
         nudges: [],
-        actions: [DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, DOCK_LOAD_ASSET, { ...DOCK_REMOVE_ASSET, disabled: chosen == null }],
+        actions: [
+            DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT,
+            ...(shipped.length > 0 ? [{ ...DOCK_LOAD_STARTER, disabled: starter == null }] : []),
+            DOCK_LOAD_ASSET, { ...DOCK_REMOVE_ASSET, disabled: chosen == null }
+        ],
         sections: [{
             id: FILES_SECTION,
             kind: DOCK_FILES,
@@ -397,7 +417,7 @@ function filesContent(state, context) {
                 max: ENVIRONMENT_NAME_LIMIT
             },
             status: fileStatus(state)
-        }, worldConditionsSection(state, context), {
+        }, starterSection(shipped, starter), worldConditionsSection(state, context), {
             id: ASSETS_SECTION,
             kind: DOCK_FILES,
             heading: 'ASSETS',
@@ -408,6 +428,52 @@ function filesContent(state, context) {
             shapes: library.length > 0 ? [{ row: 'assets', tools: library.map(asset => ({ ...assetCard(asset, chosen ? assetRef(chosen.id) : null), id: asset.id })) }] : [],
             status: { text: chosen ? assetSummary(chosen) : library.length > 0 ? 'choose an asset to see what it is used as' : 'no assets loaded - LOAD ASSET reads a GLB, glTF, OBJ, STL or SVG' }
         }]
+    };
+}
+
+/**
+ * SAVE / LOAD's STARTER WORLDS section: a card for each world the simulator
+ * ships, carrying its name and its picture, and under them the line that says
+ * what the chosen one is.
+ *
+ * The picture is the card's `art`, which is the same field a tool's mark goes
+ * in - so a world with a picture is drawn as a picture with its name under it,
+ * and one without is drawn as a card of words, exactly as a loaded asset is.
+ * Nothing about the row of cards is new.
+ *
+ * A folder with no worlds in it - which is any clone where `worlds/` was not
+ * fetched - draws a section with no cards and a line saying so, rather than
+ * nothing at all: a pilot looking for the shipped worlds should find out where
+ * they are, not find the section missing.
+ */
+function starterSection(worlds, chosen) {
+    return {
+        id: STARTERS_SECTION,
+        kind: DOCK_FILES,
+        heading: 'STARTER WORLDS',
+        folds: false,
+        open: true,
+        holder: { config: {} },
+        rows: [],
+        shapes: worlds.length > 0
+            ? [{ row: 'starters', tools: worlds.map(world => starterCard(world, chosen)) }]
+            : [],
+        status: {
+            text: chosen ? `${chosen.name}: ${chosen.note}`
+                : worlds.length > 0 ? 'choose a world, then LOAD STARTER opens it on the canvas'
+                : 'no worlds shipped with this copy - they are the files under worlds/'
+        }
+    };
+}
+
+/** A shipped world as a card: its picture, with its name under it. */
+function starterCard(world, chosen) {
+    return {
+        id: world.id,
+        label: world.name.toUpperCase(),
+        name: `${world.name} - ${world.note}`,
+        art: starterWorldPicture(world),
+        live: world.id === chosen?.id
     };
 }
 
@@ -823,7 +889,14 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
     if (choosesPlane(buildModeTool(state)) || placesStartPoint(buildModeTool(state))) return planeContent(state, context, altitude);
     if (insertsCity(buildModeTool(state))) return cityContent(state, holder, context);
 
-    if (draftPending(state) && !(select && picked)) {
+    // A draft in hand takes the panel, because the draft is what the pilot is
+    // working - except for Select's own pick, which is a draft standing on a
+    // committed placement, and except while the hold that reaches Select is
+    // down. Under the hold Select is the live tool, so the panel is Select's:
+    // a dock headed `BUILD MOUNTAINS` with Select's tile lit and a click
+    // picking is the half-state the hold exists to avoid, and the draft is
+    // still there, untouched, when the key comes up.
+    if (draftPending(state) && !(select && picked) && !selectHeld(state)) {
         const draft = buildDraft(state);
         const held  = holder ?? draftHolderFor(draft);
         if (held == null) return null;

@@ -1,0 +1,13 @@
+{
+  "format": "pilot-matter.worlds",
+  "version": 1,
+  "worlds": [
+    {
+      "id": "lakeside-airstrip",
+      "name": "Lakeside Airstrip",
+      "note": "A grass strip and a small apron under wooded hills, with the lake town to the north",
+      "file": "lakeside-airstrip.pilot-matter.json",
+      "picture": "lakeside-airstrip.png"
+    }
+  ]
+}

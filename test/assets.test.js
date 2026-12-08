@@ -631,7 +631,8 @@ test('the page reads a model, takes it to the step, keeps it, and carries it in 
     assert.match(methodBody(main, 'removeAsset'), /await forgetAsset\(id\);\s*forgetModel\(id\);/);
     assert.match(main, /this\.animate\(\);\s*this\.restoreAssets\(\);/, 'the kept ones read back once the page is up');
     assert.match(methodBody(main, 'loadIntoCanvas'), /const assetsRefused = await this\.adoptAssets\(chosen\.loaded\.world\.assets\);/);
-    assert.match(methodBody(main, 'loadEnvironmentFromSettings'), /const assetsRefused = await this\.adoptAssets\(chosen\.loaded\.world\.assets\);/);
+    assert.match(methodBody(main, 'adoptChosenWorld'), /const assetsRefused = await this\.adoptAssets\(chosen\.loaded\.world\.assets\);/,
+        'which is where a file chosen on the settings and a shipped world both arrive');
 
     assert.match(source('aircraft.js'), /this\.group\.add\(\.\.\.\(model \? \[model\] : planeModel\(this\.plane\)\)\);/, 'a loaded plane flown as its own model');
     const mesh = source('object-mesh.js');

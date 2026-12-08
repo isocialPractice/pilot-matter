@@ -237,8 +237,8 @@ test('the WORLD section is on the SAVE / LOAD dock, between the name and the mod
     const content = dockContent(state);
 
     const ids = content.sections.map(section => section.id);
-    assert.deepEqual(ids, ['environment', CONDITIONS_SECTION, 'assets'],
-        'the name, the conditions and the models - the three things a file carries that are not ground');
+    assert.deepEqual(ids, ['environment', 'starters', CONDITIONS_SECTION, 'assets'],
+        'the name, the worlds the simulator ships, the conditions and the models - everything on this panel that is not ground');
 
     const section = content.sections.find(each => each.id === CONDITIONS_SECTION);
     assert.equal(section.kind, DOCK_CONDITIONS);

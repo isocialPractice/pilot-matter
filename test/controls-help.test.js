@@ -322,6 +322,21 @@ test('the builder list reads as the input and then what it does', () => {
         'Shift+Drag (Extrude) - Add a Shape to the Region',
         'Alt+Drag (Extrude) - Cut a Shape From the Region',
         'Click (Extrude) - Choose the Top or the Wall to Colour',
+        'Hold CTRL - Reach Select, and Go Back on the Release',
+        'Q - Choose Select',
+        'B - Choose Lasso',
+        'U - Choose Mountain',
+        'G - Choose Grass',
+        'N - Choose Sand',
+        'T - Choose Water',
+        'K - Choose Snow',
+        'R - Choose Runway',
+        'I - Choose Free paint',
+        'E - Choose Erase',
+        'X - Choose Extrude',
+        'J - Choose Insert city',
+        '1 - Choose Insert plane',
+        '2 - Choose Save / load',
         'Right Click - Offer Deselect, on the Selection',
         'Drag a Handle - Move or Shape What Is in Hand',
         'Esc - Accept Edits or Save and Exit',
@@ -340,8 +355,8 @@ test('the page leaves the builder list for the script to write', () => {
         'index.html should leave #build-help-rows empty');
     assert.match(indexHtml, new RegExp(`<div id="build-help-hint">${HELP_HINT}</div>`),
         'and collapse the list to the same hint the flight\'s leaves');
-    assert.ok(/for \(const line of buildHelpLines\(\)\)/.test(mainSource),
-        'js/main.js should write the rows from the builder\'s list');
+    assert.ok(/for \(const line of buildHelpLines\(this\.builderKeys\(\)\)\)/.test(mainSource),
+        'js/main.js should write the rows from the builder\'s list, on the keys its settings have now');
 });
 
 // --- The builder's list in the docs -------------------------------------------------

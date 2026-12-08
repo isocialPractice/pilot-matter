@@ -794,6 +794,7 @@
         #builder-settings-auto,
         #builder-settings-view,
         #builder-settings-snap,
+        #builder-settings-keys,
         #builder-settings-end,
         #control-settings-reference {
             list-style: none;
@@ -818,6 +819,7 @@
         #builder-settings-auto li,
         #builder-settings-view li,
         #builder-settings-snap li,
+        #builder-settings-keys li,
         #builder-settings-end li,
         #control-settings-reference li {
             margin: 4px 0;
@@ -854,6 +856,7 @@
         #builder-settings-auto li.selected,
         #builder-settings-view li.selected,
         #builder-settings-snap li.selected,
+        #builder-settings-keys li.selected,
         #builder-settings-end li.selected,
         #control-settings-reference li.selected {
             color: #000;
@@ -911,6 +914,7 @@
         #builder-settings-auto,
         #builder-settings-view,
         #builder-settings-snap,
+        #builder-settings-keys,
         #builder-settings-end,
         #control-settings-reference,
         #element-editor-menu {
@@ -929,6 +933,7 @@
         #builder-settings-auto li,
         #builder-settings-view li,
         #builder-settings-snap li,
+        #builder-settings-keys li,
         #builder-settings-end li,
         #control-settings-reference li,
         #element-editor-menu li {
@@ -984,6 +989,7 @@
         #builder-settings-auto li[data-note]::after,
         #builder-settings-view li[data-note]::after,
         #builder-settings-snap li[data-note]::after,
+        #builder-settings-keys li[data-note]::after,
         #builder-settings-end li[data-note]::after,
         #control-settings-reference li[data-note]::after,
         #element-editor-menu li[data-note]::after,
@@ -1475,6 +1481,41 @@
             border-top: 1px solid rgba(0, 255, 0, 0.25);
         }
 
+        /* A row of the dock: the label beside the marks and the reading that
+           step it. The label is the row's `1fr`, which is the 130 px the three
+           fixed columns and the three gaps leave it in the 274 px a panel has.
+
+           Two of the 69 labels the ranges can write are 19 characters -
+           `BUILDING HEIGHT MIN` and `MAX`, the town element's - and 19
+           characters is 144.44 px at the 7.602 the dock's 11 px Courier and its
+           letter-spacing give one, so both read as two lines here and the row
+           grows from 18 px to 24 to hold the second. **That is the decision
+           rather than an oversight**, taken on 12.08.2026 and recorded here
+           because a column nobody described is a column the next reader
+           measures again.
+
+           A finger was given the label the whole row, in the coarse block at
+           the foot of these rules, and a mouse is not: there a row is 32 px and
+           the label's own line costs 13 of it, here a row is 18 and the same
+           line costs more than the row it is added to. What it would buy is
+           also less - every one of these 69 labels is read in full as it
+           stands, the two long ones over two lines, and a row that grows is not
+           the defect a label with its end cut off would be.
+
+           The two other ways were weighed and refused. Taking the 16 px the
+           label is short off the marks or the reading narrows a target a pilot
+           presses on every edit, or clips a figure, to settle two labels out of
+           69. Dropping the label's letter-spacing to 0 takes 19 characters to
+           125.4 px and fits, with 4.6 px of clearance against the 130 the
+           coarse column has: a name one character longer, added to any element
+           later, would wrap again with nothing to say the margin had gone.
+
+           So the one thing this rule must not grow is anything that cuts a
+           label - no `white-space: nowrap`, no `overflow` of its own, no fixed
+           height on the row - because the wrap is only acceptable while it is
+           readable. `every label the dock can write fits the column a finger is
+           given` in test/page.test.js holds both halves: the two labels over the
+           column here, and nothing in these rules cutting them. */
         .dock-row {
             display: grid;
             grid-template-columns: 1fr 24px 84px 24px;
@@ -1767,6 +1808,33 @@
 
         .dock-shape[aria-pressed="true"] {
             box-shadow: 0 0 0 3px #90c090;
+        }
+
+        /* A shipped world's card, which is the one card whose picture is the
+           point of it: a tool's mark is a symbol and reads at 32 px, and a
+           world is a place - at the 90 px every other card is held to, its
+           picture is a green smudge with the name written over it.
+
+           So the row of worlds is one card to a line, the full width of the
+           panel, with the picture across it and the name under rather than on
+           it. 90 px of height keeps a 16:9 picture of a 274 px row roughly in
+           proportion, and `cover` crops rather than letterboxes, because a
+           band of panel above and below a world reads as a fault in the
+           picture. See `starterSection` in js/build-panel.js, which is what
+           puts a world's own picture on its card. */
+        .dock-shapes[data-shape-row="starters"] .dock-shape {
+            max-width: none;
+            flex: 1 0 100%;
+            gap: 5px;
+            padding: 5px;
+            font-size: 10px;
+            letter-spacing: 1px;
+        }
+
+        .dock-shapes[data-shape-row="starters"] .dock-shape img {
+            height: 90px;
+            object-fit: cover;
+            border-radius: 4px;
         }
 
         /* A card: a tile with no icon, its name alone - Insert Runway's
@@ -2771,6 +2839,8 @@
             <ul id="builder-settings-view"></ul>
             <h3>SNAPPING</h3>
             <ul id="builder-settings-snap"></ul>
+            <h3>TOOL KEYS</h3>
+            <ul id="builder-settings-keys"></ul>
             <ul id="builder-settings-end"></ul>
             <small>W/S OR &uarr;/&darr; TO SELECT &middot; A/D OR &larr;/&rarr; TO ADJUST &middot; ENTER OR CLICK TO CHOOSE &middot; ESC OR O TO CLOSE</small>
         </div>

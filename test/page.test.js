@@ -3826,7 +3826,12 @@ test('a held key moves the view by the frame, and leaving lets go of it', () => 
         'with the camera kept above the ground under it');
 
     assert.match(mainSource, /window\.addEventListener\('keyup', \(e\) => \{\s*this\.buildKeys\.delete\(e\.code\);/);
-    assert.match(mainSource, /window\.addEventListener\('blur', \(\) => this\.buildKeys\.clear\(\)\);/);
+    // The window losing the keys lets go of both holds a key can be in the
+    // middle of: the moves, and the one that reaches Select. A release made
+    // behind another window never arrives, so a hold left standing here is a
+    // canvas stuck on Select with no key down.
+    assert.match(mainSource,
+        /window\.addEventListener\('blur', \(\) => \{\s*this\.buildKeys\.clear\(\);\s*this\.letSelectGo\(\);\s*\}\);/);
 
     const leaving = methodBody(mainSource, 'leaveBuilder');
     assert.match(leaving, /this\.endCanvasDrag\(\);\s*this\.buildKeys\.clear\(\);/,
@@ -4526,14 +4531,43 @@ test('every label the dock can write fits the column a finger is given', () => {
         `the longest label clears the column by ${Math.round((column - width) * 100) / 100} px, `
       + 'which is what makes a range added later safe without a reading');
 
-    // What is not covered, recorded rather than left to be rediscovered: under
-    // a mouse the label is the row's 130 px column, and the 19 character pair
-    // is 144.4 px, so it reads as two lines there. That is the older half of
-    // the defect and is queued on its own; this line fails if it is fixed,
-    // which is the prompt to close that item.
-    assert.ok(width > labelColumn(),
-        `${longest.text} fits the ${labelColumn()} px column a mouse leaves, so the mouse half is `
-      + 'settled and this test should now hold the label against that column too');
+    // Under a mouse the label keeps the row's own column, and the 19 character
+    // pair is wider than it, so both read as two lines there. That was weighed
+    // on 12.08.2026 and kept - the comment over the base `.dock-row` rule
+    // carries the reasoning and the two ways it refused - so these lines hold
+    // the decision rather than count down to a fix. Named, because a third
+    // label joining the pair is a different state from the one that was
+    // decided and should be read again rather than pass quietly.
+    const mouse = labelColumn();
+    const over = labels.filter(entry => entry.text.length * LABEL_PER_CHARACTER > mouse)
+        .map(entry => entry.text).sort();
+    assert.deepStrictEqual(over, ['BUILDING HEIGHT MAX', 'BUILDING HEIGHT MIN'],
+        `the ${mouse} px column a mouse leaves holds every label but the town element's pair`);
+    assert.ok(width > mouse,
+        `${longest.text} is ${Math.round(width * 100) / 100} px against that ${mouse} px column, `
+      + 'which is the wrap the comment over the rule describes');
+
+    // A wrap is only acceptable while the label is read in full, so what makes
+    // the decision defensible is that nothing takes the second line away.
+    // `white-space: nowrap`, a fixed height on the row or an `overflow` of its
+    // own would each leave the same two labels cut off instead, and would read
+    // in the stylesheet exactly like the rule that works.
+    const base = declarations(indexHtml, '.dock-row');
+    assert.strictEqual(base.get('white-space'), undefined,
+        'a row holding its label to one line would cut the pair rather than wrap it');
+    assert.strictEqual(base.get('height'), undefined,
+        'and a fixed height would clip the second line the row grows for');
+    assert.strictEqual(base.get('overflow'), undefined, 'and an overflow of its own would hide it');
+
+    const labelRules = styleRules(indexHtml)
+        .filter(rule => rule.selectors.some(selector => selector.includes('.dock-label')));
+    assert.ok(labelRules.length >= 2, `${labelRules.length} label rules is too few to be the whole of them`);
+    for (const rule of labelRules) {
+        assert.doesNotMatch(rule.body, /white-space:\s*nowrap/,
+            `${rule.selectors.join(', ')} holds a label to one line, which cuts the pair above`);
+        assert.doesNotMatch(rule.body, /text-overflow:/,
+            `${rule.selectors.join(', ')} cuts a label off rather than letting it wrap`);
+    }
 });
 
 /**
@@ -5163,8 +5197,17 @@ test('a handle writes nothing until its press has travelled further than a click
 test('each tile carries its tool\'s mark as an image, and its name where a pointer and a reader find it', () => {
     const drawn = methodBody(mainSource, 'drawPalette');
     assert.match(drawn, /tile\.append\(markImage\(toolMark\(tool\.id\)\)\);/);
-    assert.match(drawn, /tile\.setAttribute\('aria-label', toolName\(tool\.id\)\);/);
-    assert.match(drawn, /tile\.title = `\$\{toolName\(tool\.id\)\} - \$\{tool\.hint\}`;/);
+    // The name, and the key the tool is chosen on beside it - on both, so a
+    // pointer resting on the tile and a screen reader are told the same thing.
+    // The key comes from the settings rather than from the declaration, so a
+    // key moved there is a tile that says the key it is on now, and a tool
+    // with none is named as it always was.
+    assert.match(drawn, /const tools = builderToolKeys\(this\.builderSettings\);\s*const keyed = tools\.on \? tools\.keys : \{\};/,
+        'and nothing at all while the switch for them is off');
+    assert.match(drawn, /const key = keyed\[tool\.id\];/);
+    assert.match(drawn, /const named = key == null \? toolName\(tool\.id\) : `\$\{toolName\(tool\.id\)\} \(\$\{keyLabel\(key\)\}\)`;/);
+    assert.match(drawn, /tile\.setAttribute\('aria-label', named\);/);
+    assert.match(drawn, /tile\.title = `\$\{named\} - \$\{tool\.hint\}`;/);
     const tiles = drawn.slice(drawn.indexOf('} else {'));
     assert.doesNotMatch(tiles, /tile\.textContent/, 'the name moved off the face of the tile onto its title and label');
     assert.equal((drawn.match(/tile\.textContent/g) ?? []).length, 1, 'the one face carrying words is the bar\'s, which its words are');
@@ -5359,10 +5402,16 @@ test('a combined selection is traced once and kept, not traced every frame', () 
 test('alt is the builder\'s on a canvas, pressed and let go, so the window\'s menu never takes the focus from it', () => {
     assert.match(mainSource, /const CANVAS_SWALLOWED_KEYS = \['AltLeft', 'AltRight'\];/);
     const key = methodBody(mainSource, 'onBuilderKey');
-    assert.match(key, /^\{\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(buildModeDrawing\(this\.builder\) && CANVAS_SWALLOWED_KEYS\.includes\(e\.code\)\) \{\s*e\.preventDefault\(\);\s*return;/,
-        'ahead of everything else the builder reads');
-    assert.match(mainSource, /this\.buildKeys\.delete\(e\.code\);\s*if \(buildModeDrawing\(this\.builder\) && CANVAS_SWALLOWED_KEYS\.includes\(e\.code\)\) e\.preventDefault\(\);/,
-        'and on the way back up, where some browsers act on it');
+    // Ahead of everything the builder reads but the hold that reaches Select,
+    // which has to come first because `AltLeft` is one of the swallowed keys
+    // and this branch returns: a pilot who moved the hold onto `ALT` would
+    // otherwise have a key that did nothing at all.
+    assert.match(key, /^\{\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(this\.pressHoldsSelect\(e\)\) return;\s*this\.letSelectGo\(\);/,
+        'the hold read first, and every other key ending it');
+    assert.match(key, /this\.letSelectGo\(\);\s*\n\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(buildModeDrawing\(this\.builder\) && CANVAS_SWALLOWED_KEYS\.includes\(e\.code\)\) \{\s*e\.preventDefault\(\);\s*return;/,
+        'and the swallow next, ahead of everything else the builder reads');
+    assert.match(mainSource, /this\.buildKeys\.delete\(e\.code\);\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(isSelectHoldKey\(e\.code, builderSelectHold\(this\.builderSettings\)\.key\)\) this\.letSelectGo\(\);\s*if \(buildModeDrawing\(this\.builder\) && CANVAS_SWALLOWED_KEYS\.includes\(e\.code\)\) e\.preventDefault\(\);/,
+        'and on the way back up, where some browsers act on it - and where the hold is let go of');
 });
 
 // --- The cover tool ----------------------------------------------------------------
@@ -5732,6 +5781,60 @@ test('a pan from inside a tool holds the camera, and letting it go puts the tool
         'a shape drawn a click at a time waits, not reaching out to a pointer that is panning');
 });
 
+/**
+ * The two ways a canvas reaches a tool without a press on the palette. Both
+ * read their keys off the builder's settings rather than off the declaration,
+ * and both go through the answers that were already there - the hold through
+ * `holdSelect`, which leaves `state.tool` alone, and a tool's key through the
+ * tile's own click. What is held here is the wiring: the order the hold is read
+ * in, the release on every route a release can come from, and the two refusals
+ * that keep a key from doing something a pilot cannot see coming.
+ */
+test('a key held reaches Select, and a tool\'s own key chooses it, on the keys the settings have now', () => {
+    const held = methodBody(mainSource, 'pressHoldsSelect');
+    assert.match(held, /const \{ on, key \} = builderSelectHold\(this\.builderSettings\);/,
+        'the switch and the key as the settings have them');
+    assert.match(held, /if \(!on \|\| !isSelectHoldKey\(e\.code, key\) \|\| !buildModeDrawing\(this\.builder\)\) return false;/);
+    assert.match(held, /if \(CANVAS_SWALLOWED_KEYS\.includes\(e\.code\)\) e\.preventDefault\(\);/,
+        'and `alt` kept from the window\'s menu, as the swallow below would have');
+    assert.match(held, /const drawing = this\.canvasDrag \|\| this\.gumballDrag \|\| this\.lassoDrawing \|\| this\.strokeDrawing \|\| this\.marquee;/);
+    assert.match(held, /if \(!drawing && holdSelect\(this\.builder\)\) \{\s*this\.renderer\.domElement\.style\.cursor = this\.canvasCursor\(\);\s*this\.syncOverlays\(\);/,
+        'no hold in the middle of a gesture the drag already reads the live tool for');
+
+    const go = methodBody(mainSource, 'letSelectGo');
+    assert.match(go, /if \(releaseSelect\(this\.builder\) == null\) return false;/);
+    assert.match(go, /this\.renderer\.domElement\.style\.cursor = this\.canvasCursor\(\);/, 'the cursor follows whichever is live');
+
+    // Every route a release can arrive by, so a hold can never be left
+    // standing with no key down: the key coming up, another key going down, a
+    // question opening, and the window losing the keys.
+    assert.match(methodBody(mainSource, 'onBuilderKey'), /if \(this\.pressHoldsSelect\(e\)\) return;\s*this\.letSelectGo\(\);/);
+    assert.match(methodBody(mainSource, 'confirmOpened'), /releaseSelect\(this\.builder\);/);
+    assert.match(mainSource, /if \(isSelectHoldKey\(e\.code, builderSelectHold\(this\.builderSettings\)\.key\)\) this\.letSelectGo\(\);/);
+    assert.match(mainSource, /window\.addEventListener\('blur', \(\) => \{\s*this\.buildKeys\.clear\(\);\s*this\.letSelectGo\(\);/);
+
+    const chooses = methodBody(mainSource, 'pressChoosesTool');
+    assert.match(chooses, /if \(e\.ctrlKey \|\| e\.metaKey \|\| e\.shiftKey \|\| e\.altKey \|\| e\.repeat\) return false;/,
+        'the key alone - the canvas reads four of its own with Ctrl, and the hold reads the modifiers');
+    assert.match(chooses, /const \{ on, keys \} = builderToolKeys\(this\.builderSettings\);/);
+    assert.match(chooses, /const id = toolForKey\(e\.code, keys\);/);
+    assert.match(chooses, /if \(id == null \|\| editPending\(this\.builder\)\) return false;/,
+        'and nothing with an edit in hand, which a tool change would open a question about');
+    assert.match(chooses, /this\.onPaletteClick\(id\);/, 'through the tile\'s own answer, so the two cannot disagree');
+
+    // Read last of the canvas's keys, after the history's combinations.
+    const keyed = methodBody(mainSource, 'onBuilderKey');
+    assert.ok(keyed.indexOf('this.pressChoosesTool(e)') > keyed.indexOf('const step = historyKey(e);'),
+        'a tool\'s key is read after everything the canvas already answered to');
+
+    // A key moved, or either switch turned over, redraws the two places a key
+    // is written: the tiles and the control list.
+    assert.match(methodBody(mainSource, 'applyBuilderSettings'),
+        /this\.drawPalette\(\);\s*this\.drawBuildHelp\(\);/);
+    assert.match(methodBody(mainSource, 'builderKeys'),
+        /return \{ hold: builderSelectHold\(this\.builderSettings\), tools: builderToolKeys\(this\.builderSettings\) \};/);
+});
+
 // --- The builder's settings ------------------------------------------------------------
 
 test('the builder\'s settings are a card on a layer of its own, its headings in the order the cursor walks', () => {
@@ -5742,9 +5845,10 @@ test('the builder\'s settings are a card on a layer of its own, its headings in 
     assert.deepEqual(drawn, [
         ['AUTO ACCEPT', 'builder-settings-auto'],
         ['VIEW', 'builder-settings-view'],
-        ['SNAPPING', 'builder-settings-snap']
+        ['SNAPPING', 'builder-settings-snap'],
+        ['TOOL KEYS', 'builder-settings-keys']
     ]);
-    assert.match(layer, /<ul id="builder-settings-snap"><\/ul>\s*<ul id="builder-settings-end"><\/ul>/, 'the reset and the way out under no heading, last');
+    assert.match(layer, /<ul id="builder-settings-keys"><\/ul>\s*<ul id="builder-settings-end"><\/ul>/, 'the reset and the way out under no heading, last');
 
     // Modal over a canvas: a layer over the palette and the dock, under the confirms.
     const css = indexHtml.slice(indexHtml.indexOf('#builder-settings {'), indexHtml.indexOf('}', indexHtml.indexOf('#builder-settings {')));
@@ -5864,10 +5968,15 @@ test('while a canvas is open the aircraft is neither flown nor measured against 
 
 // --- Saving and loading a world ----------------------------------------------------------
 
-test('the settings draw the two file rows under the worlds, and keep them off the options', () => {
+test('the settings draw the two file rows and the shipped worlds under the worlds, and keep them off the options', () => {
     const menus = methodBody(mainSource, 'constructor') ?? mainSource;
-    assert.match(mainSource, /document\.getElementById\('settings-menu'\), this\.settingsState,\s*entry => entry\.kind === ENVIRONMENT_ENTRY \|\| entry\.group === FILE_GROUP/);
-    assert.match(mainSource, /entry => entry\.kind !== ENVIRONMENT_ENTRY && entry\.group !== START_GROUP && entry\.group !== BUILDER_GROUP && entry\.group !== FILE_GROUP/);
+    // A shipped world is a world: it belongs in the list of worlds that can be
+    // flown rather than among the options. It carries no group - the groups
+    // are headings and it is drawn under the one the presets are - so both
+    // filters name its kind, and a filter that forgot it would draw it under
+    // OPTIONS rather than not at all.
+    assert.match(mainSource, /document\.getElementById\('settings-menu'\), this\.settingsState,\s*entry => entry\.kind === ENVIRONMENT_ENTRY \|\| entry\.kind === STARTER_ENTRY \|\| entry\.group === FILE_GROUP/);
+    assert.match(mainSource, /entry => entry\.kind !== ENVIRONMENT_ENTRY && entry\.kind !== STARTER_ENTRY\s*&& entry\.group !== START_GROUP && entry\.group !== BUILDER_GROUP && entry\.group !== FILE_GROUP/);
     assert.ok(menus);
 });
 
@@ -5884,7 +5993,8 @@ test('the world a file brought is read before the settings, and kept on the edit
 test('the panel is put on the worlds it lists each time it opens, the file rows only off a game mode', () => {
     assert.match(methodBody(mainSource, 'openSettingsPanel'), /openSettings\(this\.settings\);\s*setFileNotice\(this\.settings, null, null\);\s*this\.refreshSettingsWorlds\(\);\s*resetSelection\(this\.settingsState\);/);
     const refresh = methodBody(mainSource, 'refreshSettingsWorlds');
-    assert.match(refresh, /setSettingsWorlds\(this\.settings, \{ loaded: loadedWorldEntry\(this\.loadedWorld\), files: !runningMode\(this\.run\) \}\);/);
+    assert.match(refresh, /setSettingsWorlds\(this\.settings, \{\s*loaded: loadedWorldEntry\(this\.loadedWorld\), files: !runningMode\(this\.run\), starters: this\.starters\s*\}\);/,
+        'the worlds it lists: the one a file brought, and the ones the simulator ships');
     assert.match(refresh, /setMenuEntries\(this\.settingsState, this\.settings\.entries\);/);
     assert.match(refresh, /menu\.rebuild\(this\.settingsState\);/, 'every list drawn again from the entries made');
 });
@@ -5915,11 +6025,20 @@ test('the loaded world chosen is kept on the editor as a build and flown as a ne
 });
 
 test('a file loaded from the settings is kept, chosen and said; one refused is said and changes nothing', () => {
-    const load = methodBody(mainSource, 'loadEnvironmentFromSettings');
+    // A file the pilot chose and a world the simulator ships are adopted
+    // through the one call, so the two can never come to be loaded
+    // differently - the row the outcome is written under is the whole of what
+    // the two presses differ by.
+    assert.match(methodBody(mainSource, 'loadEnvironmentFromSettings'),
+        /await this\.adoptChosenWorld\(await this\.chooseEnvironmentFile\(\), LOAD_ENVIRONMENT_ID\);/);
+    assert.match(methodBody(mainSource, 'loadStarterFromSettings'),
+        /await this\.adoptChosenWorld\(await this\.fetchStarterWorld\(world\), row\);/);
+
+    const load = methodBody(mainSource, 'adoptChosenWorld');
     const refused = load.indexOf('if (chosen.refused) {');
     const adopt = load.indexOf('this.adoptLoadedWorld(chosen.loaded)');
     assert.ok(refused >= 0 && refused < adopt, 'refused before anything is kept');
-    assert.match(load, /setFileNotice\(this\.settings, LOAD_ENVIRONMENT_ID, `could not load \$\{chosen\.name\}: \$\{chosen\.refused\}`, \{ refused: true \}\);\s*this\.syncOverlays\(\);\s*return;/);
+    assert.match(load, /setFileNotice\(this\.settings, row, `could not load \$\{chosen\.name\}: \$\{chosen\.refused\}`, \{ refused: true \}\);\s*this\.syncOverlays\(\);\s*return;/);
     assert.match(load, /const kept = this\.adoptLoadedWorld\(chosen\.loaded\);\s*this\.chooseLoaded\(\);/);
     assert.match(methodBody(mainSource, 'adoptLoadedWorld'), /const kept = writeLoadedWorld\(defaultStorage\(\), loaded\.text\);\s*this\.refreshSettingsWorlds\(\);/);
 
@@ -5946,8 +6065,15 @@ test('SAVE / LOAD\'s answers save the canvas under its name, and load through th
     assert.match(methodBody(mainSource, 'saveEnvironmentFromBuilder'), /const name = cleanName\(saveName\(this\.builder\)\) \|\| defaultEnvironmentName\(world\.environment\);/);
     assert.match(methodBody(mainSource, 'loadEnvironmentFromBuilder'),
         /const asked = requestLoad\(this\.builder\);\s*if \(asked\?\.confirm\) this\.confirmOpened\(\);\s*else if \(asked\?\.load\) this\.loadIntoCanvas\(\);/);
-    assert.match(methodBody(mainSource, 'answerBuildConfirm'), /\} else if \(answered\.load\) \{[\s\S]*?this\.loadIntoCanvas\(\);/,
-        'YES on REPLACE THE BUILT WORLD is the press the file dialog opens from');
+    assert.match(methodBody(mainSource, 'answerBuildConfirm'), /\} else if \(answered\.load\) \{[\s\S]*?this\.loadIntoCanvas\(answered\.starter\);/,
+        'YES on REPLACE THE BUILT WORLD is the press a file dialog opens from - or, for a shipped world, the press it is fetched from');
+
+    // LOAD STARTER asks the same question through the same call, carrying the
+    // world the card chose, so the two ways into a canvas cannot come to ask
+    // different things.
+    assert.match(action, /if \(id === DOCK_LOAD_STARTER\.id\) \{\s*this\.loadStarterFromBuilder\(\);\s*return;\s*\}/);
+    assert.match(methodBody(mainSource, 'loadStarterFromBuilder'),
+        /const world = chosenStarterWorld\(this\.builder\);\s*if \(world == null\) return;\s*const asked = requestLoad\(this\.builder, world\.id\);/);
 
     const into = methodBody(mainSource, 'loadIntoCanvas');
     const refused = into.indexOf('if (chosen.refused) {');

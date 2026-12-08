@@ -27,6 +27,7 @@ import { DEFAULT_PRECIPITATION } from './weather-math.js';
 import {
     typedCharacter, startsTypedValue, readTypedKey, typedValueLabel
 } from './typed-value.js';
+import { starterRowWorld, starterRowId, starterWorldEntry } from './starter-worlds.js';
 
 export { isEnvironmentId } from './environment/presets.js';
 
@@ -80,6 +81,9 @@ export const SAVE_ENVIRONMENT_NOTE  = 'write the world as it would be flown to a
 // simply on or off, a screen it opens, a file it reads or writes, or the way
 // out.
 export const ENVIRONMENT_ENTRY = 'environment';
+// A world the simulator ships, listed with the worlds and read like a file
+// row: pressing it fetches and loads the world rather than setting a value.
+export const STARTER_ENTRY     = 'starter';
 export const OPTION_ENTRY      = 'option';
 export const CHOICE_ENTRY      = 'choice';
 export const TOGGLE_ENTRY      = 'toggle';
@@ -407,13 +411,23 @@ function optionEntries(option, options) {
  * filtered by group: a row drawn under the options while it is walked after
  * the builder's would be drawn above a row it comes after.
  */
-export function settingsEntries(environments = ENVIRONMENTS, options = SETTINGS_OPTIONS, { loaded = null, files = true } = {}) {
+export function settingsEntries(environments = ENVIRONMENTS, options = SETTINGS_OPTIONS, { loaded = null, files = true, starters = [] } = {}) {
     return [
         ...environments.map(environment => ({
             kind: ENVIRONMENT_ENTRY,
             id: environment.id,
             label: environment.label,
             note: environment.description,
+            current: false
+        })),
+        // The worlds the simulator ships, after the presets they were built
+        // on: a row each, under its own name, with the line that says what it
+        // is. Pressing one loads it, which is the same thing LOAD ENVIRONMENT
+        // does with a file the pilot chose - so the row that reads as current
+        // afterwards is the world a file brought, which this then is.
+        ...(starters ?? []).map(world => ({
+            kind: STARTER_ENTRY,
+            ...starterWorldEntry(world),
             current: false
         })),
         // The world a file brought, after the presets, under its own name.
@@ -487,6 +501,10 @@ export function createSettingsState(storage = null, environments = ENVIRONMENTS,
         // whether the two file rows are on the panel. See `setSettingsWorlds`.
         loaded: worlds.loaded ?? null,
         files: worlds.files !== false,
+        // The worlds the simulator ships, handed in from the page that fetched
+        // the folder's list. Empty where the folder could not be reached,
+        // which simply leaves the list the presets it always had.
+        starters: Array.isArray(worlds.starters) ? [...worlds.starters] : [],
         // Whether the world flown on the chosen preset is a build kept on it
         // rather than the preset as it is. Written where that row's note goes,
         // and what makes a second press of the row the way back. See
@@ -514,7 +532,8 @@ export function createSettingsState(storage = null, environments = ENVIRONMENTS,
         // a panel that opened half way through a figure would read the first
         // digit pressed at it as the rest of one.
         typing: null,
-        entries: settingsEntries(environments, options, { loaded: worlds.loaded ?? null, files: worlds.files !== false })
+        entries: settingsEntries(environments, options,
+            { loaded: worlds.loaded ?? null, files: worlds.files !== false, starters: worlds.starters ?? [] })
     };
 
     // A world chosen last session that the browser no longer keeps is no
@@ -533,10 +552,12 @@ export function createSettingsState(storage = null, environments = ENVIRONMENTS,
  *
  * With no loaded world, the choice of one goes back to the preset beside it.
  */
-export function setSettingsWorlds(state, { loaded = state.loaded, files = state.files } = {}) {
+export function setSettingsWorlds(state, { loaded = state.loaded, files = state.files, starters = state.starters } = {}) {
     state.loaded = loaded ?? null;
     state.files = files !== false;
-    state.entries = settingsEntries(state.environments ?? ENVIRONMENTS, state.options ?? SETTINGS_OPTIONS, { loaded: state.loaded, files: state.files });
+    state.starters = Array.isArray(starters) ? [...starters] : [];
+    state.entries = settingsEntries(state.environments ?? ENVIRONMENTS, state.options ?? SETTINGS_OPTIONS,
+        { loaded: state.loaded, files: state.files, starters: state.starters });
     if (state.loaded == null && state.values.loaded) {
         state.values.loaded = false;
         writeSettings(state.storage, state.values);
@@ -782,6 +803,17 @@ export function syncSettingsEntries(state) {
             entry.refused = notice?.refused === true;
         }
 
+        // A shipped world's row reads what pressing it came to in the same
+        // place, and the line that says what the world is the rest of the
+        // time: pressing it fetches and reads a file, so it can be refused,
+        // and a refusal nobody reads is a press that looks like nothing.
+        if (entry.kind === STARTER_ENTRY) {
+            const notice = state.fileNotice?.id === entry.id ? state.fileNotice : null;
+            const world = (state.starters ?? []).find(each => starterRowId(each.id) === entry.id);
+            entry.note = notice ? notice.text : world?.note ?? entry.note;
+            entry.refused = notice?.refused === true;
+        }
+
         if (entry.kind === OPTION_ENTRY) {
             entry.locked = optionHeld(state, entry.id);
             entry.note = startFieldHeld(state, entry.id) ? HELD_START_NOTE
@@ -972,6 +1004,11 @@ export function chooseSetting(state, id, step = 1) {
     if (id === LOAD_ENVIRONMENT_ID || id === SAVE_ENVIRONMENT_ID) {
         return settingsEntry(state, id) ? id : null;
     }
+
+    // A shipped world answers as itself, the way a file row does: what it
+    // asks for happens outside the panel - the world is fetched and read -
+    // and the panel stays open for what that comes to.
+    if (starterRowWorld(id) != null) return settingsEntry(state, id) ? id : null;
 
     // The world a file brought: chosen, or already the one being flown.
     if (id === LOADED_ENVIRONMENT_ID) {

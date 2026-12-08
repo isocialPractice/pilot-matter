@@ -6,7 +6,7 @@
  */
 
 import { DEFAULT_BINDINGS, keyLabel, UNBOUND_LABEL } from './key-bindings.js';
-import { CANVAS_LEAVE_KEYS } from './build-mode.js';
+import { CANVAS_LEAVE_KEYS, DEFAULT_SELECT_HOLD, selectHoldModifier } from './build-mode.js';
 import {
     CAMERA_GESTURES, CAMERA_ORBIT, CAMERA_PAN, BUILD_MOVE_KEYS, REFRAME_KEYS, FRAME_KEYS
 } from './build-camera.js';
@@ -15,7 +15,7 @@ import { COPY_COMBOS, PASTE_COMBOS, ERASE_SELECTION_KEYS } from './build-select.
 import { PHOTO_KEY } from './photo.js';
 import { MENU_SELECT_KEYS } from './menu.js';
 import { SETTINGS_OPEN_KEYS } from './settings.js';
-import { SELECT_TOOL, BUILD_TOOLS, isBuiltTool, isCoverTool, toolName } from './build-tools.js';
+import { SELECT_TOOL, BUILD_TOOLS, isBuiltTool, isCoverTool, toolName, toolKeys } from './build-tools.js';
 
 export const HELP_KEY = 'KeyH';
 
@@ -170,6 +170,12 @@ export const BUILD_HELP_ROWS = Object.freeze([
         { id: 'extrude-cut',  label: 'Cut a Shape From the Region', drag: 'extrude', held: 'Alt' },
         { id: 'extrude-surface', label: 'Choose the Top or the Wall to Colour', click: 'extrude' }
     ] : []),
+    // Reaching a tool without pointing at its tile: the hold that borrows
+    // Select, and each tool's own key. A row for each tool rather than one row
+    // naming fourteen keys, because the list is read a line at a time and a
+    // pilot looking for one tool's key should find a line about that tool.
+    { id: 'select-hold', label: 'Reach Select, and Go Back on the Release', hold: true },
+    ...toolKeys().map(entry => ({ id: `tool-${entry.id}`, label: `Choose ${toolName(entry.id)}`, tool: entry.id })),
     { id: 'deselect', label: 'Offer Deselect, on the Selection', rightClick: true },
     { id: 'handle',  label: 'Move or Shape What Is in Hand', handle: true },
     { id: 'leave',   label: 'Accept Edits or Save and Exit', keys: [CANVAS_LEAVE_KEYS] },
@@ -220,16 +226,53 @@ function forTools(tools) {
 }
 
 /**
+ * The keys a canvas reaches a tool on as the palette shipped them, with both
+ * switches on: what the list is written from until a pilot moves one on the
+ * builder's settings, and what the docs and the cheat sheets carry.
+ *
+ * It is the same division the flight's rows are under - `helpRowLines` is
+ * written from `DEFAULT_BINDINGS` and handed the pilot's own - and for the same
+ * reason: a list that went on naming the keys the builder shipped with would be
+ * the one thing on screen contradicting the screen that moved them.
+ *
+ * The keys themselves are read off the tools rather than written out, so a tool
+ * added to the palette is a row here with its own key in it.
+ */
+export const DEFAULT_BUILD_KEYS = Object.freeze({
+    hold:  Object.freeze({ on: true, key: DEFAULT_SELECT_HOLD }),
+    tools: Object.freeze({
+        on: true,
+        keys: Object.freeze(Object.fromEntries(toolKeys().map(entry => [entry.id, entry.key])))
+    })
+});
+
+/**
  * The builder's list, as the lines it is written on screen, in its order: each
  * line's `input` and `action`, and the two as the `text` the list reads -
  * which is what the docs and the cheat sheets carry, cell by cell, and are
  * held to.
+ *
+ * `keys` is where the tool keys stand now - `{ hold, tools }`, as
+ * `builderSelectHold` and `builderToolKeys` answer - so a key moved is a line
+ * that moves with it and a switch turned off is a line that goes. A row whose
+ * key is switched off is left out rather than drawn unbound: the flight's rows
+ * are a control that must be bound to something, and a key that chooses a tool
+ * is an extra way to reach a tile that is still there to be pressed.
  */
-export function buildHelpLines() {
-    return BUILD_HELP_ROWS.map(row => {
+export function buildHelpLines(keys = DEFAULT_BUILD_KEYS) {
+    const hold = keys?.hold ?? DEFAULT_BUILD_KEYS.hold;
+    const tools = keys?.tools ?? DEFAULT_BUILD_KEYS.tools;
+
+    return BUILD_HELP_ROWS.filter(row => {
+        if (row.hold === true) return hold.on !== false;
+        if (row.tool != null) return tools.on !== false && tools.keys?.[row.tool] != null;
+        return true;
+    }).map(row => {
         const input = row.keys ? keysText(row.keys)
             : row.combos ? combosText(row.combos)
             : row.presses ? pressText(row.presses)
+            : row.hold ? `Hold ${selectHoldModifier(hold.key)?.label ?? ''}`
+            : row.tool != null ? keyLabel(tools.keys[row.tool])
             : row.click ? `${row.held ? `${row.held}+` : ''}Click${forTools([row.click])}`
             : row.drag ? `${row.held ? `${row.held}+` : ''}Drag${forTools([row.drag].flat())}${row.then ? `, then ${row.then}` : ''}`
             : row.handle ? `${row.held ? `${row.held}+` : ''}Drag a Handle`

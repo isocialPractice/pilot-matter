@@ -19,7 +19,10 @@ import {
     createBuilderSettingsState, builderSettingsEntries, readBuilderSettings, writeBuilderSettings, defaultBuilderSettings,
     openBuilderSettings, closeBuilderSettings, builderSettingsShowing, builderSettingsFrom, chooseBuilderSetting,
     adjustBuilderSetting, resetBuilderSettings, builderAutoAccept, builderCameraSpeed, isMomentLocked,
-    isBuilderSettingsCloseKey, isBuilderSettingsOpenKey, builderSettingsEntry
+    isBuilderSettingsCloseKey, isBuilderSettingsOpenKey, builderSettingsEntry,
+    TOOL_KEYS_GROUP, TOOL_KEYS_HEADING, HOLD_SELECT_OPTION, SELECT_HOLD_KEY_OPTION, TOOL_KEYS_OPTION,
+    TOOL_KEY_OPTION_PREFIX, toolKeyOption, toolKeyOptionTool, builderSelectHold, builderToolKeys,
+    SELECT_HOLD_VALUES, TOOL_KEY_VALUES
 } from '../js/builder-settings.js';
 import {
     OPTION_ENTRY, TOGGLE_ENTRY, BACK_ENTRY, SETTINGS_OPEN_KEYS, TOGGLE_ON_MARK, TOGGLE_OFF_MARK,
@@ -27,8 +30,10 @@ import {
 } from '../js/settings.js';
 import {
     createBuildState, openBuildMode, beginCanvas, chooseBuildTool, layStroke, setAutoAccept, acceptDraft,
-    committedPlacements, BUILD_FROM_TITLE
+    committedPlacements, BUILD_FROM_TITLE,
+    DEFAULT_SELECT_HOLD, SELECT_HOLD_MODIFIERS, isSelectHoldKey
 } from '../js/build-mode.js';
+import { TOOL_KEY_POOL, toolKeys, buildTool } from '../js/build-tools.js';
 import { buildEnvironment, getEnvironment } from '../js/environment/presets.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -57,6 +62,13 @@ test('the rows come under their headings in the order the plan gives, each a kin
         [VIEW_GROUP, OPTION_ENTRY, 'CAMERA SPEED'],
         [SNAPPING_GROUP, OPTION_ENTRY, 'GRID SIZE'],
         [SNAPPING_GROUP, OPTION_ENTRY, 'ANGLE SIZE'],
+        [TOOL_KEYS_GROUP, TOGGLE_ENTRY, 'HOLD FOR SELECT'],
+        [TOOL_KEYS_GROUP, OPTION_ENTRY, 'HOLD KEY'],
+        [TOOL_KEYS_GROUP, TOGGLE_ENTRY, 'A KEY FOR EACH TOOL'],
+        // A row for each tool that carries a key, in the palette's own order,
+        // read off the tools rather than written out: a tool added to the
+        // palette brings its key and so brings its row.
+        ...toolKeys().map(entry => [TOOL_KEYS_GROUP, OPTION_ENTRY, buildTool(entry.id).label]),
         [BUILDER_END_GROUP, ACTION_ENTRY, 'RESET TO DEFAULTS'],
         [BUILDER_END_GROUP, BACK_ENTRY, 'BACK']
     ]);
@@ -64,8 +76,11 @@ test('the rows come under their headings in the order the plan gives, each a kin
     assert.deepEqual(defaultBuilderSettings(), {
         [AUTO_ACCEPT_ALL_OPTION]: false, [AUTO_ACCEPT_DRAW_OPTION]: false, [AUTO_ACCEPT_EXIT_OPTION]: false,
         [AUTO_ACCEPT_TOOL_OPTION]: false, [CAMERA_SPEED_OPTION]: 1,
-        [GRID_SIZE_OPTION]: 10, [SNAP_ANGLE_OPTION]: 15
-    }, 'every box off, the camera at its own speed, and the snaps at 10 metres and 15 degrees');
+        [GRID_SIZE_OPTION]: 10, [SNAP_ANGLE_OPTION]: 15,
+        [HOLD_SELECT_OPTION]: true, [SELECT_HOLD_KEY_OPTION]: DEFAULT_SELECT_HOLD, [TOOL_KEYS_OPTION]: true,
+        ...Object.fromEntries(toolKeys().map(entry => [toolKeyOption(entry.id), entry.key]))
+    }, 'every box off, the camera at its own speed, the snaps at 10 metres and 15 degrees, '
+     + 'and both ways to a tool on, each tool on the key the palette gave it');
     assert.deepEqual(CAMERA_SPEEDS.map(speed => [speed.value, speed.label]), [[0.5, 'SLOW'], [1, 'NORMAL'], [2, 'FAST']]);
     const ids = builderSettingsEntries().map(entry => entry.id);
     assert.equal(new Set(ids).size, ids.length, 'every row its own id');
@@ -157,7 +172,17 @@ test('RESET TO DEFAULTS puts every row back and writes it', () => {
     assert.equal(chooseBuilderSetting(state, RESET_BUILDER_SETTINGS_ID), RESET_BUILDER_SETTINGS_ID);
     assert.deepEqual(state.values, defaultBuilderSettings());
     assert.deepEqual(JSON.parse(storage.data[BUILDER_SETTINGS_STORAGE_KEY]), defaultBuilderSettings());
-    assert.ok(state.entries.filter(entry => entry.kind === TOGGLE_ENTRY).every(entry => entry.value === false && !entry.locked));
+    // Every box back on its own default and none of them held. Each box's own
+    // default rather than `false` for all of them: the auto accept moments
+    // start off and the two ways to a tool start on, so a line reading them all
+    // as off would pass only while every box on the screen was an auto accept
+    // box.
+    const boxes = state.entries.filter(entry => entry.kind === TOGGLE_ENTRY);
+    assert.ok(boxes.length > 4, `${boxes.length} boxes is too few to be the whole of them`);
+    for (const box of boxes) {
+        assert.equal(box.value, defaultBuilderSettings()[box.option], `${box.label} back where it started`);
+        assert.equal(box.locked, false, `${box.label} held by nothing`);
+    }
     assert.equal(resetBuilderSettings(state), false, 'nothing left to put back');
 });
 

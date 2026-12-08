@@ -258,6 +258,8 @@
 
 <p>Under the worlds, <code>LOAD ENVIRONMENT&hellip;</code> opens a saved environment file, whose world joins the list under its own name and is flown, and <code>SAVE ENVIRONMENT&hellip;</code> writes the world as it would be flown to <code>&lt;name&gt;.pilot-matter.json</code>. A refused file says why and changes nothing. The browser keeps the last world loaded across a reload. Neither row is offered while a game mode runs.</p>
 
+<p>The worlds the simulator ships are listed there too, between the five above and those two rows, each under its own name with a line saying what it is. Pressing one reads it from <code>worlds/</code> and flies it - which is what a file the pilot chose does, through the same call - and the row says what it came to, or why it was refused. They are on the builder's <code>SAVE / LOAD</code> dock as well, under <code>STARTER WORLDS</code>, each drawn as a picture of itself.</p>
+
 <h2 id="elements-cheat">Elements</h2>
 
 <div class="table-wrap">
@@ -309,6 +311,8 @@
         <tr><td>Click in Free Paint, with the eye dropper armed</td><td>Take the colour of the ground there as the brush's</td></tr>
         <tr><td>Drag, or a finger, in Erase</td><td>Take away the target under the stroke, from what was laid before it</td></tr>
         <tr><td><kbd>Alt</kbd> and drag in Erase</td><td>Put back what was erased</td></tr>
+        <tr><td>Hold <kbd>Ctrl</kbd> on a canvas</td><td>Reach Select without leaving the live tool: the panel, the lit tile and the cursor all follow it, the edit in hand is untouched, and the release puts the tool back. Any other key going down ends the hold, so <kbd>Ctrl</kbd>+<kbd>Z</kbd> is still an undo</td></tr>
+        <tr><td>A tool's own key, with no edit in hand</td><td>Make that tool live - <kbd>Q</kbd> Select, <kbd>B</kbd> Lasso, <kbd>U</kbd> Mountain, <kbd>G</kbd> Grass, <kbd>N</kbd> Sand, <kbd>T</kbd> Water, <kbd>K</kbd> Snow, <kbd>R</kbd> Runway, <kbd>I</kbd> Free Paint, <kbd>E</kbd> Erase, <kbd>X</kbd> Extrude, <kbd>J</kbd> Insert City, <kbd>1</kbd> Insert Plane, <kbd>2</kbd> <code>SAVE / LOAD</code> - each shown on its tile and movable on the builder's settings</td></tr>
         <tr><td>Right click on the selection</td><td>Open a popup carrying <code>DESELECT</code></td></tr>
         <tr><td>Drag, or a finger, in Extrude</td><td>Draw a shape into the region to lift, or within the selection</td></tr>
         <tr><td><kbd>Shift</kbd> and drag in Extrude</td><td>Add the shape to the region</td></tr>
@@ -366,6 +370,21 @@
         <tr><td>Shift+Drag (Extrude)</td><td>Add a Shape to the Region</td></tr>
         <tr><td>Alt+Drag (Extrude)</td><td>Cut a Shape From the Region</td></tr>
         <tr><td>Click (Extrude)</td><td>Choose the Top or the Wall to Colour</td></tr>
+        <tr><td>Hold CTRL</td><td>Reach Select, and Go Back on the Release</td></tr>
+        <tr><td>Q</td><td>Choose Select</td></tr>
+        <tr><td>B</td><td>Choose Lasso</td></tr>
+        <tr><td>U</td><td>Choose Mountain</td></tr>
+        <tr><td>G</td><td>Choose Grass</td></tr>
+        <tr><td>N</td><td>Choose Sand</td></tr>
+        <tr><td>T</td><td>Choose Water</td></tr>
+        <tr><td>K</td><td>Choose Snow</td></tr>
+        <tr><td>R</td><td>Choose Runway</td></tr>
+        <tr><td>I</td><td>Choose Free paint</td></tr>
+        <tr><td>E</td><td>Choose Erase</td></tr>
+        <tr><td>X</td><td>Choose Extrude</td></tr>
+        <tr><td>J</td><td>Choose Insert city</td></tr>
+        <tr><td>1</td><td>Choose Insert plane</td></tr>
+        <tr><td>2</td><td>Choose Save / load</td></tr>
         <tr><td>Right Click</td><td>Offer Deselect, on the Selection</td></tr>
         <tr><td>Drag a Handle</td><td>Move or Shape What Is in Hand</td></tr>
         <tr><td>Esc</td><td>Accept Edits or Save and Exit</td></tr>
@@ -408,11 +427,19 @@
         <tr><td><code>WHEN LEAVING</code></td><td>On, off</td><td>Off</td></tr>
         <tr><td><code>WHEN CHANGING TOOL</code></td><td>On, off</td><td>Off</td></tr>
         <tr><td><code>CAMERA SPEED</code></td><td><code>SLOW</code>, <code>NORMAL</code>, <code>FAST</code></td><td><code>NORMAL</code></td></tr>
+        <tr><td><code>GRID SIZE</code></td><td><code>5 M</code>, <code>10 M</code>, <code>25 M</code>, <code>50 M</code>, <code>100 M</code></td><td><code>10 M</code></td></tr>
+        <tr><td><code>ANGLE SIZE</code></td><td><code>5°</code>, <code>15°</code>, <code>30°</code>, <code>45°</code>, <code>90°</code></td><td><code>15°</code></td></tr>
+        <tr><td><code>HOLD FOR SELECT</code></td><td>On, off</td><td>On</td></tr>
+        <tr><td><code>HOLD KEY</code></td><td><code>CTRL</code>, <code>ALT</code>, <code>SHIFT</code></td><td><code>CTRL</code></td></tr>
+        <tr><td><code>A KEY FOR EACH TOOL</code></td><td>On, off</td><td>On</td></tr>
+        <tr><td>A row for each tool</td><td>Every key the palette may use</td><td>The key the tool shipped on</td></tr>
         <tr><td><code>RESET TO DEFAULTS</code></td><td>Puts every row back</td><td></td></tr>
     </tbody>
 </table>
 </div>
-<p>The four under <code>AUTO ACCEPT</code> are when a draft is kept without being asked about. <code>WHEN DRAWING AGAIN</code>: the next press that draws - a stroke begun, a mountain dropped, a runway placed, a shape begun over a lifted extrusion - keeps the draft in hand and starts a new one, joined to the stroke kept just before it when nothing about it changed, so a batch is still one placement; nothing is kept when a stroke is let go of, so the stroke just drawn can still be changed or cancelled. <code>WHEN LEAVING</code>: the way out keeps it and asks only <code>SAVE AND EXIT MODE</code>. <code>WHEN CHANGING TOOL</code>: another tool keeps it rather than asking <code>ACCEPT EDITS</code>. With <code>ALL</code> on the three read on and do not step; off, they are what they were. A pan never keeps anything. <code>CAMERA SPEED</code> scales the orbit, the pan and the wheel's zoom together.</p>
+<p>The four under <code>AUTO ACCEPT</code> are when a draft is kept without being asked about. <code>WHEN DRAWING AGAIN</code>: the next press that draws - a stroke begun, a mountain dropped, a runway placed, a shape begun over a lifted extrusion - keeps the draft in hand and starts a new one, joined to the stroke kept just before it when nothing about it changed, so a batch is still one placement; nothing is kept when a stroke is let go of, so the stroke just drawn can still be changed or cancelled. <code>WHEN LEAVING</code>: the way out keeps it and asks only <code>SAVE AND EXIT MODE</code>. <code>WHEN CHANGING TOOL</code>: another tool keeps it rather than asking <code>ACCEPT EDITS</code>. With <code>ALL</code> on the three read on and do not step; off, they are what they were. A pan never keeps anything. <code>CAMERA SPEED</code> scales the orbit, the pan and the wheel's zoom together. <code>GRID SIZE</code> and <code>ANGLE SIZE</code> are how far apart a snapped move and a snapped turn land, with <code>GRID</code> and <code>ANGLE</code> on the dock's bar.</p>
+
+<p>Under <code>TOOL KEYS</code> are the two ways a tool is reached without pointing at its tile. <code>HOLD FOR SELECT</code> and <code>HOLD KEY</code> are the key Select is borrowed on; <code>A KEY FOR EACH TOOL</code> and the row under it per tool are the key that makes each one live. A tool's row steps over every key the palette may use - the twelve letters nothing on a canvas or in the game already reads, and the ten digits - and walks past the keys its neighbours hold, so no two tools can come to share one. <code>ALT</code> or <code>SHIFT</code> for the hold costs the interrupted tool its own modified drag, both being read with a press on a canvas as well; <code>CTRL</code> is read only in combinations, and a combination is a second key going down, which is what ends the hold.</p>
 <p>Opened over a canvas the screen is modal and the live tool waits under it: nothing is kept or dropped, the draft is the draft when it closes, and a setting changed there applies from the next press.</p>
 
 <h2 id="element-editor-cheat">Element editor</h2>

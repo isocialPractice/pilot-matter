@@ -94,23 +94,30 @@ export const CITY_TOOL = 'city';
  * ground is built - see `js/environment/erase.js` - so its `element` is the
  * batch's type rather than one of the registry's. The three are the stroke
  * tools, and share every gesture.
+ *
+ * `key` is the key a canvas chooses the tool on, one of `TOOL_KEY_POOL`. It is
+ * declared here rather than in a table somewhere else so a tool added later
+ * brings its own, the way it brings its mark and its modes - and so the one
+ * place a tool is described is the one place its key can be read from. The
+ * accept tool has none: it is a way out rather than a mode, and `Escape`
+ * already asks to leave.
  */
 export const BUILD_TOOLS = Object.freeze([
-    { id: SELECT_TOOL, label: 'SELECT',          hint: 'Look around the canvas',                      mindsLasso: false, heading: 'SELECTION MODE' },
-    { id: 'lasso',     label: 'LASSO',           hint: 'Draw a region the tools below are clipped to', mindsLasso: false },
-    { id: 'mountain',  label: 'MOUNTAIN',        hint: 'Drop a mountain at a click',                  mindsLasso: true,  element: 'mountain', heading: 'BUILD MOUNTAINS', drops: true, derived: Object.freeze({ count: 1 }) },
-    { id: 'grass',     label: 'GRASS',           hint: 'Lay grass by dragging',                       mindsLasso: true,  element: 'grass', heading: 'BUILD GRASS', cover: true, starts: Object.freeze({ density: 0.5 }) },
-    { id: 'sand',      label: 'SAND',            hint: 'Lay sand by dragging',                        mindsLasso: true,  element: 'sand', heading: 'BUILD SAND', cover: true, starts: Object.freeze({ density: 0.5 }) },
-    { id: 'water',     label: 'WATER',           hint: 'Lay water by dragging',                       mindsLasso: true,  element: 'water', heading: 'BUILD WATER', cover: true, starts: Object.freeze({ density: 1 }) },
-    { id: 'snow',      label: 'SNOW',            hint: 'Lay snow by dragging',                        mindsLasso: true,  element: 'snow', heading: 'BUILD SNOW', cover: true, starts: Object.freeze({ density: 1 }) },
-    { id: 'runway',    label: 'RUNWAY',          hint: 'Place a runway or an airport',                mindsLasso: false, element: 'runway', heading: 'INSERT RUNWAY', modes: Object.freeze([mode('insert', 'asset', 'runway')]) },
-    { id: 'paint',     label: 'FREE PAINT',      hint: 'Brush a colour onto the ground',              mindsLasso: true,  element: 'paint', heading: 'FREE PAINT', paint: true },
-    { id: 'erase',     label: 'ERASE',           hint: 'Take an element away through a stroke',       mindsLasso: true,  element: ERASE_TYPE, heading: 'ERASE', erase: true },
-    { id: 'extrude',   label: 'EXTRUDE',         hint: 'Draw a shape and pull it up',                 mindsLasso: true,  element: 'extrude', heading: 'EXTRUDE SHAPE', extrudes: true },
-    { id: CITY_TOOL,   label: 'INSERT CITY',     hint: 'Place buildings, roads and parks',            mindsLasso: false, heading: 'INSERT CITY', modes: Object.freeze([mode('insert', 'asset', 'city')]) },
-    { id: PLANE_TOOL,  label: 'INSERT PLANE',    hint: 'Choose the plane, and where a flight starts', mindsLasso: false, heading: 'INSERT PLANE', modes: Object.freeze([mode('insert', 'asset', 'flight:plane'), mode('insert', 'config', 'flight:start-point')]) },
+    { id: SELECT_TOOL, label: 'SELECT',          hint: 'Look around the canvas',                      mindsLasso: false, key: 'KeyQ', heading: 'SELECTION MODE' },
+    { id: 'lasso',     label: 'LASSO',           hint: 'Draw a region the tools below are clipped to', mindsLasso: false, key: 'KeyB' },
+    { id: 'mountain',  label: 'MOUNTAIN',        hint: 'Drop a mountain at a click',                  mindsLasso: true,  key: 'KeyU', element: 'mountain', heading: 'BUILD MOUNTAINS', drops: true, derived: Object.freeze({ count: 1 }) },
+    { id: 'grass',     label: 'GRASS',           hint: 'Lay grass by dragging',                       mindsLasso: true,  key: 'KeyG', element: 'grass', heading: 'BUILD GRASS', cover: true, starts: Object.freeze({ density: 0.5 }) },
+    { id: 'sand',      label: 'SAND',            hint: 'Lay sand by dragging',                        mindsLasso: true,  key: 'KeyN', element: 'sand', heading: 'BUILD SAND', cover: true, starts: Object.freeze({ density: 0.5 }) },
+    { id: 'water',     label: 'WATER',           hint: 'Lay water by dragging',                       mindsLasso: true,  key: 'KeyT', element: 'water', heading: 'BUILD WATER', cover: true, starts: Object.freeze({ density: 1 }) },
+    { id: 'snow',      label: 'SNOW',            hint: 'Lay snow by dragging',                        mindsLasso: true,  key: 'KeyK', element: 'snow', heading: 'BUILD SNOW', cover: true, starts: Object.freeze({ density: 1 }) },
+    { id: 'runway',    label: 'RUNWAY',          hint: 'Place a runway or an airport',                mindsLasso: false, key: 'KeyR', element: 'runway', heading: 'INSERT RUNWAY', modes: Object.freeze([mode('insert', 'asset', 'runway')]) },
+    { id: 'paint',     label: 'FREE PAINT',      hint: 'Brush a colour onto the ground',              mindsLasso: true,  key: 'KeyI', element: 'paint', heading: 'FREE PAINT', paint: true },
+    { id: 'erase',     label: 'ERASE',           hint: 'Take an element away through a stroke',       mindsLasso: true,  key: 'KeyE', element: ERASE_TYPE, heading: 'ERASE', erase: true },
+    { id: 'extrude',   label: 'EXTRUDE',         hint: 'Draw a shape and pull it up',                 mindsLasso: true,  key: 'KeyX', element: 'extrude', heading: 'EXTRUDE SHAPE', extrudes: true },
+    { id: CITY_TOOL,   label: 'INSERT CITY',     hint: 'Place buildings, roads and parks',            mindsLasso: false, key: 'KeyJ', heading: 'INSERT CITY', modes: Object.freeze([mode('insert', 'asset', 'city')]) },
+    { id: PLANE_TOOL,  label: 'INSERT PLANE',    hint: 'Choose the plane, and where a flight starts', mindsLasso: false, key: 'Digit1', heading: 'INSERT PLANE', modes: Object.freeze([mode('insert', 'asset', 'flight:plane'), mode('insert', 'config', 'flight:start-point')]) },
     { id: ACCEPT_TOOL, label: 'ACCEPT AND EXIT', hint: 'Leave the builder (Esc)',                     mindsLasso: false },
-    { id: FILES_TOOL,  label: 'SAVE / LOAD',     hint: 'Save this world to a file, or load one',      mindsLasso: false, heading: 'SAVE / LOAD', bar: true, modes: Object.freeze([mode('save', 'data', 'file'), mode('load', 'data', 'file'), mode('load', 'data', 'asset')]) }
+    { id: FILES_TOOL,  label: 'SAVE / LOAD',     hint: 'Save this world to a file, or load one',      mindsLasso: false, key: 'Digit2', heading: 'SAVE / LOAD', bar: true, modes: Object.freeze([mode('save', 'data', 'file'), mode('load', 'data', 'file'), mode('load', 'data', 'asset')]) }
 ].map(tool => Object.freeze(tool)));
 
 /**
@@ -133,6 +140,88 @@ export function toolMark(id) {
 /** True for the bar drawn across the palette's foot rather than as a tile. */
 export function isPaletteBar(id) {
     return buildTool(id)?.bar === true;
+}
+
+/**
+ * The keys the palette may put a tool on: the letters and the digits that
+ * nothing a canvas or the game already reads answers to.
+ *
+ * Written out here rather than worked out from the modules that read those
+ * keys, and that is not a second copy of them. The keys a canvas answers to
+ * are gathered in `BUILD_HELP_ROWS` and the game's own in `reservedKeys()`,
+ * and both of those modules read this one - `js/controls-help.js` imports the
+ * tools for their names and their keys - so importing either from here is the
+ * cycle `js/reserved-keys.js` describes at length. What holds the pool to them
+ * instead is `test/tool-keys.test.js`, where every module may be imported
+ * freely: it derives the taken set from those two and fails the moment a key
+ * in this pool starts being read somewhere else.
+ *
+ * Fourteen letters are missing from it, and it is worth saying which and why,
+ * because the shortage is what decides the table above:
+ *
+ * - `W`, `A`, `S` and `D` move the view, `F` frames the selection, `H`
+ *   collapses the control list and `O` opens the builder's settings. Seven.
+ * - `L`, `M`, `P` and `C` are the game's own - the builder, mute, the pause and
+ *   the camera - and are read ahead of a canvas or beside it. Eleven.
+ * - `Z`, `Y` and `V` are the letters of the canvas's own combinations: `Ctrl+Z`
+ *   and `Ctrl+Y` step the history, `Ctrl+V` pastes, and `Ctrl+C` copies on the
+ *   `C` already counted. Bare, all three are free - a modified press is refused
+ *   by the reader and `historyKey` wants the modifier - so they are left out for
+ *   the pilot rather than for the code: a hand that misses `Ctrl` while meaning
+ *   to undo should not get a different tool for it, and the history is the
+ *   combination pressed most. Fourteen.
+ *
+ * `Escape`, `Enter`, `Space`, `Delete`, `Home`, the arrows and `F2` are not
+ * letters and are left out for the same reasons.
+ *
+ * Twelve letters for fourteen tools, so four of the table's keys have no letter
+ * of their own left in them and are named rather than derived: `B` for the band
+ * the lasso draws, `J` for Insert City, and `1` and `2` for Insert Plane and
+ * SAVE / LOAD - the two tiles reached once over a session rather than through a
+ * stroke, which is why they are the two that took digits.
+ *
+ * The other eight digits are in the pool and no tool starts on one. They are the
+ * room a key can be moved into on the builder's settings, which otherwise would
+ * have fourteen rows stepping over nothing at all.
+ */
+export const TOOL_KEY_POOL = Object.freeze([
+    'KeyB', 'KeyE', 'KeyG', 'KeyI', 'KeyJ', 'KeyK',
+    'KeyN', 'KeyQ', 'KeyR', 'KeyT', 'KeyU', 'KeyX',
+    'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5',
+    'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'
+]);
+
+/**
+ * The key a tool is chosen on, as the palette shipped it, or null for a tool
+ * that carries none - which is the accept tool alone.
+ *
+ * This is the declaration and not what a canvas reads: a pilot may move a key
+ * on the builder's settings, and the session's own answer is `toolKeys` there.
+ */
+export function toolKey(id) {
+    return buildTool(id)?.key ?? null;
+}
+
+/** Every tool that carries a key, as `{ id, key }`, in the palette's order. */
+export function toolKeys(built = BUILT_TOOLS) {
+    return BUILD_TOOLS
+        .filter(tool => tool.key != null && isChoosableTool(tool.id, built))
+        .map(tool => Object.freeze({ id: tool.id, key: tool.key }));
+}
+
+/**
+ * The tool a key chooses, or null for a key no tool is on.
+ *
+ * `keys` is where each tool's key stands now - `{ [id]: code }`, as the
+ * builder's settings hold them - and with none given it is the palette's own.
+ * A tool that is not built, or the accept tool, is never the answer, however a
+ * key got pointed at it.
+ */
+export function toolForKey(code, keys = null, built = BUILT_TOOLS) {
+    if (typeof code !== 'string' || code === '') return null;
+    const found = (keys == null ? toolKeys(built) : Object.entries(keys).map(([id, key]) => ({ id, key })))
+        .find(entry => entry.key === code && isChoosableTool(entry.id, built));
+    return found?.id ?? null;
 }
 
 /** What each of a tool's sections does, as mode types, in the order its panel draws them. */

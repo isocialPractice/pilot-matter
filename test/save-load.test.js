@@ -19,7 +19,7 @@ import {
     BUILD_FROM_TITLE
 } from '../js/build-mode.js';
 import {
-    dockContent, DOCK_FILES, DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, FILES_SECTION, FILES_NAME_FIELD, ASSETS_SECTION,
+    dockContent, DOCK_FILES, DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, FILES_SECTION, FILES_NAME_FIELD, ASSETS_SECTION, STARTERS_SECTION,
     CONDITIONS_SECTION, DOCK_DESELECT
 } from '../js/build-panel.js';
 import { statusLines, statusToShow } from '../js/panel-view.js';
@@ -269,7 +269,10 @@ test('replacing the built world is asked with YES and CANCEL, there being nothin
 test('a load over nothing built goes straight to the file, and over a build asks first', () => {
     const fresh = canvas();
     assert.equal(replacesBuild(fresh), false);
-    assert.deepEqual(requestLoad(fresh), { load: true });
+    assert.deepEqual(requestLoad(fresh), { load: true, starter: null },
+        'a load of a file names no shipped world');
+    assert.deepEqual(requestLoad(fresh, 'sample-valley'), { load: true, starter: 'sample-valley' },
+        'and a load of one names it, so the caller knows which world to fetch');
     assert.equal(confirmOpen(fresh), false);
 
     const built = withMountain();
@@ -277,7 +280,14 @@ test('a load over nothing built goes straight to the file, and over a build asks
     assert.deepEqual(requestLoad(built), { confirm: REPLACE_WORLD });
     assert.equal(buildConfirm(built), REPLACE_WORLD);
     assert.equal(requestLoad(built), null, 'nor asked twice');
-    assert.deepEqual(answerConfirm(built, CONFIRM_YES), { load: true }, 'YES goes on to the file');
+    assert.deepEqual(answerConfirm(built, CONFIRM_YES), { load: true, starter: null }, 'YES goes on to the file');
+
+    // Which world the question is about travels with it, so `YES` opens the
+    // world that was asked about rather than whatever card is live by the
+    // time it is answered.
+    const shipped = withMountain();
+    assert.deepEqual(requestLoad(shipped, 'sample-valley'), { confirm: REPLACE_WORLD });
+    assert.deepEqual(answerConfirm(shipped, CONFIRM_YES), { load: true, starter: 'sample-valley' });
 
     for (const answer of [CONFIRM_STAY, CONFIRM_NO]) {
         const again = withMountain();
@@ -378,8 +388,9 @@ test('SAVE / LOAD\'s panel is the world\'s name, what the last answer came to, a
     // question the content answers: the one whose words changed, and the
     // refused one first. ASSETS always says something, which is why a
     // section's first line is never news - see `js/panel-view.js`.
-    assert.deepEqual(statusLines(content).map(line => line.id), [FILES_SECTION, CONDITIONS_SECTION, ASSETS_SECTION],
-        'three sections carry a line now that the world\'s own conditions are between them');
+    assert.deepEqual(statusLines(content).map(line => line.id),
+        [FILES_SECTION, STARTERS_SECTION, CONDITIONS_SECTION, ASSETS_SECTION],
+        'four sections carry a line now that the shipped worlds and the world\'s own conditions are between them');
     const said = new Map(statusLines(content).map(line => [line.id, line.text]));
     assert.equal(statusToShow(content, said), null, 'nothing changed, so nothing is scrolled to');
     setFileStatus(state, 'could not load nope.json: the file is not JSON', { refused: true });
