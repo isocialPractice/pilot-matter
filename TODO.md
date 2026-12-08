@@ -17,85 +17,87 @@ The work queued for the next run, moved here from the roadmap sections
 below. Each item carries a nested `From:` line recording the section it came
 from, so its context survives being archived.
 
-- [ ] **Dock Label Column 2**: the two 19 character labels still read as two
-  lines under a mouse, where the fix for a finger does not reach
-  - **Issue**: the label column was given the whole row under
-    `@media (pointer: coarse)`, which settles every label a finger meets. A
-    mouse is not in that block, so `.dock-row` keeps `1fr 24px 84px 24px` and
-    the label keeps the 130 px the row's three fixed columns and its three
-    gaps leave it. `BUILDING HEIGHT MIN` and `BUILDING HEIGHT MAX` want 144.4
-    px at 7.602 a character, so both read as two lines there. Measured in
-    Chromium at 1280 x 800 on `LAKESIDE` with every `WORLD:` section open:
-    the 76 other labels Select writes are one line, nothing is cut, and the
-    row grows from 18 px to 24 to hold the second line rather than clipping
-    it. This is the older half of the defect the coarse fix was queued for,
-    and the only half left.
-  - **Goal**: decide whether a mouse should pay for it, and record the
-    decision either way rather than leaving the column undescribed. The row
-    is 18 px under a mouse against 32 under a finger, so giving the label its
-    own line there costs proportionally more and buys less: a 24 px row that
-    reads correctly is not the same defect as a label that cannot be read.
-    The three other ways are the same ones the coarse column had - restore
-    the label's 16 px by narrowing something else, drop the label's
-    letter-spacing to 0 and take 19 characters to 125.4 px, or keep the wrap
-    and say so in the comment over the rule. The assertion in
-    `every label the dock can write fits the column a finger is given` records
-    the shortfall today and fails when it is settled, which is the prompt to
-    close this item; whatever is chosen, that line is what has to be rewritten
-    to the new state.
-  - From: Interactive Build Mode `->` Closing the Builder's Gaps
-- [ ] `ctrl-holds-select`: Holding `Ctrl` on a canvas reaches Select without leaving the live tool
-  - **Issue**: Select is only reached by pressing its tile in the palette, so
-    picking a placement in the middle of a stroke or a run of road costs two
-    presses to leave the tool and two to come back. `SELECT_TOOL` is named in
-    `js/build-tools.js` and the live tool is `state.tool` in
-    `js/build-mode.js`, written by a palette press in `js/main.js` and by
-    nothing else: no held modifier on a canvas reads as a tool of its own.
-  - **Goal**: `Ctrl` held on a canvas makes Select live for as long as it is
-    down, and puts the tool that was live back when it is released, so a pick
-    costs one press. The hold is a field beside `state.tool` rather than a
-    write over it, so the tool it interrupted is not lost, and `canvasCursor`
-    in `js/main.js` and the dock both follow whichever is live. The builder's
-    undo and redo are `Ctrl+Z` and `Ctrl+Y` in `js/build-history.js`, and
-    `Ctrl+C` and `Ctrl+V` are queued for Duplicate, copy and paste, so the hold
-    stands only while no other key goes down with it. A switch for it and the
-    key it is held on go in `js/builder-settings.js` under a heading of their
-    own, and it gains a row in `js/controls-help.js`, mirrored in
-    `CHEATSHEET.md`, `docs/cheatsheet.html` and `docs/controls/index.html`.
-  - **Done when**: A test holds the key, reads Select live, releases it and
-    reads the first tool back; a second holds the key with `Z` and reads an
-    undo rather than a tool change; and the control list test holds the new row
-    across the four files.
-  - From: Interactive Build Mode `->` Editor Workflow
-- [ ] `tool-hot-keys`: A key of its own for each tool on the palette
-  - **Issue**: Every tool is chosen by pointing at its tile. `BUILD_TOOLS` in
-    `js/build-tools.js` lists them in palette order and `js/build-palette.js`
-    draws the marks, but nothing on a canvas answers a key with a tool:
-    `BUILD_HELP_ROWS` in `js/controls-help.js` carries keys for moving,
-    reframing, framing, undo, the builder settings, the help list and the
-    photo, and not one for choosing a tool.
-  - **Goal**: Each built tool carries a key, read on a canvas where no edit is
-    in hand, and its tile shows that key beside the name it already carries on
-    `title` and `aria-label`. The key is declared with the tool in
-    `js/build-tools.js`, so a tool added later brings its own, and the set is
-    held clear of what a canvas already answers to through
-    `js/key-bindings.js` and `js/reserved-keys.js`. A switch and the key for
-    each tool go in `js/builder-settings.js`, and each tool gains a row in
-    `js/controls-help.js`, mirrored in `CHEATSHEET.md`, `docs/cheatsheet.html`
-    and `docs/controls/index.html`.
-  - **Done when**: A test presses each built tool's key and reads that tool
-    live, a second reads no key colliding with the canvas keys already bound,
-    and the control list test holds the new rows across the four files.
-  - From: Interactive Build Mode `->` Editor Workflow
-- [ ] **Starter worlds on SAVE / LOAD**: a STARTER WORLDS list on the SAVE /
-  LOAD dock and the Settings environment rows, reading environment files
-  shipped under `worlds/` - each with its name, a line saying what it is and a
-  picture - and loading one as a file the pilot chose would load
-  - The files are tracked, built and saved by the builder itself, and held by
-    a test that reads every one through `readEnvironmentDocument` without a
-    refusal.
-  - After: A world's own settings
-  - From: Interactive Build Mode `->` Starter Worlds
+- [ ] **The sculpt tool group**: a SCULPT tile in the palette whose nested
+  tools open in a flyout beside it - from a mark on the tile's corner or a long
+  press, as engines' and paint programs' toolbars do - the tile showing the
+  last tool chosen; and the dock's SCULPT panel leading with the same tools as
+  icon cards in folding groups (Shape, Carve, Weather, Region), so a tool is
+  chosen from either side
+  - A new placement type, `sculpt`, of a tool, its path or region, its brush
+    and its config, replayed in the order placed after the elements the ground
+    is built from and before objects stand on it, so a building stands on the
+    sculpted ground. Every handler of placements learns it, as the skill's
+    placement list says.
+  - Each nested tool has a mark of its own under `assets/builder/`, drawn as the
+    palette's are, and a mode type, `Sculpt terrain<raise>` and the rest.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
+  or tip) and spacing, drawn on the ground as two rings under the pointer - the
+  brush's reach and where its falloff starts - with `[` and `]` resizing it,
+  `Shift+[` and `Shift+]` stepping its strength, `Ctrl` held inverting the tool
+  and `Shift` held smoothing, as engines' landscape tools do, and a pen's
+  pressure scaling the strength where the pointer reports one
+  - The ground is sampled every 80 m, so a brush narrower than that reaches no
+    sample at full strength; the radius is held to at least one sample, and its
+    weight measured against the sampling rather than its own width.
+  - After: The sculpt tool group
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **Sculpt rows in the dock**: the brush's rows under the tool cards, then
+  the chosen tool's own, generated from ranges as every panel's are and gated
+  with `when`; and a stroke picked by Select showing the rows it was made with,
+  so stepping one sculpts the ground under it again
+  - After: The sculpt brush
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **Raise and lower**: the brush lifts the ground it passes over by its
+  strength, and lowers it with `Ctrl` held - the tool the others are measured
+  against
+  - From: Interactive Build Mode `->` Sculpt Environment
+
+### UI/UX Override - the two panels the new rows outgrew
+
+#### Found Issues
+
+- [ ] The settings cursor cannot be walked past the fold while the mouse rests
+  on the card
+  - **Issue**: On the builder's settings screen, walking the cursor down with
+    `S` or the down arrow stops reaching rows once the card has to scroll. At
+    1400 x 900 the down arrow pressed 28 times from the top lands on 17 of the
+    26 rows and reads `0 1 2 ... 14 15 7 8 ... 15 16 8 9`, cycling around rows 7
+    to 16 and never reaching the last tool rows, the reset or `BACK`; at
+    390 x 844 it reaches 14 of 26, at 320 x 664 13 of 26. With the pointer moved
+    off the card first, the same walk reads `0 1 2 ... 24 25 0 1` at all three
+    sizes. The cause is three correct things meeting: `MenuList.draw` asks the
+    chosen row to be seen (`js/menu.js:368`), the card scrolls to show it, and
+    a row sliding under a resting mouse raises pointer events that
+    `followPointers` (`js/main.js:735`) reads as the pointer choosing that row.
+    The machinery is shared, so the game's own settings screen does the same -
+    measured as a control in the same run, `0 ... 14 8 9 ... 15 9` - and was not
+    touched this run. What `1.0.0-alpha.1.69.0` changed is that the builder's
+    card now scrolls at all: seventeen new rows took its content from about
+    853 px to 1465 px in an 826 px box, where before it overflowed by less than
+    one row and a keyboard walk never scrolled it. The tool keys themselves are
+    sound - every key moves, no step puts two tools on one key, eight steps
+    right and eight left return a row exactly, and the wheel reaches `BACK`.
+  - **Goal**: Resolve to [menu-cursor-fights-the-pointer.prompt.md](.claude/prompts/menu-cursor-fights-the-pointer.prompt.md)
+  - From: UI/UX Override - the two panels the new rows outgrew
+- [ ] The canvas's control list has no height on a window 700 px tall or shorter
+  - **Issue**: At 1280 px wide the builder's control list is drawn as an empty
+    bar on a window 700 px tall or shorter: the box is 26 px at 700 px and
+    20 px of bare padding at 674 px and below, against 1075 px of content in 57
+    rows, so not one row can be read and no scroll reaches one. The list is
+    open rather than collapsed, so what is on screen is a bar with nothing in
+    it, and at 620 px it is drawn across the palette's own way out.
+    `#build-help`'s `max-height: calc(100vh - var(--build-palette-bottom, 0px)
+    - 34px)` (`index.html:1290`) subtracts a palette foot that is a fixed 640 px
+    at any window height, so the result goes negative below 674 px and clamps
+    to zero. Readable rows by height: 17 at 1000 px, 11 at 900, 5 at 800, 1 at
+    720, none at 700 and below. The formula is not new - the clamp was there
+    before this run - but the fifteen rows added this run took the list from 42
+    rows to 57, so the rows now pushed out of reach are the ones naming which
+    key chooses which tool. The palette itself is also cut off by the window
+    below about 660 px, which is the same squeeze from the other side.
+  - **Goal**: Resolve to [control-list-has-no-height-on-a-short-window.prompt.md](.claude/prompts/control-list-has-no-height-on-a-short-window.prompt.md)
+  - From: UI/UX Override - the two panels the new rows outgrew
 
 ## Game UI/UX
 
@@ -364,17 +366,19 @@ What the Post Interactive Build plan finished without, each named in its
 record, and anything left behind in the builder by a turn that closed - a
 defect measured after the work that caused it was archived belongs here rather
 than in a queue of new features. Its one item, the dock's label column under a
-mouse, was queued into `## Current` on 12.03.2026, so the section is empty
-until the next turn that closes leaves something in it.
+mouse, was settled on 12.08.2026 - the wrap under a mouse kept and described
+rather than fixed - so the section is empty until the next turn that closes
+leaves something in it.
 
 ### Editor Workflow
 
-The habits every game engine's level editor shares, which the builder still
-lacks. All six are built: undo and redo, the outliner, snapping, framing the
-selection, and - on 12.03.2026 - selecting more than one and duplicating,
-copying and pasting. The two that came from this repository's feedback inbox
-on 11.21.2026, the ways a tool is reached without pointing at it, were queued
-into `## Current` on 12.03.2026, so the section is empty.
+The habits every game engine's level editor shares, which the builder once
+lacked. All eight are built: undo and redo, the outliner, snapping, framing
+the selection, selecting more than one and duplicating, copying and pasting -
+on 12.03.2026 - and the two ways a tool is reached without pointing at it, on
+12.08.2026: `Ctrl` held reaching Select over whatever is live, and a key of
+its own for each tool. Those last two came from this repository's feedback
+inbox on 11.21.2026. The section is complete.
 
 ### Sculpt Environment
 
@@ -384,38 +388,9 @@ region, and a brush - replayed in order over the ground, so a sculpted world is
 still a description generated by algorithm and repeated on every tile. The first
 three items build the tool group, its brush and its rows in the dock, and every
 tool after them needs all three; the tools are in the order they are most used.
+Those three and Raise and lower, the tool the others are measured against, were
+queued into `## Current` on 12.08.2026; the rest wait on them.
 
-- [ ] **The sculpt tool group**: a SCULPT tile in the palette whose nested
-  tools open in a flyout beside it - from a mark on the tile's corner or a long
-  press, as engines' and paint programs' toolbars do - the tile showing the
-  last tool chosen; and the dock's SCULPT panel leading with the same tools as
-  icon cards in folding groups (Shape, Carve, Weather, Region), so a tool is
-  chosen from either side
-  - A new placement type, `sculpt`, of a tool, its path or region, its brush
-    and its config, replayed in the order placed after the elements the ground
-    is built from and before objects stand on it, so a building stands on the
-    sculpted ground. Every handler of placements learns it, as the skill's
-    placement list says.
-  - Each nested tool has a mark of its own under `assets/builder/`, drawn as the
-    palette's are, and a mode type, `Sculpt terrain<raise>` and the rest.
-- [ ] **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
-  or tip) and spacing, drawn on the ground as two rings under the pointer - the
-  brush's reach and where its falloff starts - with `[` and `]` resizing it,
-  `Shift+[` and `Shift+]` stepping its strength, `Ctrl` held inverting the tool
-  and `Shift` held smoothing, as engines' landscape tools do, and a pen's
-  pressure scaling the strength where the pointer reports one
-  - The ground is sampled every 80 m, so a brush narrower than that reaches no
-    sample at full strength; the radius is held to at least one sample, and its
-    weight measured against the sampling rather than its own width.
-  - After: The sculpt tool group
-- [ ] **Sculpt rows in the dock**: the brush's rows under the tool cards, then
-  the chosen tool's own, generated from ranges as every panel's are and gated
-  with `when`; and a stroke picked by Select showing the rows it was made with,
-  so stepping one sculpts the ground under it again
-  - After: The sculpt brush
-- [ ] **Raise and lower**: the brush lifts the ground it passes over by its
-  strength, and lowers it with `Ctrl` held - the tool the others are measured
-  against
 - [ ] **Smooth**: the brush averages the ground under it toward its
   neighbours, taking out ridges and steps without moving its mean height, and
   `Shift` held reaches it from any other tool
@@ -494,9 +469,10 @@ Worlds shipped with the simulator as environment files, built with the
 builder's own tools, so a pilot has something to fly and to take apart on the
 first day - and the quest mode's towns and airports are ready for it. The
 first of them, a world's own settings, was built on 12.03.2026, and the list
-that reads the shipped files was queued into `## Current` the same day - both
-ahead of the sculpt tools the three worlds themselves are laid with, being the
-file and the dock rather than content. The three worlds below wait on those
+that reads the shipped files on 12.08.2026 - both ahead of the sculpt tools
+the three worlds themselves are laid with, being the file and the dock rather
+than content. `worlds/` now carries the folder's own list and the first
+shipped world, `LAKESIDE AIRSTRIP`, and the three worlds below wait on those
 tools.
 
 - [ ] **Valley airfield**: a starter world of an airfield in a river valley,
@@ -869,137 +845,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 477 earlier items in `TODO-archive.md`, newest last.
+> 481 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **A world's own settings**: a WORLD section of the SAVE / LOAD dock
-  setting the time of day a world is flown at and whether the day turns, its
-  weather, its fog and its sea level, written to the environment file and
-  applied when it is flown
-  - Today these come from the pilot's settings alone. A world naming one
-    outranks the setting for that world, and the Settings screen says so on
-    each row it overrides.
-  - **Settled**: five conditions in the new `js/world-conditions.js` - the hour,
-    whether the day turns, the weather, the fog and the sea level - each a
-    switch and the value it gates, so a world names the ones it sets and leaves
-    the rest. One switch over the whole section was rejected: a world wanting a
-    storm would then be setting the fog at whatever its row happened to read.
-    Four are settings of the flight, read through `flownDay`, `flownFog` and
-    `flownWeather` and applied by `applyWorldConditions`; the sea level is
-    ground, so `withSeaLevel` writes it into the world's own water and gives a
-    world without a sea one - which is what makes the row mean something on
-    Blank Canvas. They are carried in the file under `conditions`, named in the
-    schema, kept with the build and stepped by the history, and the settings
-    panel draws each row a flown world sets locked under its own note.
-  - From: Interactive Build Mode `->` Starter Worlds
-- [x] A settings row the world holds is not drawn any dimmer than one the
-  pilot may still move
-  - **Issue**: `holdWorldFields` marks `FOG DENSITY` and `WEATHER` locked
-    while a world that names them is flown, and `syncSettingsEntries` writes
-    `WORLD_CONDITION_NOTE` under each, so both carry `class="locked"` and the
-    note `set by the world being flown`, and both refuse a press -
-    `adjustSetting` returns null for either. They are not drawn held. The
-    dim-when-held rule in `index.html` reads
-    `#builder-settings-auto li.locked, #settings-start li.locked,
-    #element-editor-menu li.locked { opacity: 0.6 }` - the three lists that
-    could hold a row before this change - and these two rows are in
-    `#settings-options`, which is not on it. Read in Chromium at 1400 x 900
-    after flying a Blank Canvas world naming hour 6.5, dayTurns false,
-    stormy, fog 1.5 and sea level 40: `getComputedStyle` gives `FOG DENSITY`
-    and `WEATHER` an opacity of 1, the same as `ORBIT SWEEP` beside them,
-    which the pilot may still step. The rows still carry their own chevrons,
-    so the only thing saying they are held is the note, and a press on them
-    is silent. The builder's own side is right - `.dock-row.locked` dims the
-    WORLD section's value rows, and the five with their switch off read
-    visibly grey against the two switched on.
-  - **Goal**: add `#settings-options li.locked` to that rule in `index.html`,
-    beside the three already on it, so a row the world holds reads the way a
-    row a start point holds already does. The comment over the rule names
-    "a box another setting is holding on", which covers this case as written
-    and needs no change. Hold it with a test in `test/page.test.js`, which
-    already reads `index.html` as text and asserts a rule exists for a given
-    id: assert the dim rule's selector list names every list that can carry a
-    held row, `#settings-options` among them, so the next list to gain one is
-    caught rather than shipped undimmed.
-  - **Settled**: `#settings-options li.locked` added to the dim rule in
-    `index.html`, beside the three lists already on it, and the comment over
-    it left as written. The test in `test/page.test.js` derives the lists
-    rather than listing them: it locks every row that can be locked - a
-    world's start point, a world's own conditions, the runway box a takeoff
-    holds, the moments `ALL` holds - reads back the groups that came out
-    locked, maps each to the list `main.js` draws it into, and asserts the
-    rule's selector list is exactly those and the element editor's. A group
-    with no list named for it fails there. Read in Chromium at 1400 x 900:
-    `FOG DENSITY` and `WEATHER` at 0.6 against the 1 of the four rows beside
-    them. `docs/terrain.html` already said each row a flown world sets is
-    "drawn locked", so it needed no change - it is now true as well.
-  - From: UI/UX Override - A world's own conditions
-- [x] A paste handed a point as a list is taken rather than refused, and lands
-  where the copy was taken from
-  - **Issue**: `js/build-mode.js:1153`, the guard in `pasteClipboard`, reads
-    `if (!Array.isArray(point) && !(Number.isFinite(point?.x) &&
-    Number.isFinite(point?.z))) return 0;`. The first clause is the wrong way
-    round: a list is refused only when it is *also* not an `{ x, z }`, which
-    it never is, so `pasteClipboard(state, [1200, -400], ...)` passes the
-    guard. `point.x` is then undefined, `dx` and `dz` are `NaN`, and
-    `dragSelection` reads them back through `Number(drag.ground?.dx) || 0`, so
-    the paste goes down at the middle the copy was taken from and reports its
-    count as though it had landed under the pointer. Run against the modules:
-    a peak copied at `x: 100, z: -200` and pasted with `[1200, -400]` returns
-    1 and keeps `{ kind: 'disc', x: 100, z: -200, radius: 600 }`. Nothing on
-    the page reaches it - `pasteSelection` in `js/main.js` hands over
-    `{ x, z }`, and `pickCanvasPoint` answers in that shape - so this is the
-    guard being wrong rather than a paste being wrong today. It matters because
-    `[x, z]` is the shape this repository carries a point in everywhere else:
-    `state.start.at` is a pair, `config.at` is a pair, and the next caller to
-    hand one over is refused by nothing.
-  - **Goal**: `if (Array.isArray(point) || !(Number.isFinite(point?.x) &&
-    Number.isFinite(point?.z))) return 0;`, so a list is refused by name, which
-    is what the clause was written to do. Decide whether it should instead be
-    *read* - `[x, z]` taken as a point, the way `placeStartPoint` in
-    `js/start-point.js` takes its `at` - and say which in the comment over the
-    guard, since a point in two shapes
-    with one refused is the reading a later caller will get wrong again. Hold
-    it in `test/multi-select.test.js`, beside `and nowhere is no point`, which
-    already pins `pasteClipboard(state, null)` at 0.
-  - **Settled**: refused, not read. The guard is now
-    `if (Array.isArray(point) || !(Number.isFinite(point?.x) &&
-    Number.isFinite(point?.z))) return 0;`, and the comment over it says why:
-    a canvas point is `{ x, z }` everywhere a tool in this module is handed
-    one, `middle` is `{ x, z }` too, so a pair taken for the one and not the
-    other would be two shapes inside one call. The pair is named as the
-    file's shape - `state.start.at`, a config's `at`, `placeStartPoint` - so
-    the next caller reads which side of the line it is on. Held in
-    `test/multi-select.test.js` beside `and nowhere is no point`, with two
-    placements selected rather than one: a selection of one stands a draft in
-    for its placement, and a draft in hand is refused a line earlier, which
-    would read as the list being refused when it is not.
-  - From: UI/UX Override - A world's own conditions
-- [x] `Sky.setDay`'s docstring claims a guard that is not in it
-  - **Issue**: `js/sky.js:152` reads "Nothing changes for a day already on that
-    pair, so a setting applied for any other reason does not put the sun back
-    where the world started." `setDay` has no such test: it runs
-    `this.cycle = createDayNight({ length: ..., phase })` every call, so a
-    second call with the pair it is already on puts the phase back to the
-    `phase` it is handed. Handed `this.cycle.phase`, as the default does, that
-    is a no-op; handed the pair a world named, as `applyWorldDay` in
-    `js/main.js` hands it, it rewinds the day to the world's own hour however
-    far the flight has flown. The guard the sentence describes is
-    `applyWorldDay`'s `if (this.worldDay === key) return;`, in the caller and
-    not here, and `setDay` names neither it nor the caller. A reader given this
-    docstring has been told the method is safe to call on every settings
-    change, which is the one thing `applyWorldDay` exists to stop.
-  - **Goal**: say what `setDay` does - sets the pair, every call - and name
-    where the once-per-world reading lives, so the two accounts are one
-    sentence apart rather than contradicting. Nothing in the code has to move:
-    the guard is in the right place, because only the caller knows which world
-    is being flown. Comment text in `js/sky.js` only, and no assertion to add.
-  - **Settled**: the last paragraph now says the pair is set on every call -
-    handed the phase the cycle is already on that changes nothing, handed a
-    world's own hour it rewinds the day however far the flight has flown -
-    and names `applyWorldDay` in `js/main.js` as where the once-per-world
-    reading lives, and why it lives in the caller. Comment text only, as the
-    goal said; no code moved and no assertion added.
-  - From: UI/UX Override - A world's own conditions
 - [x] The reason a pick carries no `DUPLICATE` is one the code contradicts
   - **Issue**: `js/build-panel.js:878`, the comment over a pick's two dock
     answers, says `DUPLICATE` and `ERASE` are the selection's because "a
@@ -1231,3 +1078,136 @@ how the simulator got here rather than as a list still to be worked.
     to before, and the only ground that moves is the four sample points the
     strip's own grading reached, by at most 6 units.
   - From: UI/UX Override - the panel around the held altitude row
+- [x] **Dock Label Column 2**: the two 19 character labels still read as two
+  lines under a mouse, where the fix for a finger does not reach
+  - **Issue**: the label column was given the whole row under
+    `@media (pointer: coarse)`, which settles every label a finger meets. A
+    mouse is not in that block, so `.dock-row` keeps `1fr 24px 84px 24px` and
+    the label keeps the 130 px the row's three fixed columns and its three
+    gaps leave it. `BUILDING HEIGHT MIN` and `BUILDING HEIGHT MAX` want 144.4
+    px at 7.602 a character, so both read as two lines there. Measured in
+    Chromium at 1280 x 800 on `LAKESIDE` with every `WORLD:` section open:
+    the 76 other labels Select writes are one line, nothing is cut, and the
+    row grows from 18 px to 24 to hold the second line rather than clipping
+    it. This is the older half of the defect the coarse fix was queued for,
+    and the only half left.
+  - **Goal**: decide whether a mouse should pay for it, and record the
+    decision either way rather than leaving the column undescribed. The row
+    is 18 px under a mouse against 32 under a finger, so giving the label its
+    own line there costs proportionally more and buys less: a 24 px row that
+    reads correctly is not the same defect as a label that cannot be read.
+    The three other ways are the same ones the coarse column had - restore
+    the label's 16 px by narrowing something else, drop the label's
+    letter-spacing to 0 and take 19 characters to 125.4 px, or keep the wrap
+    and say so in the comment over the rule. The assertion in
+    `every label the dock can write fits the column a finger is given` records
+    the shortfall today and fails when it is settled, which is the prompt to
+    close this item; whatever is chosen, that line is what has to be rewritten
+    to the new state.
+  - **Settled**: the mouse does not pay for it, and the column is described
+    rather than widened. A comment over the base `.dock-row` rule in
+    `index.html` records the 130 px column, the two 19 character labels that
+    wrap in it at 144.44 px, the 18 px row that grows to 24 for the second
+    line, and the two ways refused: 16 px taken off the marks or the reading
+    narrows a target or clips a figure to settle two labels out of 69, and
+    letter-spacing at 0 fits with 4.6 px to spare where the coarse column has
+    130, so one character more added later would wrap again unnoticed. The
+    assertion that recorded the shortfall now names the pair, holds the wrap,
+    and holds that nothing in those rules cuts a label - no `nowrap`, no fixed
+    height, no overflow, no `text-overflow` - which is the only way the wrap
+    stops being readable. Measured again in Chromium at 1280 x 800 on
+    `LAKESIDE`: 78 label rows, two over two lines, 76 one line, none cut.
+  - From: Interactive Build Mode `->` Closing the Builder's Gaps
+- [x] `ctrl-holds-select`: Holding `Ctrl` on a canvas reaches Select without leaving the live tool
+  - **Issue**: Select is only reached by pressing its tile in the palette, so
+    picking a placement in the middle of a stroke or a run of road costs two
+    presses to leave the tool and two to come back. `SELECT_TOOL` is named in
+    `js/build-tools.js` and the live tool is `state.tool` in
+    `js/build-mode.js`, written by a palette press in `js/main.js` and by
+    nothing else: no held modifier on a canvas reads as a tool of its own.
+  - **Goal**: `Ctrl` held on a canvas makes Select live for as long as it is
+    down, and puts the tool that was live back when it is released, so a pick
+    costs one press. The hold is a field beside `state.tool` rather than a
+    write over it, so the tool it interrupted is not lost, and `canvasCursor`
+    in `js/main.js` and the dock both follow whichever is live. The builder's
+    undo and redo are `Ctrl+Z` and `Ctrl+Y` in `js/build-history.js`, and
+    `Ctrl+C` and `Ctrl+V` are queued for Duplicate, copy and paste, so the hold
+    stands only while no other key goes down with it. A switch for it and the
+    key it is held on go in `js/builder-settings.js` under a heading of their
+    own, and it gains a row in `js/controls-help.js`, mirrored in
+    `CHEATSHEET.md`, `docs/cheatsheet.html` and `docs/controls/index.html`.
+  - **Done when**: A test holds the key, reads Select live, releases it and
+    reads the first tool back; a second holds the key with `Z` and reads an
+    undo rather than a tool change; and the control list test holds the new row
+    across the four files.
+  - **Settled**: `state.selectHold` stands beside `state.tool` rather than
+    over it, and `liveTool` in `js/build-mode.js` is where the two are read as
+    one answer - the twenty-five readers that asked `state.tool` which tool is
+    live now ask it, so the dock, the cursor, the lit tile and Select's own
+    picking all follow the hold. `holdSelect`, `selectHeld` and `releaseSelect`
+    are the held pan's own shape; the hold is refused off a canvas, with Select
+    live, under a question, under another hold and in the middle of a gesture.
+    In `js/main.js` it is read ahead of the `alt` swallow, because that branch
+    returns and a hold moved onto `ALT` would otherwise do nothing, and every
+    other key going down ends it - which is what keeps `Ctrl+Z` an undo. The
+    release is read on the key coming up, on a question opening and on the
+    window losing the keys. `HOLD FOR SELECT` and `HOLD KEY` are its rows under
+    `TOOL KEYS` in `js/builder-settings.js`, and `select-hold` its row in
+    `js/controls-help.js`, mirrored in the three documents.
+  - From: Interactive Build Mode `->` Editor Workflow
+- [x] `tool-hot-keys`: A key of its own for each tool on the palette
+  - **Issue**: Every tool is chosen by pointing at its tile. `BUILD_TOOLS` in
+    `js/build-tools.js` lists them in palette order and `js/build-palette.js`
+    draws the marks, but nothing on a canvas answers a key with a tool:
+    `BUILD_HELP_ROWS` in `js/controls-help.js` carries keys for moving,
+    reframing, framing, undo, the builder settings, the help list and the
+    photo, and not one for choosing a tool.
+  - **Goal**: Each built tool carries a key, read on a canvas where no edit is
+    in hand, and its tile shows that key beside the name it already carries on
+    `title` and `aria-label`. The key is declared with the tool in
+    `js/build-tools.js`, so a tool added later brings its own, and the set is
+    held clear of what a canvas already answers to through
+    `js/key-bindings.js` and `js/reserved-keys.js`. A switch and the key for
+    each tool go in `js/builder-settings.js`, and each tool gains a row in
+    `js/controls-help.js`, mirrored in `CHEATSHEET.md`, `docs/cheatsheet.html`
+    and `docs/controls/index.html`.
+  - **Done when**: A test presses each built tool's key and reads that tool
+    live, a second reads no key colliding with the canvas keys already bound,
+    and the control list test holds the new rows across the four files.
+  - **Settled**: each tool declares its own `key` in `js/build-tools.js` and
+    the tile shows it beside the name on `title` and `aria-label`, read from
+    the settings so a key moved is a tile that says so. `TOOL_KEY_POOL` is the
+    twenty-two keys the palette may use - twelve letters and ten digits - held
+    clear of `BUILD_HELP_ROWS` and `reservedKeys()` by a test, since both of
+    those modules read this one and importing either would be a cycle. `Z`, `Y`
+    and `V` are out for the pilot rather than the code: bare they are free, but
+    a hand that misses `Ctrl` meaning to undo should not get a tool for it, and
+    that shortage is why the lasso takes `B`, Insert City `J`, and Insert Plane
+    and SAVE / LOAD the first two digits. A key is read with no modifier and no
+    edit in hand, through the tile's own answer. `A KEY FOR EACH TOOL` and a
+    row per tool are under `TOOL KEYS` on the builder's settings, each row
+    stepping the pool and walking past the keys its neighbours hold.
+  - From: Interactive Build Mode `->` Editor Workflow
+- [x] **Starter worlds on SAVE / LOAD**: a STARTER WORLDS list on the SAVE /
+  LOAD dock and the Settings environment rows, reading environment files
+  shipped under `worlds/` - each with its name, a line saying what it is and a
+  picture - and loading one as a file the pilot chose would load
+  - The files are tracked, built and saved by the builder itself, and held by
+    a test that reads every one through `readEnvironmentDocument` without a
+    refusal.
+  - After: A world's own settings
+  - **Settled**: `worlds/` carries the shipped worlds and its own list,
+    `worlds/index.json` - a name, a line, a file and a picture each - read by
+    the new pure `js/starter-worlds.js`, which refuses a list whole with the
+    first problem named and answers no worlds and no problem where there is no
+    folder. `STARTER WORLDS` is a section of the SAVE / LOAD panel, a card per
+    world drawn as its own picture with `LOAD STARTER` unpressable until one is
+    chosen, and the settings list the same worlds after the presets. Both load
+    through the call a file the pilot chose loads through - `adoptChosenWorld`
+    and `loadIntoCanvas` in `js/main.js` - and `requestLoad` carries which
+    world the `REPLACE THE BUILT WORLD` question is about. The first world,
+    `LAKESIDE AIRSTRIP`, was built on the canvas and saved through the dock's
+    own answer; `test/starter-worlds.test.js` reads every file in the folder
+    through `readEnvironmentDocument` without a refusal, and holds the list and
+    the folder to naming the same worlds.
+  - From: Interactive Build Mode `->` Starter Worlds
