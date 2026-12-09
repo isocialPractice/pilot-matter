@@ -74,6 +74,37 @@ from, so its context survives being archived.
     on the other axis: a list that is open and cannot be read.
   - **Goal**: Resolve to [control-list-is-66px-wide-on-a-phone.prompt.md](.claude/prompts/control-list-is-66px-wide-on-a-phone.prompt.md)
   - From: UI/UX Override - the screens and sizes the last check left open
+- [ ] The five items this run archived carry no `- **Settled**:` paragraph
+  - **Issue**: every item `## Complete` gained this run - the settings cursor,
+    the control list with no height, the two key-pool comments,
+    `strokeHolderFor` and the interrupted tool's tile - holds `**Issue**`,
+    `**Goal**` and `- From:` and nothing else, where the five above them in the
+    same section carry a nested `- **Settled**:` paragraph before their
+    `- From:` line, 5 of 5, as does the last item in `TODO-archive.md`. So the
+    section now reads half with an account of the work and half without, and
+    the half without is the newer half - a reader who goes to `## Complete` to
+    find out what was done about the cursor the pointer pulled back is told
+    only what was wrong with it. This is the third time: the 11-26-26 review
+    queued it as *the two items archived with no account of their own*,
+    11-27-26 settled it, and `TODO-archive.md:7775` is the 12-01-26 recurrence,
+    which had to be settled from a backup that had already been overwritten.
+    Five at once is the longest run of it so far, and the material to write
+    them from is all still here - the `1.0.0-alpha.1.69.1` entry in
+    `CHANGELOG.md`, `.claude/verify-69-1.log` and `.claude/mutate-69-1.log` -
+    which it will not be in a few runs' time.
+  - **Goal**: add a nested `- **Settled**:` paragraph to each of the five,
+    before its `- From:` line, saying what the work came to and what held it:
+    the pointer record in `js/menu.js` that tells a crossing from a row sliding
+    under a resting hand; the `max(120px, ...)` floor on `#build-help` with the
+    `max-height` and `overflow-y` on `#build-palette` that keep that floor
+    free; `chooseBuildTool` reading a press on the interrupted tool's tile as
+    the hold let go of; `strokeHolderFor` defaulting to `liveTool` rather than
+    the field; and the two counts corrected to 22 keys and six named keys.
+    Leave every `**Issue**` and `**Goal**` exactly as written and every box
+    checked - the items are done and it is only their record that is missing,
+    so none of them is reopened, restated or renamed. `TODO.md` is the only
+    file involved, so no version update applies.
+  - From: UI/UX Override - the screens and sizes the last check left open
 
 ## Game UI/UX
 
