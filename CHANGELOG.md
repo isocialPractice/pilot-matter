@@ -5,7 +5,120 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 49 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 50 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.69.1] - 2026-12-09
+
+The two panels the last version's new rows outgrew, and three smaller things
+the same review turned up. Both panels were cases of old code that the rows
+made reachable rather than of anything the rows did wrong, so both are fixed
+where they live - the menu machinery every settings screen shares, and the two
+stylesheet rules that decide how tall the control list may be.
+
+### Fixed
+
+- **The menu cursor is no longer pulled back by a resting mouse.** On a
+  settings card taller than the window, walking the cursor down with `S` or the
+  down arrow stopped reaching rows the moment the card had to scroll: at
+  1400 x 900 twenty-eight presses landed on 17 of the builder's 26 rows,
+  cycling around rows 7 to 16 and never reaching the tool rows, the reset or
+  `BACK`; at 390 x 844 it reached 14 of 26 and at 320 x 664 it reached 13. The
+  cause was three correct things meeting. `MenuList.render` asks the row the
+  cursor has just reached to be seen, the card scrolls to show it, and a
+  *different* row slides under the stationary mouse - for which the browser
+  raises `mouseenter` by itself, with no mouse movement behind it. Read as the
+  mouse choosing that row, it put the cursor back where the hand was. The two
+  are now told apart by the only thing that differs: a pointer event is the
+  hand's own doing when the pointer has moved since the last one a menu acted
+  on, and a scroll under a resting hand has not moved it. `mousemove` is
+  listened for beside `mouseenter` for the other half of it - the one row a
+  scroll parks under the pointer is already under it, so it is crossed onto
+  nowhere, and without the move the pointer could never choose it at all. The
+  fix is in `js/menu.js`, so every screen drawn from that machinery gets it:
+  the game's own settings screen had the same sawtooth and was never touched by
+  the version that made it reachable.
+
+- **The builder's control list is never an open box with nothing in it.** On a
+  window 700 px tall or shorter the list was drawn as an empty bar - the box
+  26 px at 700 px and 20 px of bare padding at 674 px and below, against
+  1,075 px of content in 57 rows, so not one row could be read and no scroll
+  reached one; at 620 px the bar was drawn across the palette's own way out.
+  `#build-help`'s `max-height` subtracts the palette's foot, which is a fixed
+  640 px at any window height, so the subtraction went to nothing at 674 px and
+  negative below it, which clamps to zero. The rule now carries a floor of
+  120 px - a heading and four rows - and the palette column carries a
+  `max-height` and an `overflow-y` of its own, keeping back exactly that floor
+  and the gap above it. So the column scrolls on a short window rather than
+  running its foot off the screen, which is the same squeeze seen from the
+  other side: the `SAVE / LOAD` bar was partly off screen at 620 px before
+  this. The
+  two rules are written against each other and a test holds them to it, because
+  a floor the palette has already taken is a floor in name only.
+
+- **The interrupted tool's own tile answers a press again.** With Mountain live
+  and the Select hold down, a click on Mountain's unlit tile did nothing at all:
+  `chooseBuildTool` refuses a tool already live, and the hold leaves
+  `state.tool` on the tool it interrupted, so the one tile that reads as worth
+  pressing was the one that was refused. It now means the hold let go of, which
+  is what the comment on `state.selectHold = null` beside it already said - a
+  tool chosen outright is the last word on which one is live. It means that and
+  nothing else: the draft the hold was keeping is still in hand and nothing is
+  asked about leaving a tool that is not being left, and a press on the tile
+  that really is live, with nothing held, still changes nothing.
+
+- **`strokeHolderFor` reads the live tool rather than the field.** It was the
+  one reader left asking `state.tool` which tool is live, sitting beside
+  `strokeValues`'s own default, which asks `liveTool`. Nothing failed on it -
+  all three live callers hand an id in - which is what made it a trap rather
+  than a defect: the next caller to leave the id off would have got the holder
+  of the tool a hold interrupted, from two defaults in one file disagreeing
+  about which field answers.
+
+- **Two comments about the tool key pool counted keys the pool does not hold.**
+  `TOOL_KEY_VALUES` in `js/builder-settings.js` said the pool was 25 keys; it
+  is 22, which the paragraph over `TOOL_KEY_POOL` adds up correctly and which
+  the last entry states. And that paragraph said four of the table's keys have
+  no letter of their own left in them; six are by that test - `Q` for Select,
+  whose `S`, `L` and `C` are reserved while `E` went to Erase and `T` to Water,
+  and `K` for Snow, whose `S`, `O` and `W` are reserved and whose `N` went to
+  Sand, were named exactly as `B`, `J`, `1` and `2` were. Both are what the next
+  reader measures the table against rather than counting it again, which is why
+  they are written out at all, and a figure that disagrees with the array
+  beneath it is worse than no figure.
+
+Held in Node by 2,761 tests, 9 of them new - four in `test/menu.test.js`, four
+in `test/tool-keys.test.js` and one in `test/page.test.js` - and by a mutation
+run of 13 mutants, all 13 caught: every crossing reported again; the pointer
+never waking; only sideways movement counting; a press leaving the pointer
+resting; an event with no point read as no movement; the list losing its floor;
+the palette no longer scrolling; the palette keeping back less than the floor;
+the palette keeping back a gap of its own; the stroke holder reading the field
+again; the interrupted tool's tile refused again; the guard on the tile that
+really is live going; and the hold left standing after the tile is pressed. The
+two comments carry mutants of their own, in a run of six, all six caught: the
+pool miscounted as 25 keys, the tools that carry one as twelve, the named keys
+as four, the pool's letters as eleven, the letters missing from it as thirteen,
+and the spare digits as seven. They can be mutated at all because the figures
+they state are the ones `test/tool-keys.test.js` counts out of the pool and the
+table.
+
+Settled in Chromium at 1400 x 900, 1280 px wide and on two phone sizes in 85
+checks. With the mouse read back as resting on a row of the card, the down
+arrow, the up arrow and `S` each walk all 26 of the builder's settings rows in
+order and wrap once, at 1400 x 900, 390 x 844 and 320 x 664, where the card
+holds 1,465 px, 1,676 px and 1,876 px of content in 826 px, 774 px and 609 px;
+the game's own settings screen walks all 25 of its rows the same way. The mouse
+still chooses the row it crosses onto, still chooses the row it is pressed on,
+and - after eighteen presses have walked the cursor clear of it and scrolled
+the card underneath - one pixel of movement hands the row it is sitting in back
+to it. The control list was read at ten window heights from 1000 px down to
+560 px: at every one it shows at least one row, scrolls to its last, starts
+below the palette's foot, and leaves the way out and the `SAVE / LOAD` bar on
+screen and clear of it, with `H` collapsing it to its hint line and opening it
+again. Below 794 px the palette scrolls - 620 px of column against the 174 px
+it keeps back - measured scrolling at 720 px and not at 800 px, where before
+this its foot stood at a fixed 640 px and ran off the bottom of any window
+shorter than that.
 
 ## [1.0.0-alpha.1.69.0] - 2026-12-08
 
@@ -6455,91 +6568,3 @@ which is the measurement that settles it: that half held nothing about tags.
 
 The suite is green at 1247, the same count as `1.0.0-alpha.1.24.5` - a fixture
 inside an existing test was replaced rather than a test added.
-
-## [1.0.0-alpha.1.24.5] - 2026-10-09
-
-**This version is written in a different shape from the `1.24.4-alpha` below
-it, and the change is deliberate rather than a slip.** The old form had the
-core doing the suffix's job: a `1.24` claims twenty-four minor releases of a
-package that is on no registry, while the `-alpha` beside it says the project
-is not released at all, so every run climbed a release number nothing had
-released. The core is now the release being worked towards and stops moving
-until the `-alpha` is dropped, and the number it used to carry has moved into
-the pre-release, where it keeps the record of how far the project has come.
-`1.24.4-alpha` is therefore `1.0.0-alpha.1.24.4`, and the patch this entry
-earns makes it `1.0.0-alpha.1.24.5`. It sorts below every version published
-before it, which is the cost of the correction and not a mistake to go looking
-for: the three tags already on the remote record releases that happened and are
-left exactly where they are, and the next releases pass them. The inner triple
-moves from here the way the core used to - a patch to `1.0.0-alpha.1.24.6`, a
-minor to `1.0.0-alpha.1.25.0`, a major to `1.0.0-alpha.2.0.0` - and no
-identifier is ever padded, since `1.0.0-alpha.1.02.0` is not valid semver.
-Re-expressing the version earns no step of its own; the patch belongs to the
-two guards below.
-
-The control list's two guards read what they say they read, in both directions.
-`1.24.4-alpha` gave them `elementBody()`, which counts `<div` and `</div` so a
-span reaches the list's own close rather than the first one after it, and
-promised null for a span whose tags do not balance. It kept that promise for
-the unclosed direction and not for the over-closed one: a stray `</div>` inside
-the body is indistinguishable from the element's own close when the count
-starts at the element, so the reader returned a truncated span and said
-nothing - the same blindness, a guard reading less than its docstring claims
-and passing because it cannot see the row that would fail it, arriving through
-a stray close rather than a nested one. The guard built on top of it had a
-second reach of its own: it scanned the list body for a second name with the
-tags still in it, so every nested element's attributes were in the scan.
-
-### Changed
-
-- **`test/page.test.js` reports a stray close as markup it cannot read, rather
-  than as a short list.** `elementBody()` counts over the whole page instead of
-  from the element's own open, which is what makes the over-closed direction
-  visible at all: the stray reads as the element's close from the inside, and
-  only gives itself away further down the page as a close with nothing open
-  ahead of it. Verified against the case the item named - `index.html` with a
-  `</div>` added after `W/S or ↑/↓ - Pitch<br>` on the third row - where the
-  reader this replaced hands back 74 characters - the `<h3>` heading and the
-  first of the fifteen rows, with the fourteen below it outside the span - and
-  the new one reports `unbalanced`. The page itself is unaffected: its `<div>` tags balance at 35
-  opens and 35 closes and never go negative, so the list still reads as all
-  fifteen rows.
-- **The reader says which of three conditions it hit, rather than `null` for
-  all of them.** It returns `{ body, fault }` with one of the two set, and
-  `fault` is `null`, `'missing'` or `'unbalanced'`, so the
-  `should carry the control list` message in both callers stops being the
-  answer to three different questions - a list that is genuinely absent, a list
-  whose markup cannot be counted through, and a list written empty. The last of
-  those was the quietest: `''` is falsy, so an element holding nothing was
-  reported as an element that is not there. An empty body is now `''` with no
-  fault, which is the element being present and empty, and the two callers
-  assert on `fault` and name what the reader reported.
-- **The self-name guard scans the rows rather than the markup they are written
-  in.** A new `listRows()` takes the `<h3>` heading off the span as before and
-  then takes the tags off what is left, turning each into a line break so the
-  `<br>` the rows are broken on keeps them apart. Verified against the case the
-  item named - `index.html` with its first row wrapped in
-  `<div class="controls-row">` - where the scan this replaced matches
-  `/controls?/i` on the class, fails, and quotes `div class="controls-row"` at
-  the reader as the offending row, while the same span with its tags stripped
-  carries no second name at all. The `^Collapse` assertion stays on the `H` row
-  read from the raw body, which is the one part of the test genuinely about that
-  row's wording.
-- **Both new bounds are stated in tests rather than left to the page to
-  demonstrate by accident.** `a list body is read past a nested close rather
-  than up to the first one` now holds all three of the reader's answers,
-  including both unbalanced directions, which nothing in the suite exercised
-  while a short span, an unreadable one and an absent element were all `null`.
-  A new `a list is scanned for a second name by its rows rather than by its
-  markup` holds the other: a row wrapped in an element whose attribute carries
-  `control` passes, and a genuine `X - Show Controls` row is still caught and
-  quoted as row text rather than as a tag. Those are two fixtures rather than
-  one, so the case that puts a `control` in a tag and a `control` in a row
-  inside the same span - where the quote has to land on the row - is not stated
-  here. `1.0.0-alpha.1.24.6` states it, and found that splitting it was worse
-  than leaving it open: the half written without a wrapper had no tag to quote
-  instead of the row, so the assertion that it quoted the row "rather than a
-  tag" could not fail. Today's page can show none of it: its rows are bare text
-  between `<br>`s, and the one wrapper nested in the suite's other fixtures
-  happens to carry no `control`. The suite is green at 1247, one test up from
-  1246.

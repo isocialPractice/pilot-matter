@@ -1103,6 +1103,16 @@
             background: #061d43;
             border: 2px solid #1e375b;
             border-radius: 12px;
+            /* Never taller than the window can hold: past this the column
+               scrolls rather than running its foot off the bottom of the
+               screen, so the way out and the SAVE / LOAD bar under it stay
+               reachable however short the window is. What is kept back is the
+               list below it - its own 20px top, the 120px floor the control
+               list is given, and the 34px that list subtracts to sit clear of
+               this column - so the two rules
+               agree about where this column ends and neither covers the other. */
+            max-height: calc(100vh - 20px - 120px - 34px);
+            overflow-y: auto;
             z-index: 120;
         }
 
@@ -1286,8 +1296,16 @@
             left: 20px;
             /* Never up over the palette above it: the page sets where the
                palette ends, and past that the list scrolls rather than covering
-               a tool - the way out at the foot of the column among them. */
-            max-height: calc(100vh - var(--build-palette-bottom, 0px) - 34px);
+               a tool - the way out at the foot of the column among them.
+               The floor under that is what keeps an open list from being an
+               empty bar. The subtraction alone came to nothing on a window
+               674px tall and went negative below it, which clamps to zero, so
+               the list was drawn as the 20px of its own padding with 57 rows
+               inside it and no scroll that reached one. 120px is a heading and
+               four rows, and the palette gives them back by scrolling rather
+               than growing past them, so the floor is a guard on a stale
+               reading rather than a rule the two fight over. */
+            max-height: max(120px, calc(100vh - var(--build-palette-bottom, 0px) - 34px));
             overflow-y: auto;
             color: #fff;
             font-family: 'Courier New', monospace;

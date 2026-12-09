@@ -5742,8 +5742,37 @@ test('the control list stops short of the palette and scrolls, however tall the 
         /const bottom = this\.overlays\.palette\.getBoundingClientRect\(\)\.bottom;\s*document\.documentElement\.style\.setProperty\('--build-palette-bottom', `\$\{Math\.ceil\(bottom\)\}px`\);/);
     // The desktop rule: the first one written for the list, ahead of any screen's own.
     const css = indexHtml.slice(indexHtml.indexOf('#build-help {'), indexHtml.indexOf('}', indexHtml.indexOf('#build-help {')));
-    assert.match(css, /max-height: calc\(100vh - var\(--build-palette-bottom, 0px\) - 34px\);/);
+    assert.match(css, /max-height: max\(120px, calc\(100vh - var\(--build-palette-bottom, 0px\) - 34px\)\);/);
     assert.match(css, /overflow-y: auto;/);
+});
+
+/**
+ * The other half of that: the subtraction above has a floor under it, and the
+ * palette keeps that floor free by scrolling rather than growing past it.
+ *
+ * Without both, an open list on a short window was an empty bar. The palette
+ * was a fixed 620px from a 20px top at any window height, so the subtraction came
+ * to nothing at 674px and went negative below it, which clamps to zero: 57 rows
+ * of content in 20px of padding, with no scroll that reached a row, and at
+ * 620px the bar drawn across the palette's own way out.
+ */
+test('an open control list is never an empty bar, and the palette scrolls to leave it room', () => {
+    const help = indexHtml.slice(indexHtml.indexOf('#build-help {'), indexHtml.indexOf('}', indexHtml.indexOf('#build-help {')));
+    const floor = help.match(/max-height: max\((\d+)px,/);
+    assert.ok(floor, 'the list\'s max-height needs a floor in it, or a short window leaves it no height at all');
+
+    const palette = indexHtml.slice(indexHtml.indexOf('#build-palette {'), indexHtml.indexOf('}', indexHtml.indexOf('#build-palette {')));
+    assert.match(palette, /overflow-y: auto;/, 'the palette scrolls rather than running its foot off the screen');
+    const kept = palette.match(/max-height: calc\(100vh - (\d+)px - (\d+)px - (\d+)px\);/);
+    assert.ok(kept, 'and is held to what the window leaves after the list');
+
+    // The two rules have to agree, or the floor is a height the palette has
+    // already taken: what the palette keeps back is its own top, the list's
+    // floor, and the gap the list is pushed down by.
+    const top = Number(kept[1]);
+    assert.equal(Number(kept[2]), Number(floor[1]), 'the palette keeps back exactly the list\'s floor');
+    assert.match(help, new RegExp(`- ${kept[3]}px\\)\\);`), 'and the same gap the list subtracts');
+    assert.equal(top, 20, 'measured from the palette\'s own top');
 });
 
 test('a click on an extrusion at its surfaces points the panel at the one under it, and outlines it', () => {

@@ -247,6 +247,111 @@ function clickStep(event, item) {
     return menuPointerStep(event.clientX - box.left, box.width);
 }
 
+/**
+ * Where an event says the pointer is, or null for an event that says nothing -
+ * which is a test raising one by hand, and would be a browser that reports no
+ * coordinates on a boundary event.
+ */
+export function menuPointerPoint(event) {
+    const x = event?.clientX;
+    const y = event?.clientY;
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+/**
+ * Whether the pointer moved to get to `at` from `from`, where it last was.
+ *
+ * A point that cannot be read is taken as movement, and a pointer nothing has
+ * been read from yet is taken to have moved. Both lean the same way on
+ * purpose: the fault this answers costs a few presses of a keyboard walk,
+ * while a menu that stopped answering the mouse would cost the mouse.
+ */
+export function menuPointerMoved(at, from) {
+    return at == null || from == null || at.x !== from.x || at.y !== from.y;
+}
+
+/**
+ * Where the pointer is, and whether a row slid under it while it rested there.
+ *
+ * One record for every menu on screen rather than one per list, because there
+ * is one pointer: a card that scrolls moves rows in all five of the lists it
+ * is drawn from, and all five are answering the same hand.
+ */
+const pointer = { at: null, resting: false, watched: false };
+
+/**
+ * A row crossed onto: true when the pointer moving is what put it under the
+ * pointer, and false when a scroll slid it there while the pointer rested.
+ *
+ * `mouseenter` is raised by both, and that is the fault this answers. A
+ * keyboard walk down a card taller than the window asks each row it reaches to
+ * be seen (`MenuList.render`), the card scrolls, a different row slides under
+ * the resting mouse, and the browser raises the boundary events for it with no
+ * mouse movement behind them. Read as a choice, they pull the cursor back to
+ * the pointer every few presses, and the walk never reaches the foot of the
+ * card.
+ *
+ * What tells the two apart is the only thing that differs: for one the pointer
+ * has moved and for the other it has not. A row refused here leaves the
+ * pointer resting, so the next thing the hand really does is read as its own -
+ * see `pointerWoke`.
+ */
+function pointerCrossed(event) {
+    const at = menuPointerPoint(event);
+    if (!menuPointerMoved(at, pointer.at)) {
+        pointer.resting = true;
+        return false;
+    }
+    pointer.at = at ?? pointer.at;
+    pointer.resting = false;
+    return true;
+}
+
+/**
+ * The pointer moving again over a row it is already inside, after a scroll
+ * slid that row under it and `pointerCrossed` refused it. The hand is what
+ * moved this time, so the row is the pointer's choice.
+ *
+ * It is the other half of the fix rather than a nicety. Without it the one row
+ * a keyboard scroll parked under the pointer could never be chosen with the
+ * pointer at all: it is already inside that row, so it crosses onto nothing,
+ * and the mouse would have to leave the card and come back.
+ */
+function pointerWoke(event) {
+    const at = menuPointerPoint(event);
+    const woke = pointer.resting && at != null && menuPointerMoved(at, pointer.at);
+    pointer.at = at ?? pointer.at;
+    if (woke) pointer.resting = false;
+    return woke;
+}
+
+/** The pointer read where a press landed: a press is always the hand's own doing. */
+function pointerPressed(event) {
+    pointer.at = menuPointerPoint(event) ?? pointer.at;
+    pointer.resting = false;
+}
+
+/**
+ * The pointer's own movement, read once for every menu.
+ *
+ * The position the two readings above measure against is kept here rather than
+ * taken from the last row that happened to see an event, because the pointer
+ * goes on moving over the parts of the screen no menu is drawn in - and a
+ * panel opened under a hand that has not moved since must know the hand has
+ * not moved, or its first scroll is read as a choice.
+ *
+ * Installed by the first list handed to the mouse, so a menu worked with the
+ * keys alone listens for nothing, and nothing at all where there is no
+ * document to listen on - which is how the lists are tested in Node.
+ */
+function watchPointer() {
+    if (pointer.watched || typeof globalThis.document?.addEventListener !== 'function') return;
+    pointer.watched = true;
+    document.addEventListener('mousemove', (event) => {
+        pointer.at = menuPointerPoint(event) ?? pointer.at;
+    }, { passive: true });
+}
+
 export class MenuList {
     constructor(listElement, state, include = () => true) {
         this.list    = listElement;
@@ -319,13 +424,28 @@ export class MenuList {
      * the row it landed in. The cursor does not care, and a row holding a value
      * does: the marks either side of the reading say the row is stepped, so
      * which side was pressed is half of what the press meant.
+     *
+     * Only the pointer's own doing is reported, and `pointerCrossed` is where
+     * that is decided: a row that slid under a resting mouse while the keys
+     * walked the list is not a row the mouse chose. `mousemove` is listened for
+     * beside `mouseenter` for the same reason, and is what hands such a row
+     * back to the pointer the moment the hand moves again.
      */
     followPointer(handler) {
         this.handler = handler;
+        watchPointer();
 
         for (const { index, item } of this.items) {
-            item.addEventListener('mouseenter', () => handler(index, false));
-            item.addEventListener('click', (event) => handler(index, true, clickStep(event, item)));
+            item.addEventListener('mouseenter', (event) => {
+                if (pointerCrossed(event)) handler(index, false);
+            });
+            item.addEventListener('mousemove', (event) => {
+                if (pointerWoke(event)) handler(index, false);
+            });
+            item.addEventListener('click', (event) => {
+                pointerPressed(event);
+                handler(index, true, clickStep(event, item));
+            });
         }
         return this;
     }
@@ -362,6 +482,11 @@ export class MenuList {
         // cursor that had walked off the top of it would be a cursor nobody
         // could follow. Only a cursor that has just moved asks to be seen, so a
         // redraw of a list nothing moved in leaves the panel where it was left.
+        //
+        // The scroll this asks for is what slides a row under a resting mouse,
+        // and the browser raises that row's boundary events with no movement
+        // behind them. `pointerCrossed` is what keeps the cursor the keys are
+        // walking from being pulled back by them.
         if (state.index !== this.cursor) {
             this.cursor = state.index;
             this.items.find(({ index }) => index === state.index)
