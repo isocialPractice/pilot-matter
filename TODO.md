@@ -53,107 +53,27 @@ from, so its context survives being archived.
   against
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the two panels the new rows outgrew
+### UI/UX Override - the screens and sizes the last check left open
 
 #### Found Issues
 
-- [ ] The settings cursor cannot be walked past the fold while the mouse rests
-  on the card
-  - **Issue**: On the builder's settings screen, walking the cursor down with
-    `S` or the down arrow stops reaching rows once the card has to scroll. At
-    1400 x 900 the down arrow pressed 28 times from the top lands on 17 of the
-    26 rows and reads `0 1 2 ... 14 15 7 8 ... 15 16 8 9`, cycling around rows 7
-    to 16 and never reaching the last tool rows, the reset or `BACK`; at
-    390 x 844 it reaches 14 of 26, at 320 x 664 13 of 26. With the pointer moved
-    off the card first, the same walk reads `0 1 2 ... 24 25 0 1` at all three
-    sizes. The cause is three correct things meeting: `MenuList.draw` asks the
-    chosen row to be seen (`js/menu.js:368`), the card scrolls to show it, and
-    a row sliding under a resting mouse raises pointer events that
-    `followPointers` (`js/main.js:735`) reads as the pointer choosing that row.
-    The machinery is shared, so the game's own settings screen does the same -
-    measured as a control in the same run, `0 ... 14 8 9 ... 15 9` - and was not
-    touched this run. What `1.0.0-alpha.1.69.0` changed is that the builder's
-    card now scrolls at all: seventeen new rows took its content from about
-    853 px to 1465 px in an 826 px box, where before it overflowed by less than
-    one row and a keyboard walk never scrolled it. The tool keys themselves are
-    sound - every key moves, no step puts two tools on one key, eight steps
-    right and eight left return a row exactly, and the wheel reaches `BACK`.
-  - **Goal**: Resolve to [menu-cursor-fights-the-pointer.prompt.md](.claude/prompts/menu-cursor-fights-the-pointer.prompt.md)
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [ ] The canvas's control list has no height on a window 700 px tall or shorter
-  - **Issue**: At 1280 px wide the builder's control list is drawn as an empty
-    bar on a window 700 px tall or shorter: the box is 26 px at 700 px and
-    20 px of bare padding at 674 px and below, against 1075 px of content in 57
-    rows, so not one row can be read and no scroll reaches one. The list is
-    open rather than collapsed, so what is on screen is a bar with nothing in
-    it, and at 620 px it is drawn across the palette's own way out.
-    `#build-help`'s `max-height: calc(100vh - var(--build-palette-bottom, 0px)
-    - 34px)` (`index.html:1290`) subtracts a palette foot that is a fixed 640 px
-    at any window height, so the result goes negative below 674 px and clamps
-    to zero. Readable rows by height: 17 at 1000 px, 11 at 900, 5 at 800, 1 at
-    720, none at 700 and below. The formula is not new - the clamp was there
-    before this run - but the fifteen rows added this run took the list from 42
-    rows to 57, so the rows now pushed out of reach are the ones naming which
-    key chooses which tool. The palette itself is also cut off by the window
-    below about 660 px, which is the same squeeze from the other side.
-  - **Goal**: Resolve to [control-list-has-no-height-on-a-short-window.prompt.md](.claude/prompts/control-list-has-no-height-on-a-short-window.prompt.md)
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [ ] Two comments about the tool key pool count keys the pool does not hold
-  - **Issue**: `TOOL_KEY_VALUES` in `js/builder-settings.js:169` is commented
-    "`TOOL_KEY_POOL` is the whole of it - 25 keys for 14 tools"; the pool holds
-    22 - twelve letters and ten digits, which the same file's own paragraph
-    above it adds up correctly, and which `CHANGELOG.md` states as
-    twenty-two. And the paragraph over `TOOL_KEY_POOL` in
-    `js/build-tools.js:177` says "four of the table's keys have no letter of
-    their own left in them and are named rather than derived", naming `B`, `J`,
-    `1` and `2`; six are by that test. `SELECT` takes
-    `Q` with no `Q` in its name - `S`, `L` and `C` are reserved, `E` went to
-    Erase and `T` to Water - and `SNOW` takes `K` with `S`, `O` and `W`
-    reserved and `N` gone to Sand, so both were named exactly as the four were.
-  - **Goal**: correct the figure to 22 and the count to six, naming `Q` and `K`
-    beside the four already named. Both comments are what the next reader
-    measures the table against rather than counting it again, which is why they
-    are written out; a figure that disagrees with the array beneath it is worse
-    than no figure.
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [ ] `strokeHolderFor` is the one reader left asking `state.tool` which tool
-  is live
-  - **Issue**: this run moved twenty-five readers from `state.tool` to
-    `liveTool`, on the stated grounds that "a reader left on `state.tool` is a
-    reader that goes on answering with the interrupted tool while Select is
-    live". `strokeHolderFor(state, id = state?.tool)` in `js/build-panel.js:809`
-    is still on the field, while `strokeValues(state, id = liveTool(state))`
-    beside it - the call it makes on the next line - was moved. Nothing fails
-    today: all three live callers pass an id read off `buildModeTool`, so only
-    `test/cover.test.js:484` and `test/paint.test.js:482` reach the default. It
-    is a trap rather than a defect: the next caller that omits the id gets the
-    holder of the tool a hold interrupted, with two sibling defaults in one
-    file disagreeing about which field answers.
-  - **Goal**: default it to `liveTool(state)`, as `strokeValues` does, and say
-    in the docstring that the default is the live tool rather than the field.
-    Both tests that reach the default pass either way - the canvas they run on
-    holds no hold - so the suite is the verification.
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [ ] The interrupted tool's own tile does nothing while the hold is down
-  - **Issue**: `chooseBuildTool` refuses a tool already live with
-    `if (state.tool === id || toolSuspended(state)) return false;`
-    (`js/build-mode.js:2416`), and the hold leaves `state.tool` on the tool it
-    interrupted. So with Mountain live and the hold key down - Select lit, the
-    dock headed `SELECTION MODE` - a click on the Mountain tile is refused and
-    nothing happens: no tool change, no release, and `onPaletteClick` has
-    nothing else to do with a `false`. Every other tile works, because its id
-    differs from `state.tool` and `chooseBuildTool` then clears the hold. The
-    pilot does get Mountain back on the release, so nothing is lost; what is
-    wrong is an unlit tile that answers a press with nothing, which reads as a
-    dead button.
-  - **Goal**: decide what a press on the interrupted tool's tile means under a
-    hold and make it do that - letting the hold go is the reading that matches
-    the comment already on `state.selectHold = null` in `chooseBuildTool`, that
-    "a tool chosen outright is the last word on which one is live". Guard it so
-    a press on the tile that is actually live, with no hold, still changes
-    nothing. A test holds the key with Mountain live, presses Mountain's tile,
-    and reads Mountain live with nothing held.
-  - From: UI/UX Override - the two panels the new rows outgrew
+- [ ] The builder's control list is 66 px wide on a 320 px window
+  - **Issue**: Below 640 px of width the list moves to the strip right of the
+    palette, pinned between `left: 244px` and `right: 10px`. On a 320 px
+    window that is 66 px, 36 px of it inside its own padding, against a widest
+    row needing 446 px. Measured in Chromium on a canvas opened from
+    `LAKESIDE`: at 320 x 664 and 320 x 560, 55 of 57 rows are wider than the
+    room they are drawn in and all 57 wrap, into 350 lines and 6,370 px of
+    content behind 296 px of window; `CONTROL REFERENCE` needs 166 px of its
+    36 px and is drawn as `CONTRO` over `REFERE`, and `Shift+Right` is cut off
+    at `Shift+R`. At 390 x 844 the rows read but the heading is still cut and
+    the content is 3,166 px. At 1280 x 900 nothing is cut and no row wraps.
+    This is not what `1.0.0-alpha.1.69.1` changed - that version's floor and
+    the palette's `max-height` are both outside every media query and both
+    verified from 1000 px of height down to 560 px - but it is the same fault
+    on the other axis: a list that is open and cannot be read.
+  - **Goal**: Resolve to [control-list-is-66px-wide-on-a-phone.prompt.md](.claude/prompts/control-list-is-66px-wide-on-a-phone.prompt.md)
+  - From: UI/UX Override - the screens and sizes the last check left open
 
 ## Game UI/UX
 
@@ -901,208 +821,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 481 earlier items in `TODO-archive.md`, newest last.
+> 486 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The reason a pick carries no `DUPLICATE` is one the code contradicts
-  - **Issue**: `js/build-panel.js:878`, the comment over a pick's two dock
-    answers, says `DUPLICATE` and `ERASE` are the selection's because "a
-    duplicate taken here would copy the placement as committed rather than as
-    the panel has it, which is a copy of something the pilot is no longer
-    looking at". It would not. `duplicateSelected` in `js/build-mode.js` reads
-    its placements through `selectedPlacements`, which reads
-    `pickablePlacements` - the draft stood in for the placement it replaces -
-    and whose own docstring at `js/build-mode.js:888` says exactly why: "a
-    selection of one read off the committed list would be the placement before
-    the panel moved it - which is what a copy taken of it would then be a copy
-    of". So a pick's indices are `[picked]`, `selectedPlacements` hands back the
-    draft, and a duplicate taken on a pick copies it as the panel has it.
-    Reproduced against the modules: a peak picked, its footprint revised to
-    `x: 900` without being accepted, then `duplicateSelected` - the copy is at
-    `x: 900`, not the `x: 100` it was committed at. The two comments are one
-    module and the other, each giving the opposite account of the same call.
-  - **Goal**: the real reason the two answers are the selection's, or the
-    answers offered on a pick as well. Both are defensible - `Alt` with a
-    handle already duplicates a pick, through the same call, so the panel
-    refusing what the key allows is the inconsistency - and whichever is
-    chosen, the comment has to stop giving a reason `selectedPlacements`
-    refutes. If the answers do move onto a pick, `test/build-panel.test.js:327`
-    pins a pick's answers at `[DOCK_ACCEPT, DOCK_CANCEL]`, so that assertion is
-    what has to be rewritten to the new state.
-  - **Settled**: the answers stay the selection's, so
-    `test/build-panel.test.js:327` is unchanged, and the comment gives the
-    real reason instead. A pick's answers are its edit's: `DUPLICATE` and
-    `ERASE` write the world at once, with `UNDO` on the bar as the way back,
-    so a duplicate taken on a pick commits a copy that the `CANCEL` beside it
-    does not take back - two answers that each look like the way out of the
-    last thing done. The stale-copy reading is named as the one it is not,
-    with `Alt` on a handle noted as the gesture that does take such a copy
-    deliberately. `test/multi-select.test.js` now carries that cancel: the
-    copy outlives it, the picked placement goes back as committed, and `UNDO`
-    takes the copy back.
-  - From: UI/UX Override - A world's own conditions
-- [x] A row drawn held shows the pilot's own value rather than the value
-  holding it
-  - **Issue**: the dim-when-held change verifies correctly, and made this
-    readable. Flying a Blank Canvas world naming hour 6.5, `stormy`, fog 1.5,
-    sea level 40 and a start point at `[180, -240]`, heading 95, 2600 ft, read
-    in Chromium at 1400 x 900: `FOG DENSITY` reads `NORMAL` while fog 1.5 is in
-    force (`sky.density` 0.000525), `WEATHER` reads `CLEAR` while `stormy` is
-    (5200 rain drops, lightning on), `START ALTITUDE` reads `1390 FT` while the
-    flight opened at 2732 ft, and `START HEADING` reads `000 DEG` while it
-    opened on 95. All four are the pilot's own stored settings, drawn under a
-    note saying somebody else set them - `set by the world being flown` on the
-    first two, `set by this environment` on the last two. `syncSettingsEntries`
-    in `js/settings.js` writes `entry.value = state.values[entry.id]` for an
-    `OPTION_ENTRY` whether or not it is locked, while the `TOGGLE_ENTRY` branch
-    eight lines below it does the opposite under a comment giving the reason:
-    "a box that says one thing while the world does another is a box nobody can
-    read". The world's `1.5` and `stormy` are the `HEAVY` and `STORMY` the rows
-    already offer, so there is a label for each.
-  - **Goal**: Resolve to [held-row-shows-the-pilots-value.prompt.md](.claude/prompts/held-row-shows-the-pilots-value.prompt.md)
-  - **Settled**: a held row reads what holds it. `holdStartFields` takes the
-    start point in place of a boolean and `holdWorldFields` takes the world's
-    conditions in place of a list of ids, so each holder carries what it is
-    holding each row at; `syncSettingsEntries` draws a locked `OPTION_ENTRY`
-    from that, the way the `TOGGLE_ENTRY` branch already did, and leaves
-    `state.values` alone - `applyWorldConditions` reads it as its fallback, so
-    it is still what the pilot gets back on leaving the world. The filtering
-    that drops a condition with no row moved into `holdWorldFields`, so
-    `heldConditionRows` in `js/main.js` has gone. A row held at a figure it has
-    no label for says the figure, since a held row drawn blank is worse than
-    the wrong label. Held by 14 mutants, all caught, and settled in Chromium on
-    the check's own world: `HEAVY`, `STORMY`, `095 DEG`, `2600 FT`.
-  - From: UI/UX Override - A held settings row's value
-- [x] `world-conditions-outlive-build`: a world's own conditions follow the
-  pilot to the next preset, which never had them
-  - **Issue**: `setEditorWorld` in `js/element-editor.js` clears `built`,
-    `start` and `plane` when a different preset is chosen, and leaves
-    `state.conditions` exactly where it is, while `releaseBuiltWorld` eight
-    lines above it clears all four. So the conditions kept with a build survive
-    the build being thrown away and are then read as the *new* preset's own:
-    `flownConditions` only asks whether `state.chosen` matches, and `chosen` has
-    just been set to the new world. Reproduced in Node with nothing mocked -
-    keep a build on `highlands` naming `{ weather: 'stormy', fog: 1.5 }`, call
-    `setEditorWorld(state, 'dune-sea')`, and `flownConditions(state, 'dune-sea')`
-    still answers `{"weather":"stormy","fog":1.5}` - and in Chromium, where
-    choosing a plain preset left 5200 rain drops and a sky density of 0.000525
-    in force with `FOG DENSITY` and `WEATHER` still held. `builtWorld` then
-    reports the new preset as a built world, because a condition alone makes one
-    (`test/world-conditions.test.js` pins that), so its row reads "flying the
-    world built on it" with nothing built on it. This run's fix did not cause it
-    - `js/element-editor.js` is untouched - but made it visible: the two rows now
-    say `HEAVY` and `STORMY` where they used to echo the pilot's own figures and
-    hid it.
-  - **Goal**: decide whether a world's conditions belong to the build or to the
-    pilot, and make the two places agree either way. Clearing `state.conditions`
-    in `setEditorWorld` beside the other three is the reading `releaseBuiltWorld`
-    already takes and is the smaller change; keeping them deliberately would mean
-    saying so where `flownConditions` decides, and giving the pilot a way back.
-    Either way the test is the pair that disagree today: a build kept with
-    conditions, a different preset chosen, and one assertion about what
-    `flownConditions` and `builtWorld` answer for it.
-  - **Settled**: the conditions belong to the build, which is the reading
-    `releaseBuiltWorld` already took and the one `keepBuiltWorld` writes them
-    under. `setEditorWorld` now clears `state.conditions` beside the
-    placements, the start point and the plane when a different preset is
-    chosen, so all four of the things a build keeps go together; turning the
-    strip on or off still keeps all four, the strip being laid after what was
-    built. `test/world-conditions.test.js` holds the pair that disagreed - a
-    build kept on `highlands` with a storm, a start point and a plane, a
-    different preset chosen, and `flownConditions` answering `{}` with
-    `builtWorld` answering null - and a second test holds the strip toggle,
-    which a surviving mutant showed nothing was asking. Settled in Chromium on
-    the review's own world: choosing `HIGHLANDS` leaves 0 rain drops,
-    lightning false and a sky density of 0.00035, where the review read 5,200,
-    true and 0.000525, with both `WORLD` rows let go and reading the pilot's
-    own figures again.
-  - From: Found Issue Override - A world's conditions outlive its build
-- [x] `held-altitude-measures-from-the-ground`: the held `START ALTITUDE` row
-  reads a height from the ground on a row that means height from the sea
-  - **Issue**: `holdStartFields` in `js/settings.js` holds `altitudeFeet` at
-    `Math.round(point.heightFeet)`, and a start point's `heightFeet` is measured
-    from the ground under it - `js/start-point.js` says so in its own header,
-    and `startAtPoint` opens the flight at `ground + feetToAltitude(heightFeet)`.
-    The row it is drawn on declares the other thing: `START ALTITUDE` in
-    `js/config.js` carries the note *the height above sea level the flight opens
-    at*. So the figure and the row disagree by the height of the ground at the
-    point. On the UI/UX check's own world that is 132 feet - the row reads
-    `2600 FT` and the flight opens at 2732 - and on a highland world it is
-    thousands: a point 1,000 feet above ground where the terrain stands 3,000
-    draws `START ALTITUDE 1000 FT` for a flight that opens at 4,000. The pilot
-    cannot read the opening altitude off the panel, which is the row's stated
-    job. Display only: `entry.value` for a held row reaches nothing but
-    `entry.valueLabel`, `startSettings` still reads `state.values`, and no
-    figure the flight uses comes from here.
-  - **Goal**: decide which of the two the held row should say, and make the row
-    and the figure agree. Saying the above-sea altitude is the reading the row's
-    own note already promises, and means the holder is handed the resolved
-    altitude - `js/settings.js` is a pure module with no terrain to ask, so the
-    ground lookup stays in `js/main.js` where `startAtPoint` already does it.
-    Keeping the height above ground deliberately is the other answer, and the
-    cheaper one - it is the figure the builder's own `SELECT STARTING POINT` row
-    shows for the same point, so the two surfaces already agree - but then the
-    row has to stop promising sea level while it is held, by a note of its own
-    in place of `set by this environment`. Either way the test is the pair that
-    disagree: a start point over ground that is not at sea level, and one
-    assertion tying what `START ALTITUDE` reads to what the flight opens at.
-    This run's change did not introduce the mismatch so much as put a figure
-    where there was none - the row read the pilot's stale `1390 FT` before - and
-    `CHANGELOG.md` for 1.0.0-alpha.1.68.2 argues the ground-relative reading is
-    right, so this is a decision to confirm rather than a defect to assume.
-  - **Settled**: the row says the above-sea altitude the flight opens at, which
-    is the reading its own note already promised and the row's stated job; the
-    1.0.0-alpha.1.68.2 argument is not followed, because it describes the
-    builder's `HEIGHT FEET` row rather than this one. The new
-    `startAltitudeFeet` in `js/start-point.js` is the single reading -
-    `altitudeToFeet(ground + feetToAltitude(point.heightFeet))`, the expression
-    `startAtPoint` opens the flight with, in the row's unit - and
-    `holdStartFields` takes it as a second argument beside the point, holding
-    nothing without it rather than falling back to `heightFeet`. `js/main.js`
-    gained `worldStartAltitudeFeet`, which hands the terrain lookup over the
-    way `buildStart` hands it to `startAtPoint`, the settings module being pure.
-    The builder's `SELECT STARTING POINT` row is unchanged and still reads the
-    height above the ground. `test/world-conditions.test.js` ties the two
-    readings together with an exact equality between `startAltitudeFeet` and
-    `altitudeToFeet(startAtPoint(...).altitude)`, and reads the held row as
-    drawn. Settled in Chromium: the panel draws `START ALTITUDE ‹ 2731 FT ›`
-    against a flight that opened at 2,731 feet, where it read `2600 FT` before.
-  - From: Found Issue Override - A world's conditions outlive its build
-- [x] The builder and the settings draw two figures for one start point, with
-  no word on either saying which height each one is
-  - **Issue**: Insert Plane's `SELECT STARTING POINT` writes `HEIGHT FEET`,
-    the height above the ground under the point. The settings' `START
-    ALTITUDE`, held by that same point, says the height above sea level the
-    flight opens at. Both are right and they are never the same figure: read
-    in one sitting in Chromium on a Highlands build, the dock said `10000` and
-    the panel said `11759 FT` for the one point, the 1,759 ft between them
-    being the ground. Nothing a pilot can see says why. The dock section's
-    status line is the obvious place and it is empty once a point is placed -
-    `start.status = { text: point ? '' : START_HINT }` in `planeContent`,
-    `js/build-panel.js` - and `START ALTITUDE`'s own note, which does say
-    "the height above sea level the flight opens at", is replaced by "set by
-    this environment" for exactly as long as the point is holding it. So at
-    the moment the two surfaces disagree, neither is explaining itself.
-    `docs/terrain.html` and `docs/controls/settings.html` both draw the
-    distinction; the app does not.
-  - **Goal**: give the section a word where it already has somewhere to put
-    one. In `planeContent`, write a note into the status line when a point is
-    placed rather than an empty string - a `START_HEIGHT_NOTE` beside
-    `START_HINT` saying the height is measured from the ground under the
-    point - and hold it with the test that already reads `START_HINT` for a
-    section with no point. Leave the held row's note alone: "set by this
-    environment" is what says the row is not the pilot's, and the two notes
-    then say different things on purpose.
-  - **Settled**: as the goal asked. `START_HEIGHT_NOTE` stands beside
-    `START_HINT` in `js/build-panel.js`, and `planeContent` writes it into the
-    start section's status line once a point is placed instead of the empty
-    string - so the line now says how to place one, and then what the figure it
-    wrote out means. The held row's note is untouched, and a test asserts the
-    two are different words on purpose. Read in Chromium on a Highlands canvas:
-    the line is drawn under `HEIGHT FEET 10000`, over two lines of 274 px of
-    dock, and the settings' `START ALTITUDE` for the same point reads `10021 FT`
-    under `set by this environment` - the 21 ft between them being the ground
-    there, which the line is now what explains.
-  - From: UI/UX Override - the panel around the held altitude row
 - [x] The RUNWAY box turned over loses the world's own rows a build was kept
   with, so the ground moves under what is built on it
   - **Issue**: a build is kept with five things, and the strip turning over
@@ -1267,3 +987,100 @@ how the simulator got here rather than as a list still to be worked.
     through `readEnvironmentDocument` without a refusal, and holds the list and
     the folder to naming the same worlds.
   - From: Interactive Build Mode `->` Starter Worlds
+- [x] The settings cursor cannot be walked past the fold while the mouse rests
+  on the card
+  - **Issue**: On the builder's settings screen, walking the cursor down with
+    `S` or the down arrow stops reaching rows once the card has to scroll. At
+    1400 x 900 the down arrow pressed 28 times from the top lands on 17 of the
+    26 rows and reads `0 1 2 ... 14 15 7 8 ... 15 16 8 9`, cycling around rows 7
+    to 16 and never reaching the last tool rows, the reset or `BACK`; at
+    390 x 844 it reaches 14 of 26, at 320 x 664 13 of 26. With the pointer moved
+    off the card first, the same walk reads `0 1 2 ... 24 25 0 1` at all three
+    sizes. The cause is three correct things meeting: `MenuList.draw` asks the
+    chosen row to be seen (`js/menu.js:368`), the card scrolls to show it, and
+    a row sliding under a resting mouse raises pointer events that
+    `followPointers` (`js/main.js:735`) reads as the pointer choosing that row.
+    The machinery is shared, so the game's own settings screen does the same -
+    measured as a control in the same run, `0 ... 14 8 9 ... 15 9` - and was not
+    touched this run. What `1.0.0-alpha.1.69.0` changed is that the builder's
+    card now scrolls at all: seventeen new rows took its content from about
+    853 px to 1465 px in an 826 px box, where before it overflowed by less than
+    one row and a keyboard walk never scrolled it. The tool keys themselves are
+    sound - every key moves, no step puts two tools on one key, eight steps
+    right and eight left return a row exactly, and the wheel reaches `BACK`.
+  - **Goal**: Resolve to [menu-cursor-fights-the-pointer.prompt.md](.claude/prompts/menu-cursor-fights-the-pointer.prompt.md)
+  - From: UI/UX Override - the two panels the new rows outgrew
+- [x] The canvas's control list has no height on a window 700 px tall or shorter
+  - **Issue**: At 1280 px wide the builder's control list is drawn as an empty
+    bar on a window 700 px tall or shorter: the box is 26 px at 700 px and
+    20 px of bare padding at 674 px and below, against 1075 px of content in 57
+    rows, so not one row can be read and no scroll reaches one. The list is
+    open rather than collapsed, so what is on screen is a bar with nothing in
+    it, and at 620 px it is drawn across the palette's own way out.
+    `#build-help`'s `max-height: calc(100vh - var(--build-palette-bottom, 0px)
+    - 34px)` (`index.html:1290`) subtracts a palette foot that is a fixed 640 px
+    at any window height, so the result goes negative below 674 px and clamps
+    to zero. Readable rows by height: 17 at 1000 px, 11 at 900, 5 at 800, 1 at
+    720, none at 700 and below. The formula is not new - the clamp was there
+    before this run - but the fifteen rows added this run took the list from 42
+    rows to 57, so the rows now pushed out of reach are the ones naming which
+    key chooses which tool. The palette itself is also cut off by the window
+    below about 660 px, which is the same squeeze from the other side.
+  - **Goal**: Resolve to [control-list-has-no-height-on-a-short-window.prompt.md](.claude/prompts/control-list-has-no-height-on-a-short-window.prompt.md)
+  - From: UI/UX Override - the two panels the new rows outgrew
+- [x] Two comments about the tool key pool count keys the pool does not hold
+  - **Issue**: `TOOL_KEY_VALUES` in `js/builder-settings.js:169` is commented
+    "`TOOL_KEY_POOL` is the whole of it - 25 keys for 14 tools"; the pool holds
+    22 - twelve letters and ten digits, which the same file's own paragraph
+    above it adds up correctly, and which `CHANGELOG.md` states as
+    twenty-two. And the paragraph over `TOOL_KEY_POOL` in
+    `js/build-tools.js:177` says "four of the table's keys have no letter of
+    their own left in them and are named rather than derived", naming `B`, `J`,
+    `1` and `2`; six are by that test. `SELECT` takes
+    `Q` with no `Q` in its name - `S`, `L` and `C` are reserved, `E` went to
+    Erase and `T` to Water - and `SNOW` takes `K` with `S`, `O` and `W`
+    reserved and `N` gone to Sand, so both were named exactly as the four were.
+  - **Goal**: correct the figure to 22 and the count to six, naming `Q` and `K`
+    beside the four already named. Both comments are what the next reader
+    measures the table against rather than counting it again, which is why they
+    are written out; a figure that disagrees with the array beneath it is worse
+    than no figure.
+  - From: UI/UX Override - the two panels the new rows outgrew
+- [x] `strokeHolderFor` is the one reader left asking `state.tool` which tool
+  is live
+  - **Issue**: this run moved twenty-five readers from `state.tool` to
+    `liveTool`, on the stated grounds that "a reader left on `state.tool` is a
+    reader that goes on answering with the interrupted tool while Select is
+    live". `strokeHolderFor(state, id = state?.tool)` in `js/build-panel.js:809`
+    is still on the field, while `strokeValues(state, id = liveTool(state))`
+    beside it - the call it makes on the next line - was moved. Nothing fails
+    today: all three live callers pass an id read off `buildModeTool`, so only
+    `test/cover.test.js:484` and `test/paint.test.js:482` reach the default. It
+    is a trap rather than a defect: the next caller that omits the id gets the
+    holder of the tool a hold interrupted, with two sibling defaults in one
+    file disagreeing about which field answers.
+  - **Goal**: default it to `liveTool(state)`, as `strokeValues` does, and say
+    in the docstring that the default is the live tool rather than the field.
+    Both tests that reach the default pass either way - the canvas they run on
+    holds no hold - so the suite is the verification.
+  - From: UI/UX Override - the two panels the new rows outgrew
+- [x] The interrupted tool's own tile does nothing while the hold is down
+  - **Issue**: `chooseBuildTool` refuses a tool already live with
+    `if (state.tool === id || toolSuspended(state)) return false;`
+    (`js/build-mode.js:2416`), and the hold leaves `state.tool` on the tool it
+    interrupted. So with Mountain live and the hold key down - Select lit, the
+    dock headed `SELECTION MODE` - a click on the Mountain tile is refused and
+    nothing happens: no tool change, no release, and `onPaletteClick` has
+    nothing else to do with a `false`. Every other tile works, because its id
+    differs from `state.tool` and `chooseBuildTool` then clears the hold. The
+    pilot does get Mountain back on the release, so nothing is lost; what is
+    wrong is an unlit tile that answers a press with nothing, which reads as a
+    dead button.
+  - **Goal**: decide what a press on the interrupted tool's tile means under a
+    hold and make it do that - letting the hold go is the reading that matches
+    the comment already on `state.selectHold = null` in `chooseBuildTool`, that
+    "a tool chosen outright is the last word on which one is live". Guard it so
+    a press on the tile that is actually live, with no hold, still changes
+    nothing. A test holds the key with Mountain live, presses Mountain's tile,
+    and reads Mountain live with nothing held.
+  - From: UI/UX Override - the two panels the new rows outgrew
