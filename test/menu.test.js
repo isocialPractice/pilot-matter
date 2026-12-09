@@ -24,7 +24,9 @@ import {
     menuPointerStep,
     applyMenuKey,
     applyMenuPointer,
-    followPointers
+    followPointers,
+    menuPointerPoint,
+    menuPointerMoved
 } from '../js/menu.js';
 import { createInputState, applyKeyToInput, DEFAULT_KEYMAP } from '../js/input-map.js';
 import { BUILDER_ENTRY_ID, BUILDER_LABEL } from '../js/build-mode.js';
@@ -528,6 +530,94 @@ test('the cursor is redrawn on the entry the pointer moved it to', () => {
     list.children[3].fire('mouseenter');
     assert.deepEqual(list.children.map(item => item.classes.has('selected')),
         [false, false, false, true, false, false]);
+});
+
+// --- The pointer against the keys ---
+
+test('a point is read off an event, and an event that says nothing has none', () => {
+    assert.deepEqual(menuPointerPoint({ clientX: 12, clientY: 30 }), { x: 12, y: 30 });
+    assert.deepEqual(menuPointerPoint({ clientX: 0, clientY: 0 }), { x: 0, y: 0 },
+        'the top left corner is a point like any other');
+    assert.equal(menuPointerPoint(undefined), null);
+    assert.equal(menuPointerPoint({}), null);
+    assert.equal(menuPointerPoint({ clientX: 4 }), null, 'half a point is none');
+    assert.equal(menuPointerPoint({ clientX: NaN, clientY: 2 }), null);
+});
+
+test('the pointer is taken to have moved unless both points are known and the same', () => {
+    assert.equal(menuPointerMoved({ x: 1, y: 2 }, { x: 1, y: 2 }), false);
+    assert.equal(menuPointerMoved({ x: 1, y: 3 }, { x: 1, y: 2 }), true);
+    assert.equal(menuPointerMoved({ x: 2, y: 2 }, { x: 1, y: 2 }), true);
+    // Both ways of not knowing lean the same way: towards the mouse keeping
+    // the menu it has always worked.
+    assert.equal(menuPointerMoved(null, { x: 1, y: 2 }), true, 'an event carrying no point');
+    assert.equal(menuPointerMoved({ x: 1, y: 2 }, null), true, 'a pointer nothing has read yet');
+});
+
+/**
+ * The fault these answer: a keyboard walk down a card taller than the window
+ * asks each row it reaches to be seen, the card scrolls, a different row slides
+ * under the resting mouse, and the boundary events the browser raises for it
+ * carry no movement behind them. Read as the mouse choosing that row, they
+ * threw the cursor back to the pointer every two or three presses, and the walk
+ * never reached the rows at the foot of the card.
+ *
+ * Both tests move the pointer to a point of their own first. The record is the
+ * one the whole module keeps - there is one pointer - so a test that began from
+ * wherever the last one left it would be a test of the last one.
+ */
+test('a row slid under a resting pointer is not a row the pointer chose', () => {
+    const list = fakeList();
+    const menu = new MenuList(list, createMenuState());
+
+    const seen = [];
+    menu.followPointer((index, choose) => seen.push([index, choose]));
+
+    // The mouse crosses onto the second row, which is the hand's own doing.
+    list.children[1].fire('mouseenter', { clientX: 310, clientY: 420 });
+    assert.deepEqual(seen, [[1, false]]);
+
+    // Then the keys walk the list, the card scrolls under them, and two more
+    // rows slide under a mouse that has not moved at all.
+    list.children[3].fire('mouseenter', { clientX: 310, clientY: 420 });
+    list.children[4].fire('mouseenter', { clientX: 310, clientY: 420 });
+    assert.deepEqual(seen, [[1, false]], 'however many presses the walk takes');
+
+    // The hand moves again, over the row it is already inside, and that row is
+    // the pointer's choice this time - the one row a crossing could never
+    // report, because the pointer is in it and crosses onto nothing.
+    list.children[4].fire('mousemove', { clientX: 311, clientY: 420 });
+    assert.deepEqual(seen, [[1, false], [4, false]]);
+
+    // Awake again, moving within the row it has already chosen reports
+    // nothing: the cursor is where the pointer put it.
+    list.children[4].fire('mousemove', { clientX: 312, clientY: 421 });
+    assert.deepEqual(seen, [[1, false], [4, false]]);
+});
+
+test('a press is the hand\'s own doing wherever it lands, and wakes the pointer', () => {
+    const list = fakeList();
+    const menu = new MenuList(list, createMenuState());
+
+    const seen = [];
+    menu.followPointer((index, choose) => seen.push([index, choose]));
+
+    list.children[2].fire('mouseenter', { clientX: 150, clientY: 88 });
+    list.children[0].fire('mouseenter', { clientX: 150, clientY: 88 });
+    assert.deepEqual(seen, [[2, false]], 'the scroll under the resting pointer reports nothing');
+
+    // A press is never a scroll, so it is answered where it lands.
+    list.children[0].fire('click', { clientX: 150, clientY: 88 });
+    assert.deepEqual(seen, [[2, false], [0, true]]);
+
+    // And the pointer is awake after it, with no move needed to wake it: the
+    // move that follows asks for nothing the press has not already chosen.
+    list.children[0].fire('mousemove', { clientX: 150, clientY: 89 });
+    assert.deepEqual(seen, [[2, false], [0, true]]);
+
+    list.children[1].fire('mouseenter', { clientX: 150, clientY: 90 });
+    assert.deepEqual(seen, [[2, false], [0, true], [1, false]],
+        'while a row the pointer crosses onto is reported as it always was');
 });
 
 test('an empty menu has nothing to select and does not fall over being asked', () => {

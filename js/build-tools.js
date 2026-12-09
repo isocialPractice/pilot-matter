@@ -174,11 +174,14 @@ export function isPaletteBar(id) {
  * `Escape`, `Enter`, `Space`, `Delete`, `Home`, the arrows and `F2` are not
  * letters and are left out for the same reasons.
  *
- * Twelve letters for fourteen tools, so four of the table's keys have no letter
- * of their own left in them and are named rather than derived: `B` for the band
- * the lasso draws, `J` for Insert City, and `1` and `2` for Insert Plane and
- * SAVE / LOAD - the two tiles reached once over a session rather than through a
- * stroke, which is why they are the two that took digits.
+ * Twelve letters for fourteen tools, so six of the table's keys have no letter
+ * of their own left in them and are named rather than derived: `Q` for Select,
+ * whose `S`, `L` and `C` are all reserved above while `E` went to Erase and `T`
+ * to Water; `B` for the band the lasso draws; `K` for Snow, whose `S`, `O` and
+ * `W` are reserved and whose `N` went to Sand; `J` for Insert City; and `1` and
+ * `2` for Insert Plane and SAVE / LOAD - the two tiles reached once over a
+ * session rather than through a stroke, which is why they are the two that took
+ * digits.
  *
  * The other eight digits are in the pool and no tool starts on one. They are the
  * room a key can be moved into on the builder's settings, which otherwise would

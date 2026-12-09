@@ -166,7 +166,7 @@ export const SELECT_HOLD_VALUES = Object.freeze(
 
 /**
  * The keys a tool's row steps over: every key the palette may use, as a pilot
- * reads them. `TOOL_KEY_POOL` is the whole of it - 25 keys for 14 tools - so a
+ * reads them. `TOOL_KEY_POOL` is the whole of it - 22 keys for 14 tools - so a
  * row always has somewhere to go, and `stepToolKey` is what keeps two tools off
  * one key while it goes there.
  */

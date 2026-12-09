@@ -26,7 +26,7 @@ import {
     brushIsDefault, eyeDropperArmed, buildExtrudeTool, extrudeValues, extrudeStage, extrudeReady, extrudeSurface,
     saveName, fileStatus, buildStartPoint, buildPlane, buildCityPrefab, buildCitySection,
     assetLibrary, assetStep, chosenLibraryAsset, starterWorlds, chosenStarterWorld,
-    canUndoBuild, canRedoBuild, buildSnap, placementSelectable, confirmOpen, editPending, selectHeld,
+    canUndoBuild, canRedoBuild, buildSnap, placementSelectable, confirmOpen, editPending, selectHeld, liveTool,
     selectedIndices, manySelected, selectedPlacements, worldConditionValues, buildConditions,
     SNAP_GRID, SNAP_ANGLE
 } from './build-mode.js';
@@ -805,8 +805,14 @@ export function strokeRanges(id) {
  * against the colours they were when the holder was made, as a draft's are. A
  * flat colour, Free Paint's, is chosen rather than shaded, and is held as it
  * is. Null for a tool that draws no strokes.
+ *
+ * With no tool named it is the tool that is live this instant - `liveTool`, as
+ * `strokeValues` reads it on the next line - rather than `state.tool`, which is
+ * the tool a Select hold interrupted while the hold is down. Two defaults in
+ * one file disagreeing about which field answers is how the next caller that
+ * leaves the id off gets the holder of the wrong tool.
  */
-export function strokeHolderFor(state, id = state?.tool) {
+export function strokeHolderFor(state, id = liveTool(state)) {
     const values = strokeValues(state, id);
     if (values == null) return null;
 

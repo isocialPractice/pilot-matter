@@ -2394,6 +2394,14 @@ export function buildModeTool(state) {
  * for the accept tool, which is a way out rather than a mode. Choosing the tool
  * already live is not a change and is answered as one.
  *
+ * The one press that reads as choosing the live tool and is not is a press on
+ * the tile of the tool a hold interrupted: Select is live, that tile is unlit,
+ * and `state.tool` is still on it. That press means the hold let go of - a tool
+ * chosen outright is the last word on which one is live - and means nothing
+ * else, so it is answered here rather than through the body below: the draft
+ * the hold was keeping is kept, and no question is asked about leaving a tool
+ * that is not being left.
+ *
  * With an edit pending it asks first. Changing tools decides what happens to
  * the work on the one being left - kept, or dropped - and that is the pilot's
  * to answer, so `ACCEPT EDITS` opens with the tool chosen held as what goes
@@ -2413,7 +2421,12 @@ export function buildModeTool(state) {
  */
 export function chooseBuildTool(state, id) {
     if (!buildModeDrawing(state) || confirmOpen(state) || !isChoosableTool(id)) return false;
-    if (state.tool === id || toolSuspended(state)) return false;
+    if (toolSuspended(state)) return false;
+    if (state.tool === id) {
+        if (!selectHeld(state)) return false;
+        state.selectHold = null;
+        return true;
+    }
 
     if (editPending(state)) {
         if (!autoAccepts(state, 'tool')) {
