@@ -16,6 +16,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
     createBuildState, openBuildMode, beginCanvas, chooseBuildTool, buildModeTool, liveTool,
     holdSelect, selectHeld, releaseSelect, isSelectHoldKey, selectHoldModifier,
@@ -31,7 +33,7 @@ import {
     toolKey, toolKeys, toolForKey, isChoosableTool
 } from '../js/build-tools.js';
 import { BUILD_HELP_ROWS, buildHelpLines, DEFAULT_BUILD_KEYS } from '../js/controls-help.js';
-import { dockContent, DOCK_SELECT, DOCK_DRAFT, SELECT_HEADING } from '../js/build-panel.js';
+import { dockContent, strokeHolderFor, DOCK_SELECT, DOCK_DRAFT, SELECT_HEADING } from '../js/build-panel.js';
 import { createBuildCamera, DEFAULT_FOV } from '../js/build-camera.js';
 import { DEFAULT_SIZE } from '../js/environment/elements.js';
 import { reservedKeys, reservedRole } from '../js/reserved-keys.js';
@@ -202,6 +204,48 @@ test('a tool chosen outright lets go of a hold standing over it', () => {
     assert.equal(releaseSelect(state), null);
 });
 
+/**
+ * The interrupted tool's own tile is the one tile a press on which used to do
+ * nothing at all. `chooseBuildTool` refuses a tool already live, and the hold
+ * leaves `state.tool` on the tool it interrupted, so with Mountain held under
+ * Select a press on Mountain's tile was refused: no tool change, no release,
+ * and nothing for the palette to do with the `false`. Every other tile worked,
+ * which is what made it read as a dead button rather than as a tile doing what
+ * it was told.
+ *
+ * It means the hold let go of, and nothing else - so the draft the hold was
+ * keeping is still kept, and nothing is asked about leaving a tool that is not
+ * being left.
+ */
+test('a press on the interrupted tool\'s own tile lets the hold go, with the edit still in hand', () => {
+    const state = onCanvas('mountain');
+    withDraft(state);
+    const draft = state.draft;
+
+    assert.equal(holdSelect(state), true);
+    assert.equal(buildModeTool(state), SELECT_TOOL, 'Select live, so Mountain\'s tile is unlit');
+
+    assert.equal(chooseBuildTool(state, 'mountain'), true, 'which tool is live did change');
+    assert.equal(selectHeld(state), false);
+    assert.equal(buildModeTool(state), 'mountain');
+    assert.equal(releaseSelect(state), null, 'and the release has nothing left to put back');
+
+    assert.equal(state.draft, draft, 'the same draft, not a copy of it');
+    assert.equal(draftPending(state), true);
+    assert.equal(confirmOpen(state), false, 'nothing asks about it');
+    assert.equal(committedPlacements(state).length, 0, 'and nothing is committed');
+});
+
+test('a press on the live tool\'s tile with nothing held is still not a change', () => {
+    const state = onCanvas('mountain');
+    assert.equal(chooseBuildTool(state, 'mountain'), false);
+    assert.equal(buildModeTool(state), 'mountain');
+
+    const looking = onCanvas(null);
+    assert.equal(buildModeTool(looking), SELECT_TOOL);
+    assert.equal(chooseBuildTool(looking, SELECT_TOOL), false, 'Select live outright rather than held');
+});
+
 test('a canvas opened again starts with nothing held', () => {
     const state = onCanvas('mountain');
     holdSelect(state);
@@ -250,6 +294,28 @@ test('the dock shows Select\'s panel under a hold, and the draft\'s again on the
     assert.equal(after.kind, DOCK_DRAFT);
     assert.deepEqual(after.rows.map(entry => entry.row.label), drafting.rows.map(entry => entry.row.label),
         'and the same rows back, row for row');
+});
+
+/**
+ * The last reader that answered off the field rather than off `liveTool`.
+ *
+ * Nothing failed on it - every live caller hands an id in, read off
+ * `buildModeTool` - which is what made it a trap rather than a defect: the
+ * next caller to leave the id off would get the holder of the tool a hold
+ * interrupted, from a default sitting beside `strokeValues`'s, which reads the
+ * live tool.
+ */
+test('the stroke holder with no tool named is the live tool\'s, not the interrupted one\'s', () => {
+    const state = onCanvas('grass');
+    assert.ok(strokeHolderFor(state) != null, 'Grass draws strokes, so it has a holder');
+
+    holdSelect(state);
+    assert.equal(liveTool(state), SELECT_TOOL);
+    assert.equal(strokeHolderFor(state), null, 'and Select draws none, so under the hold there is no holder');
+    assert.ok(strokeHolderFor(state, 'grass') != null, 'while the tool named is answered for as it always was');
+
+    releaseSelect(state);
+    assert.ok(strokeHolderFor(state) != null, 'with Grass answering again on the release');
 });
 
 // --- A key of its own for each tool ---------------------------------------------------
@@ -309,6 +375,75 @@ test('no two tools are on one key, and no tool is on a key a canvas or the game 
     for (const entry of SELECT_HOLD_MODIFIERS) {
         for (const code of entry.codes) assert.ok(!TOOL_KEY_POOL.includes(code), code);
     }
+});
+
+/**
+ * The pool is counted twice in prose - once where it is declared and once
+ * where the row that steps over it is - and both counts had drifted by the
+ * time anybody read them: `25 keys for 14 tools` against a pool of 22, and
+ * `four of the table's keys` against six that are really named. Nothing
+ * failed, because a comment cannot fail, which is why the drift sat there
+ * across the versions that changed the pool.
+ *
+ * So the two counts are held against the pool itself. A key moved, a tool
+ * added or a letter freed changes a number here, and the test says which
+ * sentence to bring up to date rather than leaving it to be noticed.
+ */
+const sourceOf = (name) => readFileSync(
+    fileURLToPath(new URL(`../js/${name}`, import.meta.url)), 'utf8');
+
+/** A doc comment as one line, so a count can be matched across its wrapping. */
+const flattened = (source) => source.replace(/\n\s*\*/g, ' ').replace(/\s+/g, ' ');
+
+const FIGURES = Object.freeze({
+    four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15
+});
+
+/** A count written as a word or as digits, as the comment happens to write it. */
+const figure = (word) => FIGURES[word?.toLowerCase()] ?? Number(word);
+
+test('the prose that counts the key pool counts what the pool actually holds', () => {
+    const letters = TOOL_KEY_POOL.filter(key => key.startsWith('Key'));
+    const digits  = TOOL_KEY_POOL.filter(key => key.startsWith('Digit'));
+    const keyed   = toolKeys();
+
+    // A key is derived when its letter is one of the letters in the tool's own
+    // name, and named when the shortage left it none - which is what the
+    // sentence below is counting.
+    const named = keyed.filter(({ id, key }) => {
+        if (!key.startsWith('Key')) return true;
+        const name = BUILD_TOOLS.find(tool => tool.id === id).label.replace(/[^A-Za-z]/g, '').toUpperCase();
+        return !name.includes(key.slice(3).toUpperCase());
+    });
+    const onDigits = keyed.filter(({ key }) => key.startsWith('Digit'));
+
+    const tools = flattened(sourceOf('build-tools.js'));
+
+    const missing = tools.match(/(\w+) letters are missing from it/);
+    assert.ok(missing, 'js/build-tools.js should say how many letters the pool is missing');
+    assert.equal(figure(missing[1]), 26 - letters.length,
+        `the pool holds ${letters.length} letters, so ${26 - letters.length} of the alphabet are missing, not ${missing[1]}`);
+
+    const shortage = tools.match(/(\w+) letters for (\w+) tools, so (\w+) of the table's keys/);
+    assert.ok(shortage, 'js/build-tools.js should say how the letters it has divide among the tools');
+    assert.equal(figure(shortage[1]), letters.length, `${letters.length} letters are in the pool, not ${shortage[1]}`);
+    assert.equal(figure(shortage[2]), keyed.length, `${keyed.length} tools carry a key, not ${shortage[2]}`);
+    assert.equal(figure(shortage[3]), named.length,
+        `${named.length} keys are named rather than derived - ${named.map(entry => entry.key).join(', ')} - not ${shortage[3]}`);
+
+    const spare = tools.match(/The other (\w+) digits are in the pool/);
+    assert.ok(spare, 'js/build-tools.js should say how many digits are left for a key to move onto');
+    assert.equal(figure(spare[1]), digits.length - onDigits.length,
+        `${digits.length} digits in the pool less the ${onDigits.length} a tool ships on leaves ${digits.length - onDigits.length}, not ${spare[1]}`);
+
+    // And the same pool counted again where the row that steps over it lives.
+    const settings = flattened(sourceOf('builder-settings.js'));
+    const whole = settings.match(/`TOOL_KEY_POOL` is the whole of it - (\d+) keys for (\d+) tools/);
+    assert.ok(whole, 'js/builder-settings.js should say how big the pool a tool\'s row steps over is');
+    assert.equal(Number(whole[1]), TOOL_KEY_POOL.length,
+        `the pool holds ${TOOL_KEY_POOL.length} keys, not ${whole[1]}`);
+    assert.equal(Number(whole[2]), keyed.length, `${keyed.length} tools carry a key, not ${whole[2]}`);
 });
 
 test('the palette\'s keys are the ones the tools declare, and the accept tool declares none', () => {
