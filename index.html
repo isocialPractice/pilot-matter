@@ -2315,10 +2315,22 @@
 
         /* On a narrow screen there is no room down the side of the canvas, so
            the dock runs across the foot of it, and the control list moves up
-           into the corner the dock left, beside the palette rather than under
-           it - so it covers none of the tools, the way out among them, however
-           tall the palette grows as tools join it. It scrolls rather than
-           running down into the dock. */
+           into the corner the dock left. It scrolls rather than running down
+           into the dock.
+
+           It is given the width of the window there rather than the strip
+           right of the palette. Beside the palette it was pinned from 244px,
+           which is 66px of a 320px window and 36px of it inside its own
+           padding, against a widest row wanting 446px: 55 of its 57 rows were
+           drawn wider than the room they were in, CONTROL REFERENCE came out
+           as CONTRO over REFERE, and Shift+Right was cut at Shift+R. Clearing
+           the palette and being wide enough to read are the same 320px of
+           window and there is not room for both, so the list is the one that
+           gives way: it is read and dismissed - H closes it, and so does a
+           click on it - so it lies over the column for as long as it is up,
+           above the palette's own z-index. Collapsed it is the hint line
+           alone, a band across the top, and the palette begins under that
+           band rather than behind it. */
         @media (max-width: 640px) {
             /* The dock takes the foot of the screen up to 40% of it, and never
                up past the palette's foot: on a short phone it gives up height,
@@ -2335,10 +2347,34 @@
                fingertip's width, so every tile - the way out and the bar under
                it among them - stands above the dock rather than under it. Two
                across, the palette's art is eight rows, which a phone's height
-               above the dock cannot hold. */
+               above the dock cannot hold.
+
+               It begins under the collapsed list rather than behind it: 20px
+               of top, the 38px that list's hint line comes to - its own two
+               10px pads and an 18px line - and 10px of daylight. The 154px
+               the rule above keeps back below this column is kept back here
+               too, counted from that lower top, which makes the bound 48px
+               tighter than it was. Past that the column scrolls, as it
+               already does.
+
+               What that bound does and does not hold, measured in Chromium
+               and recorded in .claude/code-review-dock-room.log: a window
+               short enough to clamp the column ends it at 100vh - 154px
+               wherever its top is, so at 320 x 560 the foot is 406 either way
+               and the dock under it is unmoved - but the column is 338px
+               rather than 386px, which is the row the band cost it. A window
+               tall enough for the column to stand inside that bound ends it
+               48px lower with its top, since --build-palette-bottom is the
+               measured foot: at 320 x 664 the column runs 68..476 against
+               20..428, and the dock, which starts 10px below that foot, runs
+               486..654 against 438..654, so its scrolling fields hold 105px
+               against 153px. At 390 x 844 the dock's own 60vh is already
+               below the foot, so it does not move at all. */
             #build-palette {
+                top: 68px;
                 grid-template-columns: repeat(3, 52px);
                 gap: 10px;
+                max-height: calc(100vh - 68px - 120px - 34px);
             }
 
             #build-palette button[data-tool] {
@@ -2346,13 +2382,26 @@
                 height: 52px;
             }
 
+            /* The window's own margins, the dock's, rather than a left edge
+               measured off the palette - and over the palette's 120 while it
+               is up, so the column under it is covered rather than squeezed.
+               Its foot is still 20px above the dock's 60vh, so a list that is
+               read to the end never runs down into the panel.
+
+               Darker than the half black it is over the world, because what is
+               behind it here is the palette's own art rather than ground: at
+               0.5 the marks and the chevrons read through the words, which is
+               the fault this rule is here to end rather than a second helping
+               of it. */
             #build-help {
                 bottom: auto;
                 top: 20px;
-                left: 244px;
+                left: 10px;
                 right: 10px;
                 max-height: calc(60vh - 40px);
                 overflow-y: auto;
+                background: rgba(0, 0, 0, 0.88);
+                z-index: 130;
             }
         }
 

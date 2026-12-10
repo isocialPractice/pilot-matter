@@ -5,7 +5,81 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 50 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 51 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.69.2] - 2026-12-10
+
+The same fault as the last version's control list, on the other axis: a list
+that is open and cannot be read. That one was a box with no height on a short
+window; this one is a column 66 px wide on a narrow one. The answer is the
+opposite of the last one's - there the palette gave height back to the list,
+here the list stops trying to share the width at all - because on a phone the
+two cannot both be had.
+
+### Fixed
+
+- **The builder's control list is given the width of the window on a phone.**
+  Below 640 px it moved out from under the palette into the strip right of it,
+  pinned from `left: 244px` to clear a column that is 228 px wide. On a 320 px
+  window that strip is 66 px, 36 px of it inside the list's own padding,
+  against a widest row that wants 446 px: 55 of its 57 rows were drawn wider
+  than the room they were in and all 57 wrapped, into 350 lines and 6,370 px
+  of content behind 296 px of window. `CONTROL REFERENCE` wants 166 px, was
+  given 36, and came out as `CONTRO` over `REFERE`; `Shift+Right` was cut
+  mid-word at `Shift+R`; and `overflow-x` computed to `auto`, so what was cut
+  off was reachable only by scrolling sideways as well. At 390 x 844 the rows
+  read but the heading was still cut and the list was three times the height
+  of the window.
+
+  Clearing the palette and being wide enough to read are the same 320 px of
+  window, so one of the two had to give and it is the list: it is a thing read
+  and dismissed rather than worked alongside. It now takes the window's own
+  margins, the dock's, and lies over the column while it is up, above the
+  palette's own depth and darker than the half black it is over the world,
+  because at 0.5 the tile marks and the chevrons read through the words. The
+  column begins under the band the collapsed list comes to rather than behind
+  it, and keeps back below itself the same 154 px it kept back before, counted
+  from the lower top - so a window short enough to clamp the column ends it
+  where it did, 406 px at 320 x 560, out of a column 48 px shorter, while a
+  window tall enough to hold the column inside that bound ends it 48 px lower
+  with its top: 68..476 against 20..428 at 320 x 664, where the dock follows
+  the foot down and its scrolling fields hold 105 px against 153 px. At
+  390 x 844 the dock's own 60vh is already below the foot and it does not
+  move. The row the band cost the column at 560 px of height, and the room the
+  dock lost at 664, are both queued. The covering itself costs nothing a pilot
+  wanted: a tap anywhere on an open list puts it away, as `H` does, and a
+  machine with no keyboard opens a canvas with it already collapsed to its
+  hint line - which is a band across the top that covers no tile at all.
+
+- **The five items the last version archived carry an account of their work.**
+  Each item in `## Complete` had its `**Issue**` and its `**Goal**` and
+  nothing saying what was actually done, where the five above them in the same
+  section each carry a `- **Settled**:` paragraph - so the section read half
+  with an account of the work and half without, and the half without was the
+  newer half. All ten carry one now.
+
+Held in Node by 2,762 tests, 2 of them new in `test/page.test.js` and a third
+rewritten there - the narrow block's shape, the list lying over the column
+with a tap away from it, and the room a 320 px window leaves it against the
+166 px the heading alone wants - and by a mutation run of 8 mutants, all 8
+caught: the list pinned back into the 66 px strip, left at the column's own
+depth, and left at the half black it is over the world; the column back up
+behind the collapsed band and keeping back nothing for it; the list run down
+to the dock's own top edge; the keyboardless start going; and the tap that
+puts an open list away going.
+
+Settled in Chromium at 320 x 664, 320 x 560, 390 x 844 and 1280 x 900 in 52
+checks. At every size no row is drawn wider than the room it is in - 0 of 57
+against 55 of 57 before - and the heading reads whole; at 320 px the list is
+1,458 px of content in 81 lines against 6,370 px in 350, and the rows wrap
+rather than being cut. The open list never reaches the dock, a tap on it puts
+it away, and collapsed it is a 38 px band from which the first tile is clear,
+with `H` closing it and opening it again at every size. What a tap gives back
+is the column, not everything in it: at 320 x 560, the shortest window the
+page is drawn for, the column was already scrolling and the 48 px it lost puts
+the plane, the tick and the `SAVE / LOAD` bar below its fold where before only
+the bar was. All seventeen tiles still take a press at that size, so the way
+out is a scroll away rather than out of reach.
 
 ## [1.0.0-alpha.1.69.1] - 2026-12-09
 
@@ -6520,51 +6594,3 @@ was right about today's name and silent about every later one.
 
 The suite is green at 1248, one more than `1.0.0-alpha.1.24.6` - the bound on
 the derivation is a test the name it guards cannot provide.
-
-## [1.0.0-alpha.1.24.6] - 2026-10-10
-
-The bound `1.0.0-alpha.1.24.5` left open is stated, and stating it showed the
-split was not merely incomplete - it was unfalsifiable. `a list is scanned for a
-second name by its rows rather than by its markup` wrote the wrapper case and
-the named-row case as two fixtures, and the named-row half asserted that a
-failure quotes the offending row "rather than a tag" over a fixture holding no
-tag. Once `listRows()` takes the tags off, the only thing left in that span that
-can match is the row, so the assertion was true however the stripping behaved.
-Cutting the tag strip out of `listRows()` entirely, leaving the `<h3>` removal
-alone, failed only the wrapper half and left both named-row assertions green,
-which is the measurement that settles it: that half held nothing about tags.
-
-### Changed
-
-- **The two fixtures become one span that can fail.** The named-row fixture is
-  replaced by a span carrying both at once - a row inside
-  `<div class="controls-row">` and a genuine `X - Show Controls` row beside it -
-  which is the only arrangement in which quoting the class instead of the row is
-  possible, and therefore the only one in which asking which was quoted means
-  anything. It asserts both halves of the bound: the real row is still caught,
-  and the quote lands on `X - Show Controls` rather than on the class it sits
-  inside. Re-measured against the same mutation: with the tag strip removed the
-  span still matches, so the catch is not what breaks, and the quote comes back
-  as `<div class="controls-row">W/S or arrows - Pitch<br></div>` - the class read
-  as a row, which is the failure the guard exists to prevent, now visible in the
-  assertion that names it. The `wrapped` fixture stays as it was; it is what
-  catches a tag strip removed outright, and it is still the first assertion to
-  go when one is.
-- **The guard and the test read one capture rather than two copies of it.** The
-  pattern that quotes the offending row was written out in both places, once as
-  the quote the guard makes and once as the quote the test checks it against, so
-  changing what the guard quotes with left the test green against the pattern
-  the guard had stopped using. Both now read `SECOND_NAME_ROW`, which is built
-  from `SECOND_NAME` - the name itself, `/controls?/i` - rather than spelled
-  beside it, so the name has one definition and the capture is derived from it.
-  An edit to the name reaches both callers; it does not yet survive the trip
-  intact, because the capture is derived from `SECOND_NAME.source` alone and
-  respells the rest. `1.0.0-alpha.1.24.7` finishes the derivation and states
-  what the two unfinished halves cost.
-- **The `1.0.0-alpha.1.24.5` entry no longer reports the gap as open.** Its last
-  `Changed` bullet said the combined case "is not stated yet"; it now points at
-  this version and records what stating it turned up, so the history reads as
-  the correction it was rather than as a gap nobody came back to.
-
-The suite is green at 1247, the same count as `1.0.0-alpha.1.24.5` - a fixture
-inside an existing test was replaced rather than a test added.

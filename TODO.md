@@ -78,6 +78,37 @@ from, so its context survives being archived.
     the arithmetic changed under nobody's eye.
   - **Goal**: Resolve to [the-way-out-is-below-the-fold-at-320x560.prompt.md](.claude/prompts/the-way-out-is-below-the-fold-at-320x560.prompt.md)
   - From: UI/UX Override - the row the collapsed band took off the column
+- [ ] The dock is 48 px shorter at 320 x 664
+  - **Issue**: the other half of the same arithmetic, at the size the item
+    above leaves alone. `1.0.0-alpha.1.69.2` moved the narrow palette to
+    `top: 68px` and cut its `max-height` by the same 48 px on the premise
+    that the column's foot would then land where it did. A clamped column
+    does end at `100vh - 154px` wherever its top is, so that premise holds at
+    320 x 560 - but a column standing inside its bound ends 48 px lower with
+    its top, and `--build-palette-bottom` is the column's measured
+    `getBoundingClientRect().bottom` (`js/main.js:6190`), which
+    `#build-dock { top: max(60vh, calc(var(--build-palette-bottom, 0px) + 10px)) }`
+    follows down. Read in Chromium on a canvas opened from `LAKESIDE`, the
+    same page with the two properties as they stand and put back -
+    `.claude/code-review-dock-room.log`: at 320 x 664 the column runs 68..476
+    against 20..428 and the dock 486..654 against 438..654, so the panel is
+    168 px rather than 216 and its scrolling fields 105 px rather than 153,
+    which is 31 % of the field area gone from the one panel every tool's
+    settings are read in. At 390 x 844 the dock's own 60vh already sits below
+    the foot and nothing moves; at 320 x 560 the column is clamped and the
+    dock is unmoved there too, which is why the item above sees only the
+    column. Nothing is unreachable - the fields scroll - so what is at stake
+    is the room, not the reach.
+  - **Goal**: settle it with the item above, in the same run and across the
+    same three rules: what the collapsed band is allowed to cover decides the
+    column's top, and the column's top is what the dock follows, so a choice
+    made for 560 px of height has to be read at 664 as well. The prompt that
+    item names now carries the dock's readings at all three sizes and the
+    before and after of each. Whatever is chosen, pin the consequence rather
+    than the CSS values: no test in `test/page.test.js` reads what the narrow
+    rules leave the dock, which is how 48 px of it went without being
+    noticed.
+  - From: UI/UX Override - the row the collapsed band took off the column
 
 ## Game UI/UX
 
@@ -1119,8 +1150,15 @@ how the simulator got here rather than as a list still to be worked.
     and the chevrons read through the words. The column begins at `top: 68px`
     instead of 20 - 20 of top, the 38 the collapsed hint line comes to and 10
     of daylight - so the band the list rests as covers no tile, and it keeps
-    back below itself the same 154 px the desktop rule keeps back, so its foot
-    lands where it did and the dock below it is untouched. Covering the column
+    back below itself the same 154 px the desktop rule keeps back, counted
+    from the lower top, which bounds the column 48 px tighter than before. The
+    code review measured what that bound holds: a window short enough to clamp
+    the column ends it where it did, 406 px at 320 x 560, out of a column
+    48 px shorter, and a window tall enough to hold the column inside the
+    bound ends it 48 px lower with its top - 68..476 against 20..428 at
+    320 x 664, the dock following the foot down to 486..654 against 438..654
+    and its fields holding 105 px against 153 px. Both are queued. Covering
+    the column
     is the whole of what the width costs and there is nowhere else on a phone
     for a readable list to be: a tap anywhere on an open list puts it away, as
     `H` does, and a machine with no keyboard opens the canvas with it already

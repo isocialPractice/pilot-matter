@@ -4787,7 +4787,7 @@ test('a canvas\'s field of view is put back as the flight had it', () => {
 
 test('on a narrow screen the dock runs across the foot and the list moves clear of it', () => {
     const block = indexHtml.slice(indexHtml.indexOf('@media (max-width: 640px) {\n            /* The dock takes the foot'));
-    const narrow = block.match(/#build-dock \{([^}]*)\}[\s\S]*?#build-palette \{([^}]*)\}\s*#build-palette button\[data-tool\] \{([^}]*)\}\s*#build-help \{([^}]*)\}/);
+    const narrow = block.match(/#build-dock \{([^}]*)\}[\s\S]*?#build-palette \{([^}]*)\}\s*#build-palette button\[data-tool\] \{([^}]*)\}[\s\S]*?#build-help \{([^}]*)\}/);
     assert.ok(narrow, 'index.html should lay the dock, the palette and the list out for a narrow screen');
     assert.match(narrow[1], /bottom:\s*10px/, 'across the foot');
     assert.match(narrow[1], /top: max\(60vh, calc\(var\(--build-palette-bottom, 0px\) \+ 10px\)\);/,
@@ -4795,9 +4795,12 @@ test('on a narrow screen the dock runs across the foot and the list moves clear 
     assert.doesNotMatch(narrow[1], /max-height/, 'its height is what is left between those');
     assert.match(narrow[2], /grid-template-columns: repeat\(3, 52px\);/,
         'the palette three tiles across, so the art\'s eight rows of two are five of three above the dock');
+    assert.match(narrow[2], /top: 68px;/, 'begun under the collapsed list rather than behind it');
+    assert.match(narrow[2], /max-height: calc\(100vh - 68px - 120px - 34px\);/,
+        'keeping back below it what the rule above keeps back, counted from the lower top');
     assert.match(narrow[3], /width: 52px;\s*height: 52px;/, 'each still a fingertip\'s width');
     assert.match(narrow[4], /top:\s*20px/, 'and the list moved up into the corner the dock left');
-    assert.match(narrow[4], /left: 244px;/, 'beside the wider palette');
+    assert.match(narrow[4], /left: 10px;\s*right: 10px;/, 'at the window\'s own margins, over the palette rather than beside it');
 });
 
 /**
@@ -5259,24 +5262,72 @@ test('every canvas\'s card is headed by its picture, and the card under the curs
 /**
  * Found on a phone in Chromium: the palette grew when its tiles became marks,
  * and the control list, pinned a fixed distance down the screen under it, came
- * to lie over the tick - the way out a finger has. On a narrow screen the list
- * sits beside the palette instead, past its right edge however tall it grows.
+ * to lie over the tick - the way out a finger has.
+ *
+ * The list sat beside the palette for that, past its right edge, until the
+ * strip left of the dock turned out to be 66px of a 320px window - which is
+ * the check below this one. It lies over the column now, which is the only
+ * place a readable list fits on a phone, so what holds the fault off is no
+ * longer the geometry but the state the list rests in: a machine with no
+ * keyboard opens the canvas with it collapsed to its hint line, the column
+ * begins under that band rather than behind it, and a tap anywhere on an open
+ * list puts it away. The tick is one tap from a finger, never none.
+ *
+ * Measured in Chromium at 320 x 664: collapsed, the band is 20..58 and the
+ * first tile 114..166; open, the list is 20..378 over a column running to
+ * 474, and the dock is 486..654 - so the panel is never behind it.
  */
-test('on a narrow screen the control list lies beside the palette, clear of every tile', () => {
+test('on a narrow screen the control list lies over the palette, and a tap puts it away', () => {
     const px = (body, name) => Number(body.match(new RegExp(`(?:^|[\\s;])${name}:\\s*(-?\\d+)px`))?.[1]);
-    const palette = styleRule(indexHtml, 'build-palette');
-    const tile = styleRule(indexHtml, 'build-palette button[data-tool]');
-    const columns = Number(palette.match(/grid-template-columns:\s*repeat\((\d+),/)?.[1]);
-    const padding = Number(palette.match(/padding:\s*\S+ (\d+)px/)?.[1]);
-    const border = Number(palette.match(/border:\s*(\d+)px/)?.[1]);
-    const right = px(palette, 'left') + columns * px(tile, 'width') + (columns - 1) * px(palette, 'gap') + 2 * padding + 2 * border;
-    assert.ok(Number.isFinite(right) && right > 100, `the palette's right edge reads as ${right}`);
+    const depth = body => Number(body.match(/z-index:\s*(\d+)/)?.[1]);
+    const nested = styleRules(indexHtml).filter(rule => rule.nested);
+    const list = nested.find(rule => rule.selectors.includes('#build-help') && /top:\s*20px/.test(rule.body));
+    const column = nested.find(rule => rule.selectors.includes('#build-palette') && /repeat\(3, 52px\)/.test(rule.body));
+    assert.ok(list && column, 'the narrow screen\'s rules should lay out both the list and the palette');
 
-    const narrow = styleRules(indexHtml).filter(rule => rule.nested && rule.selectors.includes('#build-help'));
-    const beside = narrow.find(rule => /top:\s*20px/.test(rule.body));
-    assert.ok(beside, 'the narrow screen\'s rule puts the list up at the top, beside the palette');
-    assert.ok(px(beside.body, 'left') > right, `starting past the palette's right edge at ${right}: ${px(beside.body, 'left')}`);
-    assert.match(beside.body, /overflow-y:\s*auto;/, 'and scrolling rather than running down into the dock');
+    // Over the column: the list starts at or before the palette's own left
+    // edge, so no width of window squeezes it into the strip beside it, and it
+    // is drawn above the column rather than behind it.
+    const palette = styleRule(indexHtml, 'build-palette');
+    assert.ok(px(list.body, 'left') <= px(palette, 'left'),
+        `the list starts at ${px(list.body, 'left')}px, at or before the palette's ${px(palette, 'left')}px`);
+    assert.ok(depth(list.body) > depth(palette),
+        `drawn over the column at ${depth(palette)}, not under it: ${depth(list.body)}`);
+    assert.match(list.body, /overflow-y:\s*auto;/, 'and scrolling rather than running down into the dock');
+
+    // What is behind it here is the palette's art rather than ground, so it is
+    // darker than the half black it is over the world: at that the marks and
+    // the chevrons read through the words.
+    const alpha = body => Number(body.match(/background: rgba\(0, 0, 0, ([\d.]+)\);/)?.[1]);
+    const overWorld = alpha(styleRule(indexHtml, 'build-help'));
+    assert.ok(alpha(list.body) > overWorld,
+        `the list over the column is ${alpha(list.body)} black, against the ${overWorld} it is over the world`);
+
+    // The dock is the one thing it may not reach, whatever the window: the
+    // list's foot is its own top and its share of the height, and the dock
+    // never starts above the share it takes from the same foot.
+    const share = list.body.match(/max-height: calc\((\d+)vh - (\d+)px\);/);
+    const dock = nested.find(rule => rule.selectors.includes('#build-dock') && /bottom:\s*10px/.test(rule.body));
+    const floor = Number(dock?.body.match(/top: max\((\d+)vh,/)?.[1]);
+    assert.ok(share && Number.isFinite(floor), 'both rules should say what share of the height they take');
+    assert.equal(Number(share[1]), floor, 'the list is bounded by the share the dock starts at');
+    assert.ok(px(list.body, 'top') < Number(share[2]), 'and ends above it rather than running into it');
+
+    // The resting state covers no tile: the column begins below the band the
+    // collapsed list comes to - its own two pads and the one line it holds.
+    const pads = styleRule(indexHtml, 'build-help').match(/padding:\s*(\d+)px \d+px;/);
+    const size = Number(styleRule(indexHtml, 'build-help').match(/font-size:\s*(\d+)px;/)?.[1]);
+    const leading = Number(styleRule(indexHtml, 'build-help').match(/line-height:\s*([\d.]+);/)?.[1]);
+    const band = px(list.body, 'top') + 2 * Number(pads[1]) + Math.round(size * leading);
+    assert.ok(px(column.body, 'top') >= band,
+        `the band comes to ${band}px and the column starts at ${px(column.body, 'top')}px`);
+
+    // And an open one is put away by a tap on it, as well as by H, so the
+    // column it covers is never more than a tap off.
+    assert.match(mainSource, /this\.overlays\.buildHelp\.addEventListener\('click', \(\) => this\.onBuildHelpClick\(\)\);/);
+    assert.match(methodBody(mainSource, 'onBuildHelpClick'), /toggleHelp\(this\.buildHelpState\);\s*this\.syncOverlays\(\);/);
+    assert.match(mainSource, /if \(this\.touchOnly\) this\.buildHelpState\.expanded = false;/,
+        'and a machine with no keyboard opens the canvas with it already away');
 });
 
 // --- The lasso, the selection and the clip -------------------------------------------
@@ -5773,6 +5824,40 @@ test('an open control list is never an empty bar, and the palette scrolls to lea
     assert.equal(Number(kept[2]), Number(floor[1]), 'the palette keeps back exactly the list\'s floor');
     assert.match(help, new RegExp(`- ${kept[3]}px\\)\\);`), 'and the same gap the list subtracts');
     assert.equal(top, 20, 'measured from the palette\'s own top');
+});
+
+/**
+ * The same question on the other axis, and the third reading of it. The two
+ * above are about the height a short window leaves the list; this is about the
+ * width a narrow one leaves it.
+ *
+ * Measured in Chromium on a canvas opened from LAKESIDE, with the list open as
+ * a canvas opens it: pinned from 244px to clear the palette, the list had 66px
+ * of a 320px window and 36px of that inside its own padding, against a widest
+ * row wanting 446px. 55 of its 57 rows were drawn wider than the room they
+ * were in and all 57 wrapped, into 350 lines and 6,370px of content behind
+ * 296px of window; CONTROL REFERENCE wants 166px, was given 36px and came out
+ * as CONTRO over REFERE, and Shift+Right was cut mid-word at Shift+R. At
+ * 390 x 844 the rows read but the heading was still cut.
+ *
+ * So the narrow rule no longer measures a left edge off the palette. 320px is
+ * the narrowest window the page is drawn for, and what it leaves the list has
+ * to be wide enough for the heading and for the longest key a row names; the
+ * rows themselves wrap at that width, which reads, rather than being cut.
+ */
+test('the control list is not pinned into the strip beside the palette on a phone', () => {
+    const px = (body, name) => Number(body.match(new RegExp(`(?:^|[\\s;])${name}:\\s*(-?\\d+)px`))?.[1]);
+    const narrow = styleRules(indexHtml).find(rule => rule.nested
+        && rule.selectors.includes('#build-help') && /top:\s*20px/.test(rule.body));
+    assert.ok(narrow, 'a narrow window should lay the control list out for itself');
+
+    const NARROWEST = 320;
+    const HEADING = 166;
+    const pad = Number(styleRule(indexHtml, 'build-help').match(/padding:\s*\d+px (\d+)px;/)?.[1]);
+    assert.ok(Number.isFinite(pad), 'the list\'s own side padding should read off its rule');
+    const room = NARROWEST - px(narrow.body, 'left') - px(narrow.body, 'right') - 2 * pad;
+    assert.ok(room >= HEADING,
+        `a ${NARROWEST}px window leaves the list ${room}px to read in, and CONTROL REFERENCE alone wants ${HEADING}px`);
 });
 
 test('a click on an extrusion at its surfaces points the panel at the one under it, and outlines it', () => {
