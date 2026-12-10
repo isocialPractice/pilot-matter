@@ -53,58 +53,31 @@ from, so its context survives being archived.
   against
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the screens and sizes the last check left open
+### UI/UX Override - the row the collapsed band took off the column
 
 #### Found Issues
 
-- [ ] The builder's control list is 66 px wide on a 320 px window
-  - **Issue**: Below 640 px of width the list moves to the strip right of the
-    palette, pinned between `left: 244px` and `right: 10px`. On a 320 px
-    window that is 66 px, 36 px of it inside its own padding, against a widest
-    row needing 446 px. Measured in Chromium on a canvas opened from
-    `LAKESIDE`: at 320 x 664 and 320 x 560, 55 of 57 rows are wider than the
-    room they are drawn in and all 57 wrap, into 350 lines and 6,370 px of
-    content behind 296 px of window; `CONTROL REFERENCE` needs 166 px of its
-    36 px and is drawn as `CONTRO` over `REFERE`, and `Shift+Right` is cut off
-    at `Shift+R`. At 390 x 844 the rows read but the heading is still cut and
-    the content is 3,166 px. At 1280 x 900 nothing is cut and no row wraps.
-    This is not what `1.0.0-alpha.1.69.1` changed - that version's floor and
-    the palette's `max-height` are both outside every media query and both
-    verified from 1000 px of height down to 560 px - but it is the same fault
-    on the other axis: a list that is open and cannot be read.
-  - **Goal**: Resolve to [control-list-is-66px-wide-on-a-phone.prompt.md](.claude/prompts/control-list-is-66px-wide-on-a-phone.prompt.md)
-  - From: UI/UX Override - the screens and sizes the last check left open
-- [ ] The five items this run archived carry no `- **Settled**:` paragraph
-  - **Issue**: every item `## Complete` gained this run - the settings cursor,
-    the control list with no height, the two key-pool comments,
-    `strokeHolderFor` and the interrupted tool's tile - holds `**Issue**`,
-    `**Goal**` and `- From:` and nothing else, where the five above them in the
-    same section carry a nested `- **Settled**:` paragraph before their
-    `- From:` line, 5 of 5, as does the last item in `TODO-archive.md`. So the
-    section now reads half with an account of the work and half without, and
-    the half without is the newer half - a reader who goes to `## Complete` to
-    find out what was done about the cursor the pointer pulled back is told
-    only what was wrong with it. This is the third time: the 11-26-26 review
-    queued it as *the two items archived with no account of their own*,
-    11-27-26 settled it, and `TODO-archive.md:7775` is the 12-01-26 recurrence,
-    which had to be settled from a backup that had already been overwritten.
-    Five at once is the longest run of it so far, and the material to write
-    them from is all still here - the `1.0.0-alpha.1.69.1` entry in
-    `CHANGELOG.md`, `.claude/verify-69-1.log` and `.claude/mutate-69-1.log` -
-    which it will not be in a few runs' time.
-  - **Goal**: add a nested `- **Settled**:` paragraph to each of the five,
-    before its `- From:` line, saying what the work came to and what held it:
-    the pointer record in `js/menu.js` that tells a crossing from a row sliding
-    under a resting hand; the `max(120px, ...)` floor on `#build-help` with the
-    `max-height` and `overflow-y` on `#build-palette` that keep that floor
-    free; `chooseBuildTool` reading a press on the interrupted tool's tile as
-    the hold let go of; `strokeHolderFor` defaulting to `liveTool` rather than
-    the field; and the two counts corrected to 22 keys and six named keys.
-    Leave every `**Issue**` and `**Goal**` exactly as written and every box
-    checked - the items are done and it is only their record that is missing,
-    so none of them is reopened, restated or renamed. `TODO.md` is the only
-    file involved, so no version update applies.
-  - From: UI/UX Override - the screens and sizes the last check left open
+- [ ] The tick is below the palette's fold at 320 x 560
+  - **Issue**: To keep the collapsed hint band off the tiles,
+    `1.0.0-alpha.1.69.2` moved the narrow palette down to `top: 68px` and
+    counted its `max-height` from that lower top, so its foot lands where it
+    did. The column is therefore 48 px shorter, and 320 x 560 is short enough
+    for it to scroll. Read in Chromium on a canvas opened from `LAKESIDE`,
+    the list collapsed, the same page before and after the change: at
+    320 x 664 and 390 x 844 the column is 408 px either way and holds every
+    tile whole, but at 320 x 560 it goes from 386 px to 338 px behind 404 px
+    of content, and the plane, the tick and the `SAVE / LOAD` bar all drop
+    below the fold where before only the bar was. Nothing is unreachable -
+    the column scrolls, and all seventeen tiles pass an actionability trial
+    with the pointer landing on each - but the way out of a canvas now needs
+    a scroll on the shortest window the page is drawn for, and the tick is
+    the control the narrow and the base rules are both written around: "so
+    the way out and the `SAVE / LOAD` bar under it stay reachable however
+    short the window is". The three tests the change added pin its CSS
+    values; none of them pin how much of the column a short window leaves, so
+    the arithmetic changed under nobody's eye.
+  - **Goal**: Resolve to [the-way-out-is-below-the-fold-at-320x560.prompt.md](.claude/prompts/the-way-out-is-below-the-fold-at-320x560.prompt.md)
+  - From: UI/UX Override - the row the collapsed band took off the column
 
 ## Game UI/UX
 
@@ -852,79 +825,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 486 earlier items in `TODO-archive.md`, newest last.
+> 488 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The RUNWAY box turned over loses the world's own rows a build was kept
-  with, so the ground moves under what is built on it
-  - **Issue**: a build is kept with five things, and the strip turning over
-    keeps four. `setEditorWorld` in `js/element-editor.js` refills
-    `state.elements` from the preset on every call that is not its early
-    return, so a world kept with its own rows stepped goes back to the
-    preset's rows when the `RUNWAY` box is pressed, while its placements, its
-    start point, its plane and its conditions all stay. Measured in Chromium:
-    a Highlands canvas whose mountain row was stepped from `[180, 500]` to
-    `[500, 900]` and built on read peaks of 758 and 730 units; one press of
-    the box and the same two points read 412 and 399, with the built mountain
-    still standing on them. Pre-existing - found while checking the half of
-    `world-conditions-outlive-build` that must not change, which is otherwise
-    sound: the storm, the start point, the plane and the placements survived
-    the box turned one way and back, twice over.
-  - **Goal**: Resolve to [strip-turned-over-loses-world-rows.prompt.md](.claude/prompts/strip-turned-over-loses-world-rows.prompt.md)
-  - **Settled**: the prompt's recommended answer - the rows are kept across a
-    strip turned over and only the strip's own row is swapped. `withStripRows`
-    in `js/element-editor.js` is the shape both callers now take: every row that
-    is not the strip's as it stands, then the strip's rows afresh off the
-    environment, which is where the pipeline cuts them. `setEditorWorld` takes
-    it when the world is unchanged and the strip is not, and fills from the
-    preset only when the world itself changed, so the fifth thing a build is
-    kept with survives the box as the other four already did - and a pilot's own
-    row edits in the settings panel survive it too, which they did not before.
-    Read in Chromium on the same Highlands build the issue was measured on: the
-    stepped `[500, 900]` row is still `[500, 900]` after the box, the peaks the
-    built mountain stands on read 758 and 730 against the 412 and 399 they went
-    to before, and the only ground that moves is the four sample points the
-    strip's own grading reached, by at most 6 units.
-  - From: UI/UX Override - the panel around the held altitude row
-- [x] **Dock Label Column 2**: the two 19 character labels still read as two
-  lines under a mouse, where the fix for a finger does not reach
-  - **Issue**: the label column was given the whole row under
-    `@media (pointer: coarse)`, which settles every label a finger meets. A
-    mouse is not in that block, so `.dock-row` keeps `1fr 24px 84px 24px` and
-    the label keeps the 130 px the row's three fixed columns and its three
-    gaps leave it. `BUILDING HEIGHT MIN` and `BUILDING HEIGHT MAX` want 144.4
-    px at 7.602 a character, so both read as two lines there. Measured in
-    Chromium at 1280 x 800 on `LAKESIDE` with every `WORLD:` section open:
-    the 76 other labels Select writes are one line, nothing is cut, and the
-    row grows from 18 px to 24 to hold the second line rather than clipping
-    it. This is the older half of the defect the coarse fix was queued for,
-    and the only half left.
-  - **Goal**: decide whether a mouse should pay for it, and record the
-    decision either way rather than leaving the column undescribed. The row
-    is 18 px under a mouse against 32 under a finger, so giving the label its
-    own line there costs proportionally more and buys less: a 24 px row that
-    reads correctly is not the same defect as a label that cannot be read.
-    The three other ways are the same ones the coarse column had - restore
-    the label's 16 px by narrowing something else, drop the label's
-    letter-spacing to 0 and take 19 characters to 125.4 px, or keep the wrap
-    and say so in the comment over the rule. The assertion in
-    `every label the dock can write fits the column a finger is given` records
-    the shortfall today and fails when it is settled, which is the prompt to
-    close this item; whatever is chosen, that line is what has to be rewritten
-    to the new state.
-  - **Settled**: the mouse does not pay for it, and the column is described
-    rather than widened. A comment over the base `.dock-row` rule in
-    `index.html` records the 130 px column, the two 19 character labels that
-    wrap in it at 144.44 px, the 18 px row that grows to 24 for the second
-    line, and the two ways refused: 16 px taken off the marks or the reading
-    narrows a target or clips a figure to settle two labels out of 69, and
-    letter-spacing at 0 fits with 4.6 px to spare where the coarse column has
-    130, so one character more added later would wrap again unnoticed. The
-    assertion that recorded the shortfall now names the pair, holds the wrap,
-    and holds that nothing in those rules cuts a label - no `nowrap`, no fixed
-    height, no overflow, no `text-overflow` - which is the only way the wrap
-    stops being readable. Measured again in Chromium at 1280 x 800 on
-    `LAKESIDE`: 78 label rows, two over two lines, 76 one line, none cut.
-  - From: Interactive Build Mode `->` Closing the Builder's Gaps
 - [x] `ctrl-holds-select`: Holding `Ctrl` on a canvas reaches Select without leaving the live tool
   - **Issue**: Select is only reached by pressing its tile in the palette, so
     picking a placement in the middle of a stroke or a run of road costs two
@@ -1040,6 +942,25 @@ how the simulator got here rather than as a list still to be worked.
     sound - every key moves, no step puts two tools on one key, eight steps
     right and eight left return a row exactly, and the wheel reaches `BACK`.
   - **Goal**: Resolve to [menu-cursor-fights-the-pointer.prompt.md](.claude/prompts/menu-cursor-fights-the-pointer.prompt.md)
+  - **Settled**: `js/menu.js` keeps the point the last pointer event a menu
+    acted on came from, and a `mouseenter` whose point has not moved since is
+    a row that slid under a resting hand rather than a hand that chose one, so
+    the cursor is left where the keys put it. `mousemove` is listened for
+    beside `mouseenter` for the other half of it: the one row a scroll parks
+    under the pointer is already under it and is crossed onto nowhere, so
+    without the move the pointer could never choose that row at all. The fix
+    is in the machinery every settings screen is drawn from, so the game's own
+    screen - the control measured in the same run, with the same sawtooth -
+    got it as well. Four tests in `test/menu.test.js` hold it and five mutants
+    were caught: every crossing reported again, the pointer never waking, only
+    sideways movement counting, a press leaving the pointer resting, and an
+    event with no point read as no movement. Read in Chromium with the mouse
+    resting on a row of the card, the down arrow, the up arrow and `S` each
+    walk all 26 of the builder's rows in order and wrap once, at 1400 x 900,
+    390 x 844 and 320 x 664, and the game's own screen walks all 25 of its
+    rows the same way; the mouse still chooses the row it crosses onto and the
+    row it is pressed on, and one pixel of movement hands back the row it is
+    sitting in.
   - From: UI/UX Override - the two panels the new rows outgrew
 - [x] The canvas's control list has no height on a window 700 px tall or shorter
   - **Issue**: At 1280 px wide the builder's control list is drawn as an empty
@@ -1058,6 +979,26 @@ how the simulator got here rather than as a list still to be worked.
     key chooses which tool. The palette itself is also cut off by the window
     below about 660 px, which is the same squeeze from the other side.
   - **Goal**: Resolve to [control-list-has-no-height-on-a-short-window.prompt.md](.claude/prompts/control-list-has-no-height-on-a-short-window.prompt.md)
+  - **Settled**: `#build-help`'s `max-height` carries a floor -
+    `max(120px, calc(100vh - var(--build-palette-bottom, 0px) - 34px))`, a
+    heading and four rows - so a subtraction that goes to nothing on a short
+    window clamps to the floor rather than to zero. The palette keeps that
+    floor free from its own side: `#build-palette` carries a `max-height` of
+    `calc(100vh - 20px - 120px - 34px)` and an `overflow-y: auto`, so the
+    column scrolls on a short window rather than running its foot off the
+    screen - the same squeeze seen from the other side, and why the
+    `SAVE / LOAD` bar was partly off screen at 620 px before this. The two
+    rules are written against each other and a test in `test/page.test.js`
+    holds them to it, because a floor the palette has already taken is a floor
+    in name only. Four mutants were caught between them: the list losing its
+    floor, the palette no longer scrolling, the palette keeping back less than
+    the floor, and the palette keeping back a gap of its own. Read in Chromium
+    at ten window heights from 1000 px down to 560 px, the list shows at least
+    one row at every one, scrolls to its last, starts below the palette's foot
+    and leaves the way out and the `SAVE / LOAD` bar on screen and clear of
+    it, with `H` collapsing it to its hint line and opening it again. Below
+    794 px the column scrolls - 620 px of it against the 174 px it keeps back
+    - measured scrolling at 720 px and not at 800 px.
   - From: UI/UX Override - the two panels the new rows outgrew
 - [x] Two comments about the tool key pool count keys the pool does not hold
   - **Issue**: `TOOL_KEY_VALUES` in `js/builder-settings.js:169` is commented
@@ -1076,6 +1017,21 @@ how the simulator got here rather than as a list still to be worked.
     measures the table against rather than counting it again, which is why they
     are written out; a figure that disagrees with the array beneath it is worse
     than no figure.
+  - **Settled**: both figures corrected where they are written.
+    `TOOL_KEY_VALUES` in `js/builder-settings.js` says the pool is 22 keys for
+    14 tools, which is what the paragraph above it adds up and what the
+    changelog had already stated; and the paragraph over `TOOL_KEY_POOL` in
+    `js/build-tools.js` says six of the table's keys have no letter of their
+    own left in them, naming `Q` for Select - whose `S`, `L` and `C` are
+    reserved, with `E` gone to Erase and `T` to Water - and `K` for Snow -
+    whose `S`, `O` and `W` are reserved and whose `N` went to Sand - beside
+    the `B`, `J`, `1` and `2` that were there already. They can be held at all
+    because every figure they state is one `test/tool-keys.test.js` counts out
+    of the pool and the table rather than a number written twice, and six
+    mutants were caught on them: the pool miscounted as 25 keys, the tools
+    that carry one as twelve, the named keys as four, the pool's letters as
+    eleven, the letters missing from it as thirteen, and the spare digits as
+    seven.
   - From: UI/UX Override - the two panels the new rows outgrew
 - [x] `strokeHolderFor` is the one reader left asking `state.tool` which tool
   is live
@@ -1094,6 +1050,17 @@ how the simulator got here rather than as a list still to be worked.
     in the docstring that the default is the live tool rather than the field.
     Both tests that reach the default pass either way - the canvas they run on
     holds no hold - so the suite is the verification.
+  - **Settled**: `strokeHolderFor(state, id = liveTool(state))` in
+    `js/build-panel.js`, which is the default `strokeValues` on the next line
+    already took, and its docstring says so: with no tool named it is the tool
+    that is live this instant rather than `state.tool`, which is the tool a
+    Select hold interrupted while the hold is down. Nothing changed for the
+    three live callers, which hand an id in; what went is the trap of two
+    defaults in one file disagreeing about which field answers. The suite was
+    the verification, as the goal said it would be - the two tests that reach
+    the default, in `test/cover.test.js` and `test/paint.test.js`, run on a
+    canvas holding no hold and pass either way - and a mutant putting the
+    field back was caught.
   - From: UI/UX Override - the two panels the new rows outgrew
 - [x] The interrupted tool's own tile does nothing while the hold is down
   - **Issue**: `chooseBuildTool` refuses a tool already live with
@@ -1114,4 +1081,107 @@ how the simulator got here rather than as a list still to be worked.
     a press on the tile that is actually live, with no hold, still changes
     nothing. A test holds the key with Mountain live, presses Mountain's tile,
     and reads Mountain live with nothing held.
+  - **Settled**: `chooseBuildTool` in `js/build-mode.js` reads a press on the
+    interrupted tool's own tile as the hold let go of, which is what the
+    comment on `state.selectHold = null` beside it already said - a tool
+    chosen outright is the last word on which one is live. It means that and
+    nothing else: the draft the hold was keeping is still in hand, nothing is
+    asked about leaving a tool that is not being left, and the guard is
+    written so a press on the tile that really is live, with nothing held,
+    still changes nothing. The test the goal asked for holds the key with
+    Mountain live, presses Mountain's tile and reads Mountain live with
+    nothing held, and three mutants were caught: the tile refused again, the
+    guard on the tile that really is live going, and the hold left standing
+    after the tile is pressed.
   - From: UI/UX Override - the two panels the new rows outgrew
+- [x] The builder's control list is 66 px wide on a 320 px window
+  - **Issue**: Below 640 px of width the list moves to the strip right of the
+    palette, pinned between `left: 244px` and `right: 10px`. On a 320 px
+    window that is 66 px, 36 px of it inside its own padding, against a widest
+    row needing 446 px. Measured in Chromium on a canvas opened from
+    `LAKESIDE`: at 320 x 664 and 320 x 560, 55 of 57 rows are wider than the
+    room they are drawn in and all 57 wrap, into 350 lines and 6,370 px of
+    content behind 296 px of window; `CONTROL REFERENCE` needs 166 px of its
+    36 px and is drawn as `CONTRO` over `REFERE`, and `Shift+Right` is cut off
+    at `Shift+R`. At 390 x 844 the rows read but the heading is still cut and
+    the content is 3,166 px. At 1280 x 900 nothing is cut and no row wraps.
+    This is not what `1.0.0-alpha.1.69.1` changed - that version's floor and
+    the palette's `max-height` are both outside every media query and both
+    verified from 1000 px of height down to 560 px - but it is the same fault
+    on the other axis: a list that is open and cannot be read.
+  - **Goal**: Resolve to [control-list-is-66px-wide-on-a-phone.prompt.md](.claude/prompts/control-list-is-66px-wide-on-a-phone.prompt.md)
+  - **Settled**: the prompt's recommended answer - the list is given the
+    window's own margins on a narrow screen and lies over the palette for as
+    long as it is up. `left: 244px` is `left: 10px; right: 10px` with a
+    `z-index` of 130 over the column's 120, and a background of
+    `rgba(0, 0, 0, 0.88)` rather than the half black it is over the world,
+    because what is behind it here is the palette's art and at 0.5 the marks
+    and the chevrons read through the words. The column begins at `top: 68px`
+    instead of 20 - 20 of top, the 38 the collapsed hint line comes to and 10
+    of daylight - so the band the list rests as covers no tile, and it keeps
+    back below itself the same 154 px the desktop rule keeps back, so its foot
+    lands where it did and the dock below it is untouched. Covering the column
+    is the whole of what the width costs and there is nowhere else on a phone
+    for a readable list to be: a tap anywhere on an open list puts it away, as
+    `H` does, and a machine with no keyboard opens the canvas with it already
+    collapsed. Three tests in `test/page.test.js` hold it - the narrow block's
+    shape, the list over the column with a tap away from it, and the room a
+    320 px window leaves against the 166 px the heading alone wants - and
+    eight mutants were caught: the list pinned back into the 66 px strip, left
+    at the column's own depth, left at half black; the column back up behind
+    the band and keeping back nothing for it; the list run down to the dock's
+    top edge; the keyboardless start going; and the tap that puts it away
+    going. Read in Chromium at 320 x 664, 320 x 560, 390 x 844 and 1280 x 900:
+    0 of 57 rows are drawn wider than the room they are in against 55 of 57
+    before, the heading reads whole at every size, and the content at 320 px
+    is 1,458 px in 81 lines against 6,370 px in 350. The dock is never behind
+    the list, the tick and the `SAVE / LOAD` bar are clear of the collapsed
+    band, and `H` and a tap each close it and open it again.
+  - From: UI/UX Override - the screens and sizes the last check left open
+- [x] The five items this run archived carry no `- **Settled**:` paragraph
+  - **Issue**: every item `## Complete` gained this run - the settings cursor,
+    the control list with no height, the two key-pool comments,
+    `strokeHolderFor` and the interrupted tool's tile - holds `**Issue**`,
+    `**Goal**` and `- From:` and nothing else, where the five above them in the
+    same section carry a nested `- **Settled**:` paragraph before their
+    `- From:` line, 5 of 5, as does the last item in `TODO-archive.md`. So the
+    section now reads half with an account of the work and half without, and
+    the half without is the newer half - a reader who goes to `## Complete` to
+    find out what was done about the cursor the pointer pulled back is told
+    only what was wrong with it. This is the third time: the 11-26-26 review
+    queued it as *the two items archived with no account of their own*,
+    11-27-26 settled it, and `TODO-archive.md:7775` is the 12-01-26 recurrence,
+    which had to be settled from a backup that had already been overwritten.
+    Five at once is the longest run of it so far, and the material to write
+    them from is all still here - the `1.0.0-alpha.1.69.1` entry in
+    `CHANGELOG.md`, `.claude/verify-69-1.log` and `.claude/mutate-69-1.log` -
+    which it will not be in a few runs' time.
+  - **Goal**: add a nested `- **Settled**:` paragraph to each of the five,
+    before its `- From:` line, saying what the work came to and what held it:
+    the pointer record in `js/menu.js` that tells a crossing from a row sliding
+    under a resting hand; the `max(120px, ...)` floor on `#build-help` with the
+    `max-height` and `overflow-y` on `#build-palette` that keep that floor
+    free; `chooseBuildTool` reading a press on the interrupted tool's tile as
+    the hold let go of; `strokeHolderFor` defaulting to `liveTool` rather than
+    the field; and the two counts corrected to 22 keys and six named keys.
+    Leave every `**Issue**` and `**Goal**` exactly as written and every box
+    checked - the items are done and it is only their record that is missing,
+    so none of them is reopened, restated or renamed. `TODO.md` is the only
+    file involved, so no version update applies.
+  - **Settled**: each of the five carries a `- **Settled**:` paragraph before
+    its `- From:` line, written from the `1.0.0-alpha.1.69.1` entry in
+    `CHANGELOG.md`, `.claude/verify-69-1.log` and `.claude/mutate-69-1.log`
+    while they were still here to be written from: the pointer record in
+    `js/menu.js` and the `mousemove` beside the `mouseenter`; the
+    `max(120px, ...)` floor on `#build-help` with the `max-height` and
+    `overflow-y` on `#build-palette` that keep it free; the two counts put
+    right at 22 keys and six named keys, with `Q` and `K` named beside the
+    four; `strokeHolderFor` defaulting to `liveTool`; and `chooseBuildTool`
+    reading a press on the interrupted tool's tile as the hold let go of. Each
+    names the mutants that caught it, and the five add up to the thirteen the
+    changelog reports. Every `**Issue**` and `**Goal**` is as it was written
+    and every box is still checked - the items were done and it was only their
+    record that was missing - so `## Complete` reads 10 of 10 with an account
+    of the work rather than 5 of 10. No version update applies: `TODO.md` is
+    the only file this item touched.
+  - From: UI/UX Override - the screens and sizes the last check left open
