@@ -246,7 +246,10 @@ the corner. `ACCEPT AND EXIT` and `Esc` are the one way out, back to whichever
 menu opened the builder, and both ask first; `Backspace` leaves the picker but
 not a canvas. Once a build has been kept, `L` opens straight onto it with no
 picker; choosing another world in the settings lets go of it, and the picker is
-back.
+back. On a screen 640 pixels or narrower the list takes the whole width of the
+window and lies over the palette while it is open - the two want the same 320
+pixels and only one of them can have it - and a tap on it, or `H`, puts it away
+again.
 
 | Input | Does |
 |-------|------|
