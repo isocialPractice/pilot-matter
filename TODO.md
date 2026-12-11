@@ -53,62 +53,68 @@ from, so its context survives being archived.
   against
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the row the collapsed band took off the column
+### Code Review Override - the four-across palette's floor and its width
 
 #### Found Issues
 
-- [ ] The tick is below the palette's fold at 320 x 560
-  - **Issue**: To keep the collapsed hint band off the tiles,
-    `1.0.0-alpha.1.69.2` moved the narrow palette down to `top: 68px` and
-    counted its `max-height` from that lower top, so its foot lands where it
-    did. The column is therefore 48 px shorter, and 320 x 560 is short enough
-    for it to scroll. Read in Chromium on a canvas opened from `LAKESIDE`,
-    the list collapsed, the same page before and after the change: at
-    320 x 664 and 390 x 844 the column is 408 px either way and holds every
-    tile whole, but at 320 x 560 it goes from 386 px to 338 px behind 404 px
-    of content, and the plane, the tick and the `SAVE / LOAD` bar all drop
-    below the fold where before only the bar was. Nothing is unreachable -
-    the column scrolls, and all seventeen tiles pass an actionability trial
-    with the pointer landing on each - but the way out of a canvas now needs
-    a scroll on the shortest window the page is drawn for, and the tick is
-    the control the narrow and the base rules are both written around: "so
-    the way out and the `SAVE / LOAD` bar under it stay reachable however
-    short the window is". The three tests the change added pin its CSS
-    values; none of them pin how much of the column a short window leaves, so
-    the arithmetic changed under nobody's eye.
-  - **Goal**: Resolve to [the-way-out-is-below-the-fold-at-320x560.prompt.md](.claude/prompts/the-way-out-is-below-the-fold-at-320x560.prompt.md)
-  - From: UI/UX Override - the row the collapsed band took off the column
-- [ ] The dock is 48 px shorter at 320 x 664
-  - **Issue**: the other half of the same arithmetic, at the size the item
-    above leaves alone. `1.0.0-alpha.1.69.2` moved the narrow palette to
-    `top: 68px` and cut its `max-height` by the same 48 px on the premise
-    that the column's foot would then land where it did. A clamped column
-    does end at `100vh - 154px` wherever its top is, so that premise holds at
-    320 x 560 - but a column standing inside its bound ends 48 px lower with
-    its top, and `--build-palette-bottom` is the column's measured
-    `getBoundingClientRect().bottom` (`js/main.js:6190`), which
-    `#build-dock { top: max(60vh, calc(var(--build-palette-bottom, 0px) + 10px)) }`
-    follows down. Read in Chromium on a canvas opened from `LAKESIDE`, the
-    same page with the two properties as they stand and put back -
-    `.claude/code-review-dock-room.log`: at 320 x 664 the column runs 68..476
-    against 20..428 and the dock 486..654 against 438..654, so the panel is
-    168 px rather than 216 and its scrolling fields 105 px rather than 153,
-    which is 31 % of the field area gone from the one panel every tool's
-    settings are read in. At 390 x 844 the dock's own 60vh already sits below
-    the foot and nothing moves; at 320 x 560 the column is clamped and the
-    dock is unmoved there too, which is why the item above sees only the
-    column. Nothing is unreachable - the fields scroll - so what is at stake
-    is the room, not the reach.
-  - **Goal**: settle it with the item above, in the same run and across the
-    same three rules: what the collapsed band is allowed to cover decides the
-    column's top, and the column's top is what the dock follows, so a choice
-    made for 560 px of height has to be read at 664 as well. The prompt that
-    item names now carries the dock's readings at all three sizes and the
-    before and after of each. Whatever is chosen, pin the consequence rather
-    than the CSS values: no test in `test/page.test.js` reads what the narrow
-    rules leave the dock, which is how 48 px of it went without being
-    noticed.
-  - From: UI/UX Override - the row the collapsed band took off the column
+- [ ] The narrow column stands whole from 558 px of height up, and three files
+  call 560 the floor
+  - **Issue**: `1.0.0-alpha.1.69.3` brings the column to 336 px against the
+    `calc(100vh - 68px - 120px - 34px)` bound, so it stands whole from 558 px
+    of window height and is clamped below that. Counted off the sheet at
+    320 x 460 - the 34 px band, four 52 px rows, the 8 px gaps between them,
+    the 34 px `SAVE / LOAD` bar and 16 px of foot padding, 332 px of content
+    behind a 238 px bound - the fourth row starts 222 px in and the fold is at
+    234, so the plane tile and the tick are cut and the bar is wholly below
+    it. That fault was there before `1.0.0-alpha.1.69.2` as well, so nothing
+    regressed. What is new is the premise: `index.html:2368`,
+    `docs/terrain.html:217` and `test/page.test.js:4876` each call 320 x 560
+    "the shortest window the page is drawn for", while the same stylesheet
+    220 lines further down carries
+    `@media (max-width: 640px) and (max-height: 479px)` under a comment
+    calling 320 x 460 "the shortest screen a phone gives" and "the shortest
+    screen of all" (`index.html:2588`, `index.html:2646`). Both sentences
+    cannot name the floor, and the one a later reader meets first is in the
+    rule they would be editing.
+  - **Goal**: settle which height is the floor and say the same thing
+    everywhere one is named. If it is 460, the column needs an answer there -
+    the grid is already four across, so the room comes from somewhere else -
+    and `SHORTEST` in the new test follows it. If it is 560, the three
+    sentences say so of the builder rather than of the page, and the
+    `max-height: 479px` block's own words are what they are measured against.
+  - From: Code Review Override - the four-across palette's floor and its width
+- [ ] Nothing reads what the column's width leaves of a 320 px window
+  - **Issue**: the change bought its row with width - the column is 264 px
+    rather than 208, leaving a 36 px strip of canvas on a 320 px window - and
+    the test it added pins only the height. Measured by mutation,
+    `.claude/code-review-four-across.log`: at
+    `grid-template-columns: repeat(5, 52px)` the derived height is still
+    336 px, so `the narrow column stands whole on the shortest window` passes,
+    while the column comes to 324 px inside the 300 px its `left: 20px` leaves
+    of a 320 px window. The only thing that fails is the literal
+    `repeat(4, 52px)` two other tests match - which is the kind of check that
+    passed through `1.0.0-alpha.1.69.2` while the column lost a row, and a run
+    widening the grid on purpose would bring those literals up to date as this
+    one did.
+  - **Goal**: give the width the consequence check the height has, in the same
+    test: derive the column's own width from the columns, the gap, the padding
+    and the border, read `left` off the base rule, and assert the two fit the
+    320 px window the narrow rules are written for, with whatever strip of
+    canvas beside it the rule means to keep.
+  - From: Code Review Override - the four-across palette's floor and its width
+- [ ] The gap's assertion message says the 8 px buys a column, and it buys a
+  row
+  - **Issue**: `test/page.test.js:4798` reads `gap: 8px` with "and closer
+    together, which is what makes the fourth column fit". Four columns fit
+    across at the 10 px gap too: 4 x 52 + 3 x 10 + 28 + 4 is 270 px inside the
+    300 px a 320 px window leaves. What the 8 px buys is height - at 10 px the
+    column derives to 346 px against the 338 px a 560 px window bounds it to,
+    which is the assertion that actually rejects that mutant,
+    `.claude/code-review-four-across.log`. A later reader is told the gap is a
+    width decision and would look for the room on the wrong axis.
+  - **Goal**: say in that message what the gap does, which is keep the four
+    rows inside the bound a 560 px window puts on the column.
+  - From: Code Review Override - the four-across palette's floor and its width
 
 ## Game UI/UX
 
@@ -856,78 +862,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 488 earlier items in `TODO-archive.md`, newest last.
+> 490 earlier items in `TODO-archive.md`, newest last.
 
-- [x] `ctrl-holds-select`: Holding `Ctrl` on a canvas reaches Select without leaving the live tool
-  - **Issue**: Select is only reached by pressing its tile in the palette, so
-    picking a placement in the middle of a stroke or a run of road costs two
-    presses to leave the tool and two to come back. `SELECT_TOOL` is named in
-    `js/build-tools.js` and the live tool is `state.tool` in
-    `js/build-mode.js`, written by a palette press in `js/main.js` and by
-    nothing else: no held modifier on a canvas reads as a tool of its own.
-  - **Goal**: `Ctrl` held on a canvas makes Select live for as long as it is
-    down, and puts the tool that was live back when it is released, so a pick
-    costs one press. The hold is a field beside `state.tool` rather than a
-    write over it, so the tool it interrupted is not lost, and `canvasCursor`
-    in `js/main.js` and the dock both follow whichever is live. The builder's
-    undo and redo are `Ctrl+Z` and `Ctrl+Y` in `js/build-history.js`, and
-    `Ctrl+C` and `Ctrl+V` are queued for Duplicate, copy and paste, so the hold
-    stands only while no other key goes down with it. A switch for it and the
-    key it is held on go in `js/builder-settings.js` under a heading of their
-    own, and it gains a row in `js/controls-help.js`, mirrored in
-    `CHEATSHEET.md`, `docs/cheatsheet.html` and `docs/controls/index.html`.
-  - **Done when**: A test holds the key, reads Select live, releases it and
-    reads the first tool back; a second holds the key with `Z` and reads an
-    undo rather than a tool change; and the control list test holds the new row
-    across the four files.
-  - **Settled**: `state.selectHold` stands beside `state.tool` rather than
-    over it, and `liveTool` in `js/build-mode.js` is where the two are read as
-    one answer - the twenty-five readers that asked `state.tool` which tool is
-    live now ask it, so the dock, the cursor, the lit tile and Select's own
-    picking all follow the hold. `holdSelect`, `selectHeld` and `releaseSelect`
-    are the held pan's own shape; the hold is refused off a canvas, with Select
-    live, under a question, under another hold and in the middle of a gesture.
-    In `js/main.js` it is read ahead of the `alt` swallow, because that branch
-    returns and a hold moved onto `ALT` would otherwise do nothing, and every
-    other key going down ends it - which is what keeps `Ctrl+Z` an undo. The
-    release is read on the key coming up, on a question opening and on the
-    window losing the keys. `HOLD FOR SELECT` and `HOLD KEY` are its rows under
-    `TOOL KEYS` in `js/builder-settings.js`, and `select-hold` its row in
-    `js/controls-help.js`, mirrored in the three documents.
-  - From: Interactive Build Mode `->` Editor Workflow
-- [x] `tool-hot-keys`: A key of its own for each tool on the palette
-  - **Issue**: Every tool is chosen by pointing at its tile. `BUILD_TOOLS` in
-    `js/build-tools.js` lists them in palette order and `js/build-palette.js`
-    draws the marks, but nothing on a canvas answers a key with a tool:
-    `BUILD_HELP_ROWS` in `js/controls-help.js` carries keys for moving,
-    reframing, framing, undo, the builder settings, the help list and the
-    photo, and not one for choosing a tool.
-  - **Goal**: Each built tool carries a key, read on a canvas where no edit is
-    in hand, and its tile shows that key beside the name it already carries on
-    `title` and `aria-label`. The key is declared with the tool in
-    `js/build-tools.js`, so a tool added later brings its own, and the set is
-    held clear of what a canvas already answers to through
-    `js/key-bindings.js` and `js/reserved-keys.js`. A switch and the key for
-    each tool go in `js/builder-settings.js`, and each tool gains a row in
-    `js/controls-help.js`, mirrored in `CHEATSHEET.md`, `docs/cheatsheet.html`
-    and `docs/controls/index.html`.
-  - **Done when**: A test presses each built tool's key and reads that tool
-    live, a second reads no key colliding with the canvas keys already bound,
-    and the control list test holds the new rows across the four files.
-  - **Settled**: each tool declares its own `key` in `js/build-tools.js` and
-    the tile shows it beside the name on `title` and `aria-label`, read from
-    the settings so a key moved is a tile that says so. `TOOL_KEY_POOL` is the
-    twenty-two keys the palette may use - twelve letters and ten digits - held
-    clear of `BUILD_HELP_ROWS` and `reservedKeys()` by a test, since both of
-    those modules read this one and importing either would be a cycle. `Z`, `Y`
-    and `V` are out for the pilot rather than the code: bare they are free, but
-    a hand that misses `Ctrl` meaning to undo should not get a tool for it, and
-    that shortage is why the lasso takes `B`, Insert City `J`, and Insert Plane
-    and SAVE / LOAD the first two digits. A key is read with no modifier and no
-    edit in hand, through the tile's own answer. `A KEY FOR EACH TOOL` and a
-    row per tool are under `TOOL KEYS` on the builder's settings, each row
-    stepping the pool and walking past the keys its neighbours hold.
-  - From: Interactive Build Mode `->` Editor Workflow
 - [x] **Starter worlds on SAVE / LOAD**: a STARTER WORLDS list on the SAVE /
   LOAD dock and the Settings environment rows, reading environment files
   shipped under `worlds/` - each with its name, a line saying what it is and a
@@ -1223,3 +1159,88 @@ how the simulator got here rather than as a list still to be worked.
     of the work rather than 5 of 10. No version update applies: `TODO.md` is
     the only file this item touched.
   - From: UI/UX Override - the screens and sizes the last check left open
+- [x] The tick is below the palette's fold at 320 x 560
+  - **Issue**: To keep the collapsed hint band off the tiles,
+    `1.0.0-alpha.1.69.2` moved the narrow palette down to `top: 68px` and
+    counted its `max-height` from that lower top, so its foot lands where it
+    did. The column is therefore 48 px shorter, and 320 x 560 is short enough
+    for it to scroll. Read in Chromium on a canvas opened from `LAKESIDE`,
+    the list collapsed, the same page before and after the change: at
+    320 x 664 and 390 x 844 the column is 408 px either way and holds every
+    tile whole, but at 320 x 560 it goes from 386 px to 338 px behind 404 px
+    of content, and the plane, the tick and the `SAVE / LOAD` bar all drop
+    below the fold where before only the bar was. Nothing is unreachable -
+    the column scrolls, and all seventeen tiles pass an actionability trial
+    with the pointer landing on each - but the way out of a canvas now needs
+    a scroll on the shortest window the page is drawn for, and the tick is
+    the control the narrow and the base rules are both written around: "so
+    the way out and the `SAVE / LOAD` bar under it stay reachable however
+    short the window is". The three tests the change added pin its CSS
+    values; none of them pin how much of the column a short window leaves, so
+    the arithmetic changed under nobody's eye.
+  - **Goal**: Resolve to [the-way-out-is-below-the-fold-at-320x560.prompt.md](.claude/prompts/the-way-out-is-below-the-fold-at-320x560.prompt.md)
+  - **Settled**: the row came back out of the grid rather than out of the
+    column's top, so the band keeps the clearance it was given and the tick
+    comes back above the fold. The narrow palette is four tiles across with an
+    8 px gap rather than three with 10 px, so the thirteen tools and the tick
+    are four rows rather than five and the column is 332 px of content rather
+    than 404. At 320 x 560 it stands at 336 px inside a 338 px bound and does
+    not scroll at all: every tile is whole for the first time, the
+    `SAVE / LOAD` bar included, where before the change only the bar was below
+    the fold and after it the plane and the tick were as well. The prompt's
+    own recommendation, a column started at `top: 34px` so the hint band lies
+    over the white chevron band instead, was measured and refused - it leaves
+    12 px of the chevrons that fold the palette away and 8 px of the gear that
+    opens the builder's settings, at every narrow size and in both of the
+    list's states, so it buys the row by taking the fold and the settings off
+    a phone altogether. The width pays for it instead: the column is 264 px
+    rather than 208, so a 320 px window keeps a 36 px strip of canvas beside
+    it rather than 92 px, and the chevrons this keeps reachable fold the whole
+    column away for a pilot who wants the canvas back.
+  - From: UI/UX Override - the row the collapsed band took off the column
+- [x] The dock is 48 px shorter at 320 x 664
+  - **Issue**: the other half of the same arithmetic, at the size the item
+    above leaves alone. `1.0.0-alpha.1.69.2` moved the narrow palette to
+    `top: 68px` and cut its `max-height` by the same 48 px on the premise
+    that the column's foot would then land where it did. A clamped column
+    does end at `100vh - 154px` wherever its top is, so that premise holds at
+    320 x 560 - but a column standing inside its bound ends 48 px lower with
+    its top, and `--build-palette-bottom` is the column's measured
+    `getBoundingClientRect().bottom` (`js/main.js:6190`), which
+    `#build-dock { top: max(60vh, calc(var(--build-palette-bottom, 0px) + 10px)) }`
+    follows down. Read in Chromium on a canvas opened from `LAKESIDE`, the
+    same page with the two properties as they stand and put back -
+    `.claude/code-review-dock-room.log`: at 320 x 664 the column runs 68..476
+    against 20..428 and the dock 486..654 against 438..654, so the panel is
+    168 px rather than 216 and its scrolling fields 105 px rather than 153,
+    which is 31 % of the field area gone from the one panel every tool's
+    settings are read in. At 390 x 844 the dock's own 60vh already sits below
+    the foot and nothing moves; at 320 x 560 the column is clamped and the
+    dock is unmoved there too, which is why the item above sees only the
+    column. Nothing is unreachable - the fields scroll - so what is at stake
+    is the room, not the reach.
+  - **Goal**: settle it with the item above, in the same run and across the
+    same three rules: what the collapsed band is allowed to cover decides the
+    column's top, and the column's top is what the dock follows, so a choice
+    made for 560 px of height has to be read at 664 as well. The prompt that
+    item names now carries the dock's readings at all three sizes and the
+    before and after of each. Whatever is chosen, pin the consequence rather
+    than the CSS values: no test in `test/page.test.js` reads what the narrow
+    rules leave the dock, which is how 48 px of it went without being
+    noticed.
+  - **Settled**: the same change, read at the size this item is about. The
+    column's foot comes up from 476 to 404 because its content is a row
+    shorter, so the dock under it runs 414..654 rather than 486..654: 240 px
+    rather than 168, and 177 px of scrolling fields rather than 105 - more
+    than the 216 px and the 153 px it held before the band was given a row at
+    all. At 320 x 560 the dock is 136 px against 134, and at 390 x 844 its own
+    `60vh` is already below the foot, so nothing moves there. Nothing was
+    taken off the reservation at the column's foot: the 154 px is kept as it
+    was, and the comment now says what it actually reserves on a narrow
+    screen, which is the dock's room rather than a control list that lies over
+    this column rather than below it. The consequence is pinned rather than
+    the CSS values - a test derives the column's own height from the tiles,
+    the gap, the two bands, the padding and the border, asks whether it fits
+    the bound a 560 px window puts on it, and reads what is left under it for
+    the dock against what the dock held at each of the three sizes before.
+  - From: UI/UX Override - the row the collapsed band took off the column
