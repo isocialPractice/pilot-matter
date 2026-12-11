@@ -50,7 +50,7 @@ import { missedBy } from '../js/corridor.js';
 import { shotFault, shotFor } from '../js/survey.js';
 import { bearingToDirection } from '../js/units.js';
 import { runwayDirection, ELEMENTS } from '../js/environment/elements.js';
-import { BUILD_TOOLS } from '../js/build-tools.js';
+import { BUILD_TOOLS, ACCEPT_TOOL, isPaletteBar, paletteTools } from '../js/build-tools.js';
 import { rangeRows } from '../js/properties-panel.js';
 import { CAMERA_NUDGES, cameraFieldRanges } from '../js/build-camera.js';
 import { formatStageClock, formatRunPointer } from '../js/hud.js';
@@ -4793,14 +4793,116 @@ test('on a narrow screen the dock runs across the foot and the list moves clear 
     assert.match(narrow[1], /top: max\(60vh, calc\(var\(--build-palette-bottom, 0px\) \+ 10px\)\);/,
         'up to 40% of the screen, leaving most of the canvas to be seen, and never up past the palette\'s foot');
     assert.doesNotMatch(narrow[1], /max-height/, 'its height is what is left between those');
-    assert.match(narrow[2], /grid-template-columns: repeat\(3, 52px\);/,
-        'the palette three tiles across, so the art\'s eight rows of two are five of three above the dock');
+    assert.match(narrow[2], /grid-template-columns: repeat\(4, 52px\);/,
+        'the palette four tiles across, so the art\'s eight rows of two are four of four above the dock');
+    assert.match(narrow[2], /gap: 8px;/, 'and closer together, which is what makes the fourth column fit');
     assert.match(narrow[2], /top: 68px;/, 'begun under the collapsed list rather than behind it');
     assert.match(narrow[2], /max-height: calc\(100vh - 68px - 120px - 34px\);/,
         'keeping back below it what the rule above keeps back, counted from the lower top');
     assert.match(narrow[3], /width: 52px;\s*height: 52px;/, 'each still a fingertip\'s width');
     assert.match(narrow[4], /top:\s*20px/, 'and the list moved up into the corner the dock left');
     assert.match(narrow[4], /left: 10px;\s*right: 10px;/, 'at the window\'s own margins, over the palette rather than beside it');
+});
+
+/**
+ * What those three rules leave, which not one of them says.
+ *
+ * `1.0.0-alpha.1.69.2` moved the column down 48px so the collapsed list's
+ * band covers no tile, and counted the column's bound from the lower top.
+ * Three tests pinned those two values and none of them pinned what they cost,
+ * so the arithmetic changed twice under nobody's eye. At 320 x 560 the column
+ * went from 386px to 338px behind 404px of content, and the plane, the tick
+ * and the `SAVE / LOAD` bar dropped below its fold where only the bar had
+ * been - which put the way out of a canvas a scroll away on the shortest
+ * window the page is drawn for. At 320 x 664, where the column stands inside
+ * its bound rather than being clamped by it, the foot moved down with the top
+ * and took 48px of the dock with it, because `--build-palette-bottom` is the
+ * column's measured foot: its scrolling fields held 105px against 153px, a
+ * third of the field area of the one panel every tool's settings are read in.
+ *
+ * So the column's height is derived here from the stylesheet - the tiles it
+ * draws, the gap between them, the two bands at its head and foot, its
+ * padding and its border - and the two questions the figures exist to answer
+ * are asked of it: does the whole column stand on the shortest window, and
+ * what is left under it for the dock.
+ */
+test('the narrow column stands whole on the shortest window, and leaves the dock its room', () => {
+    // Two @media blocks are written for a 640px window, so the narrow rules
+    // are found by what they declare rather than by the condition over them.
+    const rules = styleRules(indexHtml);
+    const written = (rule, property) => new Map((rule?.body ?? '').split(';')
+        .filter(part => part.includes(':'))
+        .map(part => [part.slice(0, part.indexOf(':')).trim(), part.slice(part.indexOf(':') + 1).trim()]))
+        .get(property);
+    const px = value => Number(String(value).match(/(-?\d+)px/)?.[1]);
+
+    const column = rules.find(rule => rule.nested && rule.selectors.includes('#build-palette')
+        && /grid-template-columns/.test(rule.body));
+    const tiles = rules.find(rule => rule.selectors.includes('#build-palette button[data-tool]')
+        && rule.order === column?.order + 1);
+    const base = rules.find(rule => !rule.nested && rule.selectors.includes('#build-palette'));
+    const band = rules.find(rule => !rule.nested && rule.selectors.includes('#build-palette .palette-fold'));
+    const strip = rules.find(rule => rule.selectors.includes('#build-palette button[data-tool].palette-bar'));
+    const way = rules.find(rule => rule.selectors.includes('#build-palette button[data-tool="accept"]'));
+    assert.ok(column && tiles && base && band && strip && way,
+        'the sheet should lay the narrow column out and say how tall each part of it is');
+
+    const top = px(written(column, 'top'));
+    const gap = px(written(column, 'gap'));
+    const tile = px(written(tiles, 'height'));
+    const columns = Number(written(column, 'grid-template-columns').match(/repeat\((\d+),/)?.[1]);
+    const fold = px(written(band, 'height'));
+    const bar = px(written(strip, 'height'));
+    const under = px(written(base, 'padding').trim().split(/\s+/).at(-1));
+    const edge = px(written(base, 'border'));
+    const tick = Number(written(way, 'grid-column'));
+    assert.ok([top, gap, tile, columns, fold, bar, under, edge, tick].every(Number.isFinite),
+        'the column should say in the sheet how tall each part of it is');
+
+    // The tools fill the grid in the order the registry draws them; the tick
+    // is pinned to a column of its own, so it joins the last row when that
+    // row has not reached its column yet and starts one when it has.
+    const tools = paletteTools().filter(tool => tool.id !== ACCEPT_TOOL && !isPaletteBar(tool.id)).length;
+    const filled = tools % columns || columns;
+    const rows = Math.ceil(tools / columns) + (filled < tick ? 0 : 1);
+    const height = 2 * edge + under + fold + gap + rows * tile + (rows - 1) * gap + gap + bar;
+
+    // The bound keeps back the lengths the rule subtracts, whatever they are
+    // written as.
+    const kept = [...(written(column, 'max-height') ?? '').matchAll(/(\d+)px/g)]
+        .reduce((sum, match) => sum + Number(match[1]), 0);
+    assert.ok(kept > 0, 'and the column should say how much of the window it keeps back below itself');
+
+    // 320 x 560 is the shortest window the page is drawn for, and the one
+    // this column was clamped on. The whole column standing there is every
+    // tile above its fold - the way out and the bar under it among them -
+    // rather than reachable by a scroll.
+    const SHORTEST = 560;
+    assert.ok(height <= SHORTEST - kept,
+        `the column comes to ${height}px against the ${SHORTEST - kept}px a ${SHORTEST}px window bounds it to, `
+        + `so every one of its ${rows} rows stands above its fold rather than a scroll away`);
+
+    // And what that leaves the dock, which starts below the column's measured
+    // foot or at its own share of the screen, whichever is lower down.
+    const panel = rules.find(rule => rule.nested && rule.selectors.includes('#build-dock')
+        && /bottom:\s*10px/.test(rule.body));
+    const start = written(panel, 'top') ?? '';
+    const share = Number(start.match(/max\((\d+)vh,/)?.[1]);
+    const clear = px(start.match(/\+\s*(\d+px)\)/)?.[1]);
+    const below = px(written(panel, 'bottom'));
+    assert.ok([share, clear, below].every(Number.isFinite), 'and the dock should say where it starts and ends');
+
+    const room = window => Math.round(
+        window - below - Math.max(window * share / 100, top + Math.min(height, window - kept) + clear));
+
+    // What the dock held at each of the three sizes before the band was given
+    // a row of its own, which is the floor the row it cost has to be bought
+    // back above rather than out of.
+    for (const [window, before] of [[560, 134], [664, 216], [844, 328]]) {
+        assert.ok(room(window) >= before,
+            `a ${window}px window leaves the dock ${room(window)}px, against the ${before}px it had `
+            + 'before the collapsed band was given a row of its own');
+    }
 });
 
 /**
@@ -5282,7 +5384,7 @@ test('on a narrow screen the control list lies over the palette, and a tap puts 
     const depth = body => Number(body.match(/z-index:\s*(\d+)/)?.[1]);
     const nested = styleRules(indexHtml).filter(rule => rule.nested);
     const list = nested.find(rule => rule.selectors.includes('#build-help') && /top:\s*20px/.test(rule.body));
-    const column = nested.find(rule => rule.selectors.includes('#build-palette') && /repeat\(3, 52px\)/.test(rule.body));
+    const column = nested.find(rule => rule.selectors.includes('#build-palette') && /repeat\(4, 52px\)/.test(rule.body));
     assert.ok(list && column, 'the narrow screen\'s rules should lay out both the list and the palette');
 
     // Over the column: the list starts at or before the palette's own left

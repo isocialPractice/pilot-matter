@@ -2343,37 +2343,55 @@
                 width: auto;
             }
 
-            /* Three tiles across rather than two, a little smaller and still a
-               fingertip's width, so every tile - the way out and the bar under
-               it among them - stands above the dock rather than under it. Two
-               across, the palette's art is eight rows, which a phone's height
-               above the dock cannot hold.
+            /* Four tiles across rather than the art's two, a little smaller
+               and closer together and still a fingertip's width, so every
+               tile - the way out and the bar under it among them - stands
+               above the dock rather than under it. Two across, the palette's
+               art is eight rows, which a phone's height above the dock cannot
+               hold.
 
                It begins under the collapsed list rather than behind it: 20px
                of top, the 38px that list's hint line comes to - its own two
-               10px pads and an 18px line - and 10px of daylight. The 154px
-               the rule above keeps back below this column is kept back here
-               too, counted from that lower top, which makes the bound 48px
-               tighter than it was. Past that the column scrolls, as it
-               already does.
+               10px pads and an 18px line - and 10px of daylight. That top is
+               what the band costs, and it is not negotiable: what stands in
+               this column's own first 34px is the white band carrying the
+               chevrons that fold the palette away and the gear that opens its
+               settings, and a column started at 34px so the hint band lies
+               over them leaves 12px of the chevrons and 8px of the gear -
+               measured on the page, and refused.
 
-               What that bound does and does not hold, measured in Chromium
-               and recorded in .claude/code-review-dock-room.log: a window
-               short enough to clamp the column ends it at 100vh - 154px
-               wherever its top is, so at 320 x 560 the foot is 406 either way
-               and the dock under it is unmoved - but the column is 338px
-               rather than 386px, which is the row the band cost it. A window
-               tall enough for the column to stand inside that bound ends it
-               48px lower with its top, since --build-palette-bottom is the
-               measured foot: at 320 x 664 the column runs 68..476 against
-               20..428, and the dock, which starts 10px below that foot, runs
-               486..654 against 438..654, so its scrolling fields hold 105px
-               against 153px. At 390 x 844 the dock's own 60vh is already
-               below the foot, so it does not move at all. */
+               The 48px is paid out of the grid instead. Three across, the
+               tools are five rows and the column is 404px of content; four
+               across they are four rows and it is 332px, which is more than
+               the band took. Measured in Chromium on a canvas opened from a
+               starter world with the list collapsed, three across against
+               four - .claude/probe-band-row.log: at 320 x 560, the shortest
+               window the page is drawn for, the column held 338px behind
+               404px of content with the plane, the tick and the SAVE / LOAD
+               bar below its fold, and is 336px behind 332px now - it does not
+               scroll at all, and every tile stands whole. At 320 x 664 its
+               foot comes up from 476 to 404 and the dock, which starts 10px
+               below the foot, runs 414..654 rather than 486..654, so its
+               scrolling fields hold 177px against the 105px they held and the
+               153px they held before the band was given a row. At 390 x 844
+               the dock's own 60vh is already below the foot and nothing
+               moves.
+
+               The width pays for it: 264px rather than 208, so a 320px window
+               keeps a 36px strip of canvas beside the column rather than 92px
+               - and the chevrons this arrangement keeps reachable fold the
+               whole column away for a pilot who wants the canvas back.
+
+               The 154px kept back below the column is the rule above's,
+               counted from the lower top. What it reserves there is no longer
+               the control list - on a narrow screen that list lies over this
+               column rather than below it - but the dock, whose 136px at
+               320 x 560 is what it leaves. Past the bound the column scrolls,
+               as it did before. */
             #build-palette {
                 top: 68px;
-                grid-template-columns: repeat(3, 52px);
-                gap: 10px;
+                grid-template-columns: repeat(4, 52px);
+                gap: 8px;
                 max-height: calc(100vh - 68px - 120px - 34px);
             }
 

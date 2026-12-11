@@ -5,7 +5,67 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 51 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 52 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.69.3] - 2026-12-11
+
+The 48 px the last version spent on the collapsed list's band, paid back - out
+of the palette's grid rather than out of the column's top, so the band keeps
+the clearance it was given and nothing it was given that clearance for is
+covered. Both halves of the arithmetic the review queued are settled by the one
+change, because both were the same 48 px read at two window heights.
+
+### Fixed
+
+- **The way out of a canvas stands above the palette's fold on the shortest
+  window again, and the dock has more room than it had before the band.** The
+  narrow palette is four tiles across with an 8 px gap rather than three with
+  10 px, so the thirteen tools and the tick are four rows rather than five and
+  the column is 332 px of content rather than 404. At 320 x 560 the column
+  stands at 336 px inside a 338 px bound and does not scroll at all: every tile
+  is whole, the `SAVE / LOAD` bar included, where before `1.0.0-alpha.1.69.2`
+  only the bar was below the fold and after it the plane and the tick were as
+  well. At 320 x 664 the column's foot comes up from 476 to 404 and the dock
+  under it runs 414..654 rather than 486..654 - 240 px rather than 168, with
+  177 px of scrolling fields rather than 105, against the 216 px and 153 px it
+  held before the band was given a row at all. At 390 x 844 the dock's own
+  `60vh` is already below the foot and nothing moves, and the 1280 x 900
+  layout is untouched.
+
+  The recommendation the review wrote for it - start the column at `top: 34px`
+  so the hint band lies over the white chevron band instead - was measured and
+  refused. It leaves 12 px of the chevrons that fold the palette away and 8 px
+  of the gear that opens the builder's settings, at every narrow size and in
+  both of the list's states, so it buys the row back by taking the fold and
+  the settings off a phone altogether. The width pays for it instead: the
+  column is 264 px rather than 208, so a 320 px window keeps a 36 px strip of
+  canvas beside it rather than 92 px - and the chevrons this arrangement keeps
+  reachable are what fold the whole column away for a pilot who wants the
+  canvas back. Nothing was taken off the 154 px the column keeps back below
+  itself; what changed there is the comment, which now says what that figure
+  actually reserves on a narrow screen, where the control list lies over this
+  column rather than below it.
+
+Held in Node by 2,763 tests, 1 of them new in `test/page.test.js` and 2
+rewritten there. The new one is the pin that was missing: the three checks the
+last version added all read CSS values, and all three passed while the column
+lost a row and the dock lost 48 px, so this one derives the column's own height
+from the sheet - the tiles it draws, the gap between them, the bands at its
+head and foot, its padding and its border - and asks the two questions those
+figures exist to answer, whether the whole column stands on the shortest window
+and what is left under it for the dock. A mutation run of 7 mutants caught all
+7: the grid put back to three across, the gap left at 10 px, the bound dropped
+altogether, the dock pushed 50 px further below the foot, and the three lengths
+the column's height is built out of - the chevron band, the `SAVE / LOAD` bar
+and the column's foot padding - each grown past what a 560 px window holds, no
+other test in the file reading any of those three.
+
+Settled in Chromium at 320 x 560, 320 x 664, 390 x 844 and 1280 x 900, with the
+control list in both of its states. Collapsed, no tile is covered by the band,
+the first row of tools is whole and answers a pointer at its own centre, all
+fifteen tiles do, and the chevrons and the gear are left whole at 34 px and
+26 px. Open, the list is unchanged: 0 of its 57 rows is drawn wider than the
+room it is in, the heading reads whole, and it still stops above the dock.
 
 ## [1.0.0-alpha.1.69.2] - 2026-12-10
 
@@ -6554,43 +6614,3 @@ Reading the second of those turned up a third of the same kind, left by
 
 The suite is green at 1248, unchanged - every finding was in what a failure
 says rather than in what passes.
-
-## [1.0.0-alpha.1.24.7] - 2026-10-11
-
-`1.0.0-alpha.1.24.6` gave the name one definition and derived the quote from it,
-and derived it from `SECOND_NAME.source` - the pattern's text, which is one of
-the two parts of it an edit reaches. The flags were spelled `'i'` again beside
-it and the text was interpolated bare, so two of the three ways the name can be
-edited still drifted. Nothing failed, because `/controls?/i` is a bare sequence
-carrying the single flag the hand-written copy spells correctly: the derivation
-was right about today's name and silent about every later one.
-
-### Changed
-
-- **The quote is derived from the whole of the name, not from its text.** The
-  flags come from `SECOND_NAME.flags`, and the text is interpolated inside
-  `(?:...)`. Measured against the two edits that reached past the old form:
-  tightening the name to `/Controls?/`, on the view that a row always
-  capitalises it, left the guard passing a row reading `X - show controls` while
-  the quote went on matching that same row, so the pair disagreed about which
-  rows exist; and widening it to `/controls?|key list/i` built
-  `[^\r\n]*controls?|key list[^\r\n]*`, whose second branch begins at the name,
-  so a row `H - Hide Key List` came back quoted as the bare fragment `Key List`
-  rather than as the row it was found in - which is the one thing the quote does
-  that the name does not already do. Both now agree with the guard.
-- **The derivation is held by a test rather than by the name it was written
-  against.** Today's name cannot fail either half: restoring the literal `'i'`
-  or dropping the group passes all 1247 tests, which is the same silence the
-  two written-out copies kept before `1.0.0-alpha.1.24.6` replaced them. So the
-  derivation is read through a `nameRow()` the test can hand its own names to,
-  and the two edits above are stated as fixtures - a tightened name whose quote
-  must agree with it, and a widened one whose second branch must still be quoted
-  whole. Re-measured by mutation: the literal `'i'` fails the first, the
-  unparenthesised interpolation fails the second, and each fails alone.
-- **The `1.0.0-alpha.1.24.6` entry no longer claims the derivation was
-  finished.** Its `Changed` bullet closed "Widening either reaches both
-  callers"; reaching both callers was true, arriving intact was not, and the
-  sentence now says which of the two it had and points here for the rest.
-
-The suite is green at 1248, one more than `1.0.0-alpha.1.24.6` - the bound on
-the derivation is a test the name it guards cannot provide.
