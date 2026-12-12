@@ -53,69 +53,6 @@ from, so its context survives being archived.
   against
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### Code Review Override - the four-across palette's floor and its width
-
-#### Found Issues
-
-- [ ] The narrow column stands whole from 558 px of height up, and three files
-  call 560 the floor
-  - **Issue**: `1.0.0-alpha.1.69.3` brings the column to 336 px against the
-    `calc(100vh - 68px - 120px - 34px)` bound, so it stands whole from 558 px
-    of window height and is clamped below that. Counted off the sheet at
-    320 x 460 - the 34 px band, four 52 px rows, the 8 px gaps between them,
-    the 34 px `SAVE / LOAD` bar and 16 px of foot padding, 332 px of content
-    behind a 238 px bound - the fourth row starts 222 px in and the fold is at
-    234, so the plane tile and the tick are cut and the bar is wholly below
-    it. That fault was there before `1.0.0-alpha.1.69.2` as well, so nothing
-    regressed. What is new is the premise: `index.html:2368`,
-    `docs/terrain.html:217` and `test/page.test.js:4876` each call 320 x 560
-    "the shortest window the page is drawn for", while the same stylesheet
-    220 lines further down carries
-    `@media (max-width: 640px) and (max-height: 479px)` under a comment
-    calling 320 x 460 "the shortest screen a phone gives" and "the shortest
-    screen of all" (`index.html:2588`, `index.html:2646`). Both sentences
-    cannot name the floor, and the one a later reader meets first is in the
-    rule they would be editing.
-  - **Goal**: settle which height is the floor and say the same thing
-    everywhere one is named. If it is 460, the column needs an answer there -
-    the grid is already four across, so the room comes from somewhere else -
-    and `SHORTEST` in the new test follows it. If it is 560, the three
-    sentences say so of the builder rather than of the page, and the
-    `max-height: 479px` block's own words are what they are measured against.
-  - From: Code Review Override - the four-across palette's floor and its width
-- [ ] Nothing reads what the column's width leaves of a 320 px window
-  - **Issue**: the change bought its row with width - the column is 264 px
-    rather than 208, leaving a 36 px strip of canvas on a 320 px window - and
-    the test it added pins only the height. Measured by mutation,
-    `.claude/code-review-four-across.log`: at
-    `grid-template-columns: repeat(5, 52px)` the derived height is still
-    336 px, so `the narrow column stands whole on the shortest window` passes,
-    while the column comes to 324 px inside the 300 px its `left: 20px` leaves
-    of a 320 px window. The only thing that fails is the literal
-    `repeat(4, 52px)` two other tests match - which is the kind of check that
-    passed through `1.0.0-alpha.1.69.2` while the column lost a row, and a run
-    widening the grid on purpose would bring those literals up to date as this
-    one did.
-  - **Goal**: give the width the consequence check the height has, in the same
-    test: derive the column's own width from the columns, the gap, the padding
-    and the border, read `left` off the base rule, and assert the two fit the
-    320 px window the narrow rules are written for, with whatever strip of
-    canvas beside it the rule means to keep.
-  - From: Code Review Override - the four-across palette's floor and its width
-- [ ] The gap's assertion message says the 8 px buys a column, and it buys a
-  row
-  - **Issue**: `test/page.test.js:4798` reads `gap: 8px` with "and closer
-    together, which is what makes the fourth column fit". Four columns fit
-    across at the 10 px gap too: 4 x 52 + 3 x 10 + 28 + 4 is 270 px inside the
-    300 px a 320 px window leaves. What the 8 px buys is height - at 10 px the
-    column derives to 346 px against the 338 px a 560 px window bounds it to,
-    which is the assertion that actually rejects that mutant,
-    `.claude/code-review-four-across.log`. A later reader is told the gap is a
-    width decision and would look for the room on the wrong axis.
-  - **Goal**: say in that message what the gap does, which is keep the four
-    rows inside the bound a 560 px window puts on the column.
-  - From: Code Review Override - the four-across palette's floor and its width
-
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -862,111 +799,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 490 earlier items in `TODO-archive.md`, newest last.
+> 493 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Starter worlds on SAVE / LOAD**: a STARTER WORLDS list on the SAVE /
-  LOAD dock and the Settings environment rows, reading environment files
-  shipped under `worlds/` - each with its name, a line saying what it is and a
-  picture - and loading one as a file the pilot chose would load
-  - The files are tracked, built and saved by the builder itself, and held by
-    a test that reads every one through `readEnvironmentDocument` without a
-    refusal.
-  - After: A world's own settings
-  - **Settled**: `worlds/` carries the shipped worlds and its own list,
-    `worlds/index.json` - a name, a line, a file and a picture each - read by
-    the new pure `js/starter-worlds.js`, which refuses a list whole with the
-    first problem named and answers no worlds and no problem where there is no
-    folder. `STARTER WORLDS` is a section of the SAVE / LOAD panel, a card per
-    world drawn as its own picture with `LOAD STARTER` unpressable until one is
-    chosen, and the settings list the same worlds after the presets. Both load
-    through the call a file the pilot chose loads through - `adoptChosenWorld`
-    and `loadIntoCanvas` in `js/main.js` - and `requestLoad` carries which
-    world the `REPLACE THE BUILT WORLD` question is about. The first world,
-    `LAKESIDE AIRSTRIP`, was built on the canvas and saved through the dock's
-    own answer; `test/starter-worlds.test.js` reads every file in the folder
-    through `readEnvironmentDocument` without a refusal, and holds the list and
-    the folder to naming the same worlds.
-  - From: Interactive Build Mode `->` Starter Worlds
-- [x] The settings cursor cannot be walked past the fold while the mouse rests
-  on the card
-  - **Issue**: On the builder's settings screen, walking the cursor down with
-    `S` or the down arrow stops reaching rows once the card has to scroll. At
-    1400 x 900 the down arrow pressed 28 times from the top lands on 17 of the
-    26 rows and reads `0 1 2 ... 14 15 7 8 ... 15 16 8 9`, cycling around rows 7
-    to 16 and never reaching the last tool rows, the reset or `BACK`; at
-    390 x 844 it reaches 14 of 26, at 320 x 664 13 of 26. With the pointer moved
-    off the card first, the same walk reads `0 1 2 ... 24 25 0 1` at all three
-    sizes. The cause is three correct things meeting: `MenuList.draw` asks the
-    chosen row to be seen (`js/menu.js:368`), the card scrolls to show it, and
-    a row sliding under a resting mouse raises pointer events that
-    `followPointers` (`js/main.js:735`) reads as the pointer choosing that row.
-    The machinery is shared, so the game's own settings screen does the same -
-    measured as a control in the same run, `0 ... 14 8 9 ... 15 9` - and was not
-    touched this run. What `1.0.0-alpha.1.69.0` changed is that the builder's
-    card now scrolls at all: seventeen new rows took its content from about
-    853 px to 1465 px in an 826 px box, where before it overflowed by less than
-    one row and a keyboard walk never scrolled it. The tool keys themselves are
-    sound - every key moves, no step puts two tools on one key, eight steps
-    right and eight left return a row exactly, and the wheel reaches `BACK`.
-  - **Goal**: Resolve to [menu-cursor-fights-the-pointer.prompt.md](.claude/prompts/menu-cursor-fights-the-pointer.prompt.md)
-  - **Settled**: `js/menu.js` keeps the point the last pointer event a menu
-    acted on came from, and a `mouseenter` whose point has not moved since is
-    a row that slid under a resting hand rather than a hand that chose one, so
-    the cursor is left where the keys put it. `mousemove` is listened for
-    beside `mouseenter` for the other half of it: the one row a scroll parks
-    under the pointer is already under it and is crossed onto nowhere, so
-    without the move the pointer could never choose that row at all. The fix
-    is in the machinery every settings screen is drawn from, so the game's own
-    screen - the control measured in the same run, with the same sawtooth -
-    got it as well. Four tests in `test/menu.test.js` hold it and five mutants
-    were caught: every crossing reported again, the pointer never waking, only
-    sideways movement counting, a press leaving the pointer resting, and an
-    event with no point read as no movement. Read in Chromium with the mouse
-    resting on a row of the card, the down arrow, the up arrow and `S` each
-    walk all 26 of the builder's rows in order and wrap once, at 1400 x 900,
-    390 x 844 and 320 x 664, and the game's own screen walks all 25 of its
-    rows the same way; the mouse still chooses the row it crosses onto and the
-    row it is pressed on, and one pixel of movement hands back the row it is
-    sitting in.
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [x] The canvas's control list has no height on a window 700 px tall or shorter
-  - **Issue**: At 1280 px wide the builder's control list is drawn as an empty
-    bar on a window 700 px tall or shorter: the box is 26 px at 700 px and
-    20 px of bare padding at 674 px and below, against 1075 px of content in 57
-    rows, so not one row can be read and no scroll reaches one. The list is
-    open rather than collapsed, so what is on screen is a bar with nothing in
-    it, and at 620 px it is drawn across the palette's own way out.
-    `#build-help`'s `max-height: calc(100vh - var(--build-palette-bottom, 0px)
-    - 34px)` (`index.html:1290`) subtracts a palette foot that is a fixed 640 px
-    at any window height, so the result goes negative below 674 px and clamps
-    to zero. Readable rows by height: 17 at 1000 px, 11 at 900, 5 at 800, 1 at
-    720, none at 700 and below. The formula is not new - the clamp was there
-    before this run - but the fifteen rows added this run took the list from 42
-    rows to 57, so the rows now pushed out of reach are the ones naming which
-    key chooses which tool. The palette itself is also cut off by the window
-    below about 660 px, which is the same squeeze from the other side.
-  - **Goal**: Resolve to [control-list-has-no-height-on-a-short-window.prompt.md](.claude/prompts/control-list-has-no-height-on-a-short-window.prompt.md)
-  - **Settled**: `#build-help`'s `max-height` carries a floor -
-    `max(120px, calc(100vh - var(--build-palette-bottom, 0px) - 34px))`, a
-    heading and four rows - so a subtraction that goes to nothing on a short
-    window clamps to the floor rather than to zero. The palette keeps that
-    floor free from its own side: `#build-palette` carries a `max-height` of
-    `calc(100vh - 20px - 120px - 34px)` and an `overflow-y: auto`, so the
-    column scrolls on a short window rather than running its foot off the
-    screen - the same squeeze seen from the other side, and why the
-    `SAVE / LOAD` bar was partly off screen at 620 px before this. The two
-    rules are written against each other and a test in `test/page.test.js`
-    holds them to it, because a floor the palette has already taken is a floor
-    in name only. Four mutants were caught between them: the list losing its
-    floor, the palette no longer scrolling, the palette keeping back less than
-    the floor, and the palette keeping back a gap of its own. Read in Chromium
-    at ten window heights from 1000 px down to 560 px, the list shows at least
-    one row at every one, scrolls to its last, starts below the palette's foot
-    and leaves the way out and the `SAVE / LOAD` bar on screen and clear of
-    it, with `H` collapsing it to its hint line and opening it again. Below
-    794 px the column scrolls - 620 px of it against the 174 px it keeps back
-    - measured scrolling at 720 px and not at 800 px.
-  - From: UI/UX Override - the two panels the new rows outgrew
 - [x] Two comments about the tool key pool count keys the pool does not hold
   - **Issue**: `TOOL_KEY_VALUES` in `js/builder-settings.js:169` is commented
     "`TOOL_KEY_POOL` is the whole of it - 25 keys for 14 tools"; the pool holds
@@ -1244,3 +1078,103 @@ how the simulator got here rather than as a list still to be worked.
     the bound a 560 px window puts on it, and reads what is left under it for
     the dock against what the dock held at each of the three sizes before.
   - From: UI/UX Override - the row the collapsed band took off the column
+- [x] The narrow column stands whole from 558 px of height up, and three files
+  call 560 the floor
+  - **Issue**: `1.0.0-alpha.1.69.3` brings the column to 336 px against the
+    `calc(100vh - 68px - 120px - 34px)` bound, so it stands whole from 558 px
+    of window height and is clamped below that. Counted off the sheet at
+    320 x 460 - the 34 px band, four 52 px rows, the 8 px gaps between them,
+    the 34 px `SAVE / LOAD` bar and 16 px of foot padding, 332 px of content
+    behind a 238 px bound - the fourth row starts 222 px in and the fold is at
+    234, so the plane tile and the tick are cut and the bar is wholly below
+    it. That fault was there before `1.0.0-alpha.1.69.2` as well, so nothing
+    regressed. What is new is the premise: `index.html:2368`,
+    `docs/terrain.html:217` and `test/page.test.js:4876` each call 320 x 560
+    "the shortest window the page is drawn for", while the same stylesheet
+    220 lines further down carries
+    `@media (max-width: 640px) and (max-height: 479px)` under a comment
+    calling 320 x 460 "the shortest screen a phone gives" and "the shortest
+    screen of all" (`index.html:2588`, `index.html:2646`). Both sentences
+    cannot name the floor, and the one a later reader meets first is in the
+    rule they would be editing.
+  - **Goal**: settle which height is the floor and say the same thing
+    everywhere one is named. If it is 460, the column needs an answer there -
+    the grid is already four across, so the room comes from somewhere else -
+    and `SHORTEST` in the new test follows it. If it is 560, the three
+    sentences say so of the builder rather than of the page, and the
+    `max-height: 479px` block's own words are what they are measured against.
+  - **Settled**: 460 is the page's floor and 560 is this column's own, so the
+    three sentences now say what 560 is rather than what it is not. The page
+    is drawn down to 320 x 460 - what a 568 px phone leaves under Safari's own
+    bars - which the `max-height: 540px` and `max-height: 479px` blocks are
+    written against and which `CHEATSHEET.md`, `docs/cheatsheet.html` and
+    `docs/controls/index.html` each name in the same words; 560 is the
+    shortest window the column stands whole on, and 558 px of height is where
+    that starts. `index.html` says in the same breath what 460 leaves the
+    column - 238 px holding the band, three rows and twelve pixels of the
+    fourth, with the plane, the tick and the `SAVE / LOAD` bar reached by
+    scrolling rather than cut off the screen - and why the room to bring 558
+    down to 460 is not in this grid: the tiles are already at the 52 px a
+    fingertip wants, a fifth column runs the width off a 320 px window, and
+    the 98 px left to find would have to come out of the 154 px kept back
+    below, which is the dock's. The scroll that answers 460 is the base rule's
+    own, and was already held by `an open control list is never an empty bar,
+    and the palette scrolls to leave it room`. `SHORTEST` stays 560 in the
+    test, with its comment now saying which of the two floors it is.
+  - From: Code Review Override - the four-across palette's floor and its width
+- [x] Nothing reads what the column's width leaves of a 320 px window
+  - **Issue**: the change bought its row with width - the column is 264 px
+    rather than 208, leaving a 36 px strip of canvas on a 320 px window - and
+    the test it added pins only the height. Measured by mutation,
+    `.claude/code-review-four-across.log`: at
+    `grid-template-columns: repeat(5, 52px)` the derived height is still
+    336 px, so `the narrow column stands whole on the shortest window` passes,
+    while the column comes to 324 px inside the 300 px its `left: 20px` leaves
+    of a 320 px window. The only thing that fails is the literal
+    `repeat(4, 52px)` two other tests match - which is the kind of check that
+    passed through `1.0.0-alpha.1.69.2` while the column lost a row, and a run
+    widening the grid on purpose would bring those literals up to date as this
+    one did.
+  - **Goal**: give the width the consequence check the height has, in the same
+    test: derive the column's own width from the columns, the gap, the padding
+    and the border, read `left` off the base rule, and assert the two fit the
+    320 px window the narrow rules are written for, with whatever strip of
+    canvas beside it the rule means to keep.
+  - **Settled**: the derived test asks both axes now, and says so in its name -
+    `the narrow column stands whole on the shortest window, inside the
+    narrowest, and leaves the dock its room`. The width comes off the sheet the
+    way the height does - the column count, the track each column is given, the
+    gap, the padding either flank and the border - `left` is read off the base
+    rule, and the two are held to leaving a 320 px window the 36 px strip of
+    canvas the rule says it keeps there. The `padding: 0 14px 16px` shorthand is
+    read out in full rather than off its end, so the foot and the flanks are
+    separate readings. A mutation run of 6, `.claude/mutate-69-4.log`, caught
+    all 6, and 4 are mutants no earlier run had: five tiles across - the one the
+    review found the derived check missing - the tile grown back to the 60 px
+    the wide sheet draws it at with its height left alone, the column pushed
+    40 px in from the left edge, and 24 px of padding either flank. The last
+    three move no derived height at all, and of the six the derived check is the
+    only test in the file that rejects three - the left offset, the flank
+    padding and the foot padding grown past what the bound holds.
+  - From: Code Review Override - the four-across palette's floor and its width
+- [x] The gap's assertion message says the 8 px buys a column, and it buys a
+  row
+  - **Issue**: `test/page.test.js:4798` reads `gap: 8px` with "and closer
+    together, which is what makes the fourth column fit". Four columns fit
+    across at the 10 px gap too: 4 x 52 + 3 x 10 + 28 + 4 is 270 px inside the
+    300 px a 320 px window leaves. What the 8 px buys is height - at 10 px the
+    column derives to 346 px against the 338 px a 560 px window bounds it to,
+    which is the assertion that actually rejects that mutant,
+    `.claude/code-review-four-across.log`. A later reader is told the gap is a
+    width decision and would look for the room on the wrong axis.
+  - **Goal**: say in that message what the gap does, which is keep the four
+    rows inside the bound a 560 px window puts on the column.
+  - **Settled**: the message now reads "and closer together, which is what
+    keeps the four rows inside the bound a 560px window puts on the column -
+    the fourth column fits across at the 10px gap as well, and the fourth row
+    does not fit down". Both halves are measured rather than asserted: at the
+    10 px gap the column is 270 px wide inside the 300 px its `left: 20px`
+    leaves of a 320 px window, and derives to 346 px of height against the
+    338 px that window bounds it to. So a later reader is pointed at the axis
+    the room actually came off.
+  - From: Code Review Override - the four-across palette's floor and its width
