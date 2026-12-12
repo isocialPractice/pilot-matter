@@ -5,7 +5,82 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 52 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 53 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.69.4] - 2026-12-12
+
+Two floors were being called the shortest the page is drawn for, 100 pixels
+apart and in the same stylesheet, and the narrow palette column's own width -
+what the last version spent to buy its fourth row - was read by nothing but a
+literal. Both are the same fault at one remove: a figure stated in prose that
+no check is measured against.
+
+### Fixed
+
+- **Which window height is the floor, said the same way everywhere one is
+  named.** 320 x 460 is the page's - what a 568 px phone leaves under Safari's
+  own bars, which the `max-height: 540px` and `max-height: 479px` rules are
+  written against and which `CHEATSHEET.md`, `docs/cheatsheet.html` and
+  `docs/controls/index.html` each name in those words. 560 is the narrow
+  palette column's alone: the height from which it needs no scroll at all, and
+  558 is where that starts. The three sentences that called 560 the page's
+  floor - in the narrow palette rule, on the terrain page and in the test -
+  now say which of the two they mean, and the stylesheet says in the same
+  breath what 460 leaves the column and why the room to reach it is not in
+  this grid: the tiles are already at the 52 px a fingertip wants, a fifth
+  column runs the width off a 320 px window, and the last 98 px would have to
+  come out of the 154 px kept back for the dock. Nothing about the layout
+  moved. What answers 460 is the scroll the column's base rule has always
+  had, which carries the plane, the tick and the `SAVE / LOAD` bar.
+- **The column's width has the consequence check its height has, in the same
+  test.** It is derived from the sheet the same way - the column count, the
+  track each column is given, the gap, the padding either flank and the
+  border - and `left` is read off the base rule, the two held to leaving a
+  320 px window the 36 px strip of canvas the rule says it keeps beside the
+  column. The tracks carry that derivation rather than the tiles, because
+  `repeat(4, 52px)` is definite and a tile grown past its track overflows it
+  without the column's own box moving: read in Chromium, 60 px tiles in 52 px
+  tracks leave the column 264 px wide and the strip 36 px, while
+  `repeat(4, 60px)` with 52 px tiles runs the column to 296 px and the strip
+  to 4 px. The tiles are held to their tracks beside it, so a tile wider than
+  its track is caught as the overflow it is. The `padding: 0 14px 16px`
+  shorthand is read out in full rather than off its end, so the foot that pays
+  for the height and the flanks that pay for the width are separate readings.
+  The test's name says it asks both axes now.
+- **The gap's assertion says what the 8 px buys, which is height.** Four
+  columns fit across at the 10 px gap as well - 270 px inside the 300 px the
+  column's `left: 20px` leaves of a 320 px window - and what fails at that gap
+  is the fourth row, 346 px of content against the 338 px a 560 px window
+  bounds the column to. A reader was being pointed at the wrong axis.
+
+Held in Node by 2,763 tests, with two assertions added to `test/page.test.js`,
+two rewritten, and no test added or removed - the count is unchanged because
+what was missing was a pair of questions inside a test that already existed. A
+mutation run of 7 mutants caught all 7, and 5 of them are ones no earlier run
+had: the grid at five tiles across, which `1.0.0-alpha.1.69.3`'s own derived
+check missed while the column ran 24 px off a 320 px window; the grid widened
+on purpose, at `repeat(4, 60px)` with the tiles grown to match, which is the
+296 px column the width check is there to stop; the tile grown back to the
+60 px the wide sheet draws it at with its track left alone, which overflows its
+track rather than widening the column; the column pushed 40 px in from the left
+edge; and 24 px of padding either flank. The first four move the derived height
+by nothing at all. Of the seven, three are rejected by the derived check and by
+no other test in the file - the left offset, the flank padding, and the foot
+padding grown past what the bound holds, which is the reading the shorthand
+change had to keep. The grid widened on purpose is rejected by the two literals
+that match `repeat(4, 52px)` as well, but those are the literals such a run
+brings with it, which is why the derivation has to read the track the column is
+as wide as rather than the tile drawn in it.
+
+Settled in Chromium at 320 x 560, 558, 557, 540, 539 and 460, on a canvas
+opened from LAKESIDE with the control list collapsed. The column is 264 px
+wide at `left: 20px` at every one of them, leaving 36 px of canvas beside it.
+It carries 332 px of content in a 336 px box, so it scrolls nowhere from
+558 px of height up, by a single pixel at 557, and by 98 px at 460 - where
+the 238 px it is held to shows the band, three rows of tiles and 12 px of the
+fourth, and the plane, the tick and the `SAVE / LOAD` bar are reached by
+scrolling. The dock is 134 px at every height below 560 and 136 px at 560,
+unchanged.
 
 ## [1.0.0-alpha.1.69.3] - 2026-12-11
 
@@ -136,7 +211,7 @@ rather than being cut. The open list never reaches the dock, a tap on it puts
 it away, and collapsed it is a 38 px band from which the first tile is clear,
 with `H` closing it and opening it again at every size. What a tap gives back
 is the column, not everything in it: at 320 x 560, the shortest window the
-page is drawn for, the column was already scrolling and the 48 px it lost puts
+column stands whole on, it was already scrolling and the 48 px it lost puts
 the plane, the tick and the `SAVE / LOAD` bar below its fold where before only
 the bar was. All seventeen tiles still take a press at that size, so the way
 out is a scroll away rather than out of reach.
@@ -6560,57 +6635,3 @@ the test the sentence introduces did not date the sentence, it falsified it.
 
 The suite is green at 1248, unchanged - the finding was in a comment, and a
 comment does not run.
-
-## [1.0.0-alpha.1.24.8] - 2026-10-12
-
-`1.0.0-alpha.1.24.7` generalised the quote into a `nameRow()` the test could
-hand its own names to, and wrote that function between the comment describing
-the name and the constants the comment names. Neither of the two things it left
-behind could fail a test: a comment does not run, and the fixture that read
-past its own guard only read past it in the state the fixture exists to catch.
-Reading the second of those turned up a third of the same kind, left by
-`1.0.0-alpha.1.24.6` at the other end of the file and guarded here beside it.
-
-### Changed
-
-- **The comment above `nameRow()` is about `nameRow()`.** The block sat above
-  the function while naming `SECOND_NAME` and `SECOND_NAME_ROW`, which are
-  declared two lines below it, and documented the generic builder in terms of
-  the one caller: "The flags come from `SECOND_NAME.flags`", on a function whose
-  parameter is `name` and which the test hands `tightened` and `widened`
-  instead. It is split where its subject changes. The paragraph describing the
-  derivation - the whole of the name rather than its `source`, the flags, the
-  `(?:...)` - stays above `nameRow()` and is written about `name`; the two
-  paragraphs describing the name a list may not carry a second time, and the
-  pair of written-out copies that drifted, move down above `const SECOND_NAME`.
-  Every other helper in the file is commented on itself directly above itself,
-  so this is the file's habit restored rather than a new convention.
-- **The widened fixture establishes its match before reading `[0]` off it.**
-  `'H - Hide Key List'.match(nameRow(widened))[0]` read index zero of a value
-  `String.prototype.match` returns as `null` when nothing matches, and nothing
-  matching is exactly the regression the fixture is there for: with the flags
-  dropped from `nameRow()`, `(?:controls?|key list)` no longer reaches the
-  capitals in `H - Hide Key List`. The result is held in a `const`,
-  `assert.ok` names the dropped flags, and `[0]` is read after. Re-measured by
-  mutation: `name.flags` mistyped as `name.flag` now fails with "whose quote
-  carries the flags the name was widened under, rather than dropping them and
-  reading past the capitals" where it previously died with
-  `TypeError: Cannot read properties of null (reading '0')`, so the two halves
-  of the derivation keep separate messages on the one failure where the row is
-  not quoted at all.
-- **The markup fixture establishes its match too.**
-  `both.match(SECOND_NAME_ROW)[0]` at the end of
-  `a list is scanned for a second name by its rows rather than by its markup`
-  was the second unguarded `[0]`, not a guarded one. The `assert.match(both,
-  SECOND_NAME, ...)` above it reads the name, whose own flags the mutation does
-  not touch, rather than the derived `SECOND_NAME_ROW` it then indexes - so
-  with the flags dropped the name still matches, lowercase `controls?` no
-  longer reaches `X - Show Controls`, and the line died with the same
-  `TypeError: Cannot read properties of null (reading '0')` the fixture above
-  had just been given a message for. Measured the same way: under
-  `name.flag` both fixtures now report their own message and the run raises no
-  `TypeError`. Guarded identically - the match is held in a `const`,
-  `assert.ok` names the dropped flags, and `[0]` is read after.
-
-The suite is green at 1248, unchanged - every finding was in what a failure
-says rather than in what passes.

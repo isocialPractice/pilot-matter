@@ -4795,7 +4795,9 @@ test('on a narrow screen the dock runs across the foot and the list moves clear 
     assert.doesNotMatch(narrow[1], /max-height/, 'its height is what is left between those');
     assert.match(narrow[2], /grid-template-columns: repeat\(4, 52px\);/,
         'the palette four tiles across, so the art\'s eight rows of two are four of four above the dock');
-    assert.match(narrow[2], /gap: 8px;/, 'and closer together, which is what makes the fourth column fit');
+    assert.match(narrow[2], /gap: 8px;/,
+        'and closer together, which is what keeps the four rows inside the bound a 560px window puts on the column - '
+        + 'the fourth column fits across at the 10px gap as well, and the fourth row does not fit down');
     assert.match(narrow[2], /top: 68px;/, 'begun under the collapsed list rather than behind it');
     assert.match(narrow[2], /max-height: calc\(100vh - 68px - 120px - 34px\);/,
         'keeping back below it what the rule above keeps back, counted from the lower top');
@@ -4814,19 +4816,35 @@ test('on a narrow screen the dock runs across the foot and the list moves clear 
  * went from 386px to 338px behind 404px of content, and the plane, the tick
  * and the `SAVE / LOAD` bar dropped below its fold where only the bar had
  * been - which put the way out of a canvas a scroll away on the shortest
- * window the page is drawn for. At 320 x 664, where the column stands inside
- * its bound rather than being clamped by it, the foot moved down with the top
- * and took 48px of the dock with it, because `--build-palette-bottom` is the
- * column's measured foot: its scrolling fields held 105px against 153px, a
- * third of the field area of the one panel every tool's settings are read in.
+ * window the column is drawn whole on. At 320 x 664, where the column stands
+ * inside its bound rather than being clamped by it, the foot moved down with
+ * the top and took 48px of the dock with it, because `--build-palette-bottom`
+ * is the column's measured foot: its scrolling fields held 105px against
+ * 153px, a third of the field area of the one panel every tool's settings are
+ * read in.
  *
- * So the column's height is derived here from the stylesheet - the tiles it
+ * So the column's own size is derived here from the stylesheet - the tiles it
  * draws, the gap between them, the two bands at its head and foot, its
- * padding and its border - and the two questions the figures exist to answer
- * are asked of it: does the whole column stand on the shortest window, and
- * what is left under it for the dock.
+ * padding and its border - and the three questions the figures exist to answer
+ * are asked of it: does the whole column stand on the shortest window it is
+ * drawn whole on, does its width leave the narrowest window the strip of
+ * canvas the rule says it keeps, and what is left under it for the dock.
+ *
+ * Both axes are asked because the change that bought the fourth row spent
+ * width to do it, and only the height was pinned: at `repeat(5, 52px)` the
+ * derived height is still 336px and the column comes to 324px inside the
+ * 300px its `left: 20px` leaves of a 320px window, so the one thing that
+ * failed was the literal `repeat(4, 52px)` two other tests match - the kind
+ * of check that passed through `1.0.0-alpha.1.69.2` while the column lost a
+ * row.
+ *
+ * 560 is this column's floor and not the page's, which is 320 x 460 - the
+ * height the rules at the foot of the sheet are written against. The column
+ * is clamped below 558px and scrolls to its foot there, as its base rule
+ * means it to; what this test holds is the height from which it needs no
+ * scroll at all.
  */
-test('the narrow column stands whole on the shortest window, and leaves the dock its room', () => {
+test('the narrow column stands whole on the shortest window, inside the narrowest, and leaves the dock its room', () => {
     // Two @media blocks are written for a 640px window, so the narrow rules
     // are found by what they declare rather than by the condition over them.
     const rules = styleRules(indexHtml);
@@ -4847,17 +4865,29 @@ test('the narrow column stands whole on the shortest window, and leaves the dock
     assert.ok(column && tiles && base && band && strip && way,
         'the sheet should lay the narrow column out and say how tall each part of it is');
 
+    // `padding: 0 14px 16px`: the foot pays for the column's height and the
+    // two flanks for its width, so the shorthand is read out in full rather
+    // than off its end.
+    const pad = (value) => {
+        const [top, right = top, bottom = top] = String(value ?? '').trim().split(/\s+/);
+        return { top, right, bottom };
+    };
+
     const top = px(written(column, 'top'));
+    const left = px(written(base, 'left'));
     const gap = px(written(column, 'gap'));
     const tile = px(written(tiles, 'height'));
+    const wide = px(written(tiles, 'width'));
     const columns = Number(written(column, 'grid-template-columns').match(/repeat\((\d+),/)?.[1]);
+    const track = px(written(column, 'grid-template-columns'));
     const fold = px(written(band, 'height'));
     const bar = px(written(strip, 'height'));
-    const under = px(written(base, 'padding').trim().split(/\s+/).at(-1));
+    const under = px(pad(written(base, 'padding')).bottom);
+    const flank = px(pad(written(base, 'padding')).right);
     const edge = px(written(base, 'border'));
     const tick = Number(written(way, 'grid-column'));
-    assert.ok([top, gap, tile, columns, fold, bar, under, edge, tick].every(Number.isFinite),
-        'the column should say in the sheet how tall each part of it is');
+    assert.ok([top, left, gap, tile, wide, columns, track, fold, bar, under, flank, edge, tick].every(Number.isFinite),
+        'the column should say in the sheet how tall and how wide each part of it is');
 
     // The tools fill the grid in the order the registry draws them; the tick
     // is pinned to a column of its own, so it joins the last row when that
@@ -4873,14 +4903,44 @@ test('the narrow column stands whole on the shortest window, and leaves the dock
         .reduce((sum, match) => sum + Number(match[1]), 0);
     assert.ok(kept > 0, 'and the column should say how much of the window it keeps back below itself');
 
-    // 320 x 560 is the shortest window the page is drawn for, and the one
-    // this column was clamped on. The whole column standing there is every
-    // tile above its fold - the way out and the bar under it among them -
-    // rather than reachable by a scroll.
+    // 320 x 560 is the shortest window this column is drawn whole on, and the
+    // one it was clamped on. The whole column standing there is every tile
+    // above its fold - the way out and the bar under it among them - rather
+    // than reachable by a scroll. The page itself is drawn down to 320 x 460,
+    // where this column scrolls as its base rule means it to.
     const SHORTEST = 560;
     assert.ok(height <= SHORTEST - kept,
         `the column comes to ${height}px against the ${SHORTEST - kept}px a ${SHORTEST}px window bounds it to, `
         + `so every one of its ${rows} rows stands above its fold rather than a scroll away`);
+
+    // And the width, which is what the fourth row was bought with and what
+    // nothing else here derives. The column stands at its own `left` and what
+    // is left of the narrowest window beside it is canvas: three columns left
+    // 92px of it, four leave 36, and 36 is the figure the rule names as the
+    // whole of what the width spends.
+    //
+    // The tracks carry that derivation rather than the tiles, because the
+    // tracks are what the column is as wide as: `repeat(4, 52px)` is definite,
+    // so a tile grown past its track overflows it and the column's own box
+    // does not move. Read in Chromium on the same rules,
+    // `.claude/code-review-track-vs-tile.log`: 60px tiles in 52px tracks leave
+    // the column 264px wide and the strip beside it 36px, unchanged, while
+    // `repeat(4, 60px)` with 52px tiles runs the column to 296px and the strip
+    // to 4px. So the tiles are held to their tracks instead, which is what
+    // makes a tile wider than its track the overflow it is rather than width
+    // the column does not have. A fifth column, or a track grown back to the
+    // 60px the wide sheet draws it at, takes that strip without moving the
+    // derived height by a pixel.
+    const NARROWEST = 320;
+    const CANVAS = 36;
+    assert.equal(wide, track,
+        `the tiles should fill the tracks they are drawn in, and ${wide}px tiles in ${track}px tracks would `
+        + 'overflow them rather than widening the column, leaving the strip beside it what it already was');
+    const width = 2 * edge + 2 * flank + columns * track + (columns - 1) * gap;
+    const beside = NARROWEST - left - width;
+    assert.ok(beside >= CANVAS,
+        `the column comes to ${width}px wide at left: ${left}px, so a ${NARROWEST}px window keeps ${beside}px of `
+        + `canvas beside it against the ${CANVAS}px the rule says it keeps there`);
 
     // And what that leaves the dock, which starts below the column's measured
     // foot or at its own share of the screen, whichever is lower down.
