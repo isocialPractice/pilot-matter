@@ -230,3 +230,40 @@ test('the gumball is drawn in the art\'s colours, and the handle under the point
     strokeGumball(none.ctx, null, null);
     assert.deepEqual(none.calls, [], 'and nothing laid out draws nothing');
 });
+
+// --- The brush under the pointer --------------------------------------------------
+
+test('the brush draws two rings on the ground, and one where it has no falloff band', async () => {
+    const { brushRingLoops } = await import('../js/build-overlay.js');
+    const { sculptRings } = await import('../js/environment/sculpt.js');
+
+    const middle = { x: 120, z: -400 };
+    const loops = brushRingLoops(middle, sculptRings(400), 24);
+    assert.equal(loops.length, 2, 'the reach, and where the falloff starts');
+    assert.ok(loops.every(loop => loop.length === 24), 'each drawn with the points it was asked for');
+
+    const away = (loop) => loop.map(([x, z]) => Math.round(Math.hypot(x - middle.x, z - middle.z)));
+    assert.deepEqual(new Set(away(loops[0])), new Set([400]), 'the outer loop stands at the brush\'s reach');
+    assert.deepEqual(new Set(away(loops[1])), new Set([200]), 'and the inner where its weight starts to fall');
+
+    assert.equal(brushRingLoops(middle, { reach: 400, full: 400 }).length, 1, 'a brush with no band draws one ring');
+    assert.equal(brushRingLoops(middle, { reach: 400, full: 0 }).length, 1, 'and so does one that is all band');
+});
+
+test('a pointer that stands on no ground draws no ring at all', async () => {
+    const { brushRingLoops } = await import('../js/build-overlay.js');
+    assert.deepEqual(brushRingLoops(null, { reach: 400, full: 200 }), [], 'over the sky');
+    assert.deepEqual(brushRingLoops({ x: 0, z: 0 }, null), [], 'and with no brush to draw');
+    assert.deepEqual(brushRingLoops({ x: 0, z: 0 }, { reach: 0, full: 0 }), [], 'and with no reach to draw');
+});
+
+test('a sculpt trail is in the colour of what the keys held will do to the ground', async () => {
+    const { sculptTrailColour, SCULPT_TRAIL } = await import('../js/build-overlay.js');
+    assert.equal(sculptTrailColour({}), SCULPT_TRAIL.raise, 'bare, the ground goes up');
+    assert.equal(sculptTrailColour({ ctrl: true }), SCULPT_TRAIL.lower, 'ctrl works the tool the other way');
+    assert.equal(sculptTrailColour({ shift: true }), SCULPT_TRAIL.smooth, 'shift smooths instead');
+    assert.equal(sculptTrailColour({ ctrl: true, shift: true }), SCULPT_TRAIL.smooth,
+        'and shift is read first, since it reaches the smoothing whatever the tool is');
+    assert.equal(new Set(Object.values(SCULPT_TRAIL)).size, 3, 'the three are told apart on the glass');
+    assert.ok(Object.isFrozen(SCULPT_TRAIL));
+});
