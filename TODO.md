@@ -51,6 +51,32 @@ from, so its context survives being archived.
     in this group` to the corner wedge, which is a `span` inside the button and
     carries no name of its own today.
   - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **Ring Band Floor 1**: the brush's band is never measured against the
+  sampling, because the term that would measure it cannot reach the answer
+  - **Issue**: `sculptRings` in `js/environment/sculpt.js` reads
+    `asked = Math.max(reach * (1 - SCULPT_FULL_SHARE), featherFor(GROUND_STEP))`
+    and then `band = Math.min(asked, reach * FEATHER_SHARE)`. `SCULPT_FULL_SHARE`
+    is `1 - FEATHER_SHARE`, so the first term of the `max` *is*
+    `reach * FEATHER_SHARE` and the whole expression is
+    `min(max(a, b), a)`, which is `a` for every `b`. The 160 unit floor of two
+    cells therefore never widens a band at any radius: measured at 80, 100, 200,
+    319, 320, 400, 1000 and 4000 the band is exactly `reach * FEATHER_SHARE`
+    every time (`.claude/code-review-sculpt-rings.log`). The item asked for the
+    brush's "weight measured against the sampling rather than its own width",
+    and what shipped is measured against its own width alone - a 200 unit brush
+    gets a 100 unit band where the floor would have asked for 160.
+  - **Goal**: settle which of the two the brush should have, and make the code
+    and the prose say the same thing. Either the floor is meant to bind, in
+    which case the hold it is clipped by has to give way to it below 320 units
+    and `feather()` has to let the region through at the same width, or the
+    region's hold is absolute and the floor comes out as the dead term it is.
+    Three comments describe it as live and have to follow whichever is chosen:
+    the three-term list on `sculptRings`, which says "the third term binds below
+    320 units"; the `**Settled**` note on the archived item, which says the band
+    is "floored at the sampling's own feather and then held to the half
+    `FEATHER_SHARE` leaves every region"; and the brush's own `radius` comment.
+    The release note has already been corrected in place.
+  - From: Interactive Build Mode `->` Sculpt Environment
 
 #### Found Issues
 
@@ -71,6 +97,61 @@ from, so its context survives being archived.
     step, so the key reads as it is documented for the one tool that always
     leaves an edit in hand, or say on the control list and in the three
     cheatsheets that an edit in hand is accepted or cancelled first.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [ ] A press held on the corner wedge opens the flyout and the click behind it
+  shuts it again
+  - **Issue**: the hold is answered on the tile, so a press anywhere in it -
+    the wedge included, since the wedge is a `span` inside the button - starts
+    `holdPaletteGroup` and opens the flyout at `FLYOUT_HOLD_MS`. The click that
+    follows is then routed by where it landed: `event.target.closest('[data-flyout]')`
+    is true for the wedge, so it goes to `onPaletteFlyout`, which toggles - and
+    the flyout the hold just opened is what it toggles off. `tileHeldOpen` is
+    the record that stops exactly this, and only the other branch of the `if`
+    consults it (`js/main.js:5734`). Press and hold the wedge for half a second
+    and let go: the flyout appears and vanishes. A hold on the rest of the tile
+    is right, and so is a tap on the wedge.
+  - **Goal**: ask `tileHeldOpen` in both branches, so a press the hold already
+    answered chooses nothing and opens nothing wherever in the tile it landed.
+    `test/page.test.js` pins that handler's text and has to be rewritten with
+    it; the behaviour itself is a timer and a pointer, so it is settled in
+    Chromium rather than in Node, the way the sibling defect in the same handler
+    was.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [ ] The cheatsheets' list of tool keys still names fourteen, and Sculpt's `3`
+  is not among them
+  - **Issue**: the row "A tool's own key, with no edit in hand" in
+    `CHEATSHEET.md` and `docs/cheatsheet.html` enumerates every tool and its
+    key - `Q` Select through `2` SAVE / LOAD - and reads as the whole list. It
+    was not extended when Sculpt took `3`, so a reader looking Sculpt's key up
+    where the cheatsheet lists them does not find it, while the generated
+    control list a few rows below the same table does carry `3 Choose Sculpt`.
+    Nothing pins the row: the suite is green at 2,810 with the row as it is.
+  - **Goal**: add `3` Sculpt to the row in both files, in the palette's own
+    order, and pin the row against the keys `BUILD_TOOLS` declares so the next
+    tool cannot be left out of it quietly.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [ ] Two names in the sculpt work are written and never read
+  - **Issue**: `js/build-panel.js` imports `SCULPT_BRUSH_ROWS` and uses it
+    nowhere - the rows are split by `sculptPanelRows` in `js/sculpt.js`, which
+    imports it for itself - and `sculptContent` opens with
+    `const id = buildModeTool(state);` and then reads `id` in no line of the
+    function.
+  - **Goal**: drop both.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [ ] `applySculpt`'s own comment says an unbuilt tool moves nothing, and its
+  own test says otherwise
+  - **Issue**: the comment above `applySculpt` in `js/environment/sculpt.js`
+    reads "A stroke of a tool that is not built moves nothing, which is the
+    same answer the palette gives a tile that does not work", while the guard
+    under it is `if (!smoothing && !sculptToolBuilt(...)) return 0` - so a
+    stroke carrying `smooth: true` moves the ground whatever tool it names.
+    `test/sculpt.test.js` asserts that deliberately: "Smoothing is reached from
+    any tool, built or not, since `shift` is the brush's rather than the
+    tool's". The behaviour is the intended one; the sentence a later reader
+    meets is the wrong one.
+  - **Goal**: say both halves in the comment - that an unbuilt tool moves
+    nothing of its own, and that `shift` smooths from any of them, built or
+    not.
   - From: UI/UX Override - the sculpt group on a canvas
 
 ## Game UI/UX
@@ -1078,7 +1159,7 @@ how the simulator got here rather than as a list still to be worked.
     the strokes after every element and before anything stands on the ground,
     in the order they were drawn.
   - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
+- [x] **Ring Band Floor**: **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
   or tip) and spacing, drawn on the ground as two rings under the pointer - the
   brush's reach and where its falloff starts - with `[` and `]` resizing it,
   `Shift+[` and `Shift+]` stepping its strength, `Ctrl` held inverting the tool
