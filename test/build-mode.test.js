@@ -528,7 +528,7 @@ test('a canvas begun from the picker begins from nothing built', () => {
  */
 const TOUR_MINDS_LASSO = {
     select: false, lasso: false, mountain: true, grass: true, sand: true, water: true,
-    snow: true, runway: false, paint: true, erase: true, extrude: true,
+    snow: true, runway: false, paint: true, erase: true, extrude: true, sculpt: true,
     city: false, plane: false, accept: false, files: false
 };
 

@@ -28,6 +28,7 @@ import { footprintSampler, isFootprint, footprintBounds } from './environment/fo
 import { mountainBump } from './terrain-math.js';
 import { isGroup, groupStrips, groupLots } from './templates.js';
 import { isErase } from './environment/erase.js';
+import { isSculpt } from './environment/sculpt.js';
 import { isObject, objectFootprint, objectHeight, erasedObjects, footprintGround } from './objects.js';
 import { placementPickable } from './outliner.js';
 import { canvasPickBounds } from './build-picking.js';
@@ -117,8 +118,10 @@ export function placementReach(placement, size = 0) {
         return strips.length > 0 ? (x, z) => Math.max(...strips.map(weigh => weigh(x, z))) : NOWHERE;
     }
     // An erase batch is picked by the ground its strokes covered, as a cover
-    // batch is, so it can be picked up again to change what it takes.
-    if (!isElementId(placement?.type) && !isErase(placement)) return NOWHERE;
+    // batch is, so it can be picked up again to change what it takes. A sculpt
+    // stroke is picked the same way, by the ground it moved, which is what
+    // lets the rows it was drawn with be read back and stepped.
+    if (!isElementId(placement?.type) && !isErase(placement) && !isSculpt(placement)) return NOWHERE;
 
     const region = isFootprint(placement.footprint) ? footprintSampler(placement.footprint, size) : null;
     const point  = pointReach(placement, size);

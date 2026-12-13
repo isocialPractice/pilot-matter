@@ -514,9 +514,9 @@ test('a tool\'s key steps past the keys its neighbours hold, so two tools are ne
     }
 
     assert.ok(walked.includes('KeyU'), 'the walk comes back round to the key it started on');
-    assert.ok(walked.includes('Digit3'), 'and the spare digits are the room it has to move in');
-    assert.ok(!walked.includes('Digit1') && !walked.includes('Digit2'),
-        'the two digits Insert Plane and SAVE / LOAD hold being walked past like any held key');
+    assert.ok(walked.includes('Digit4'), 'and the spare digits are the room it has to move in');
+    assert.ok(!walked.includes('Digit1') && !walked.includes('Digit2') && !walked.includes('Digit3'),
+        'the three digits Insert Plane, SAVE / LOAD and Sculpt hold being walked past like any held key');
 
     // Backwards reaches the same keys, so a row is not one way round.
     const back = createBuilderSettingsState();

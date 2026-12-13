@@ -19,6 +19,7 @@ import {
 } from './elements.js';
 import { applyFootprintedElement } from './footprinted.js';
 import { resolveErasures } from './erase.js';
+import { isSculpt, applySculpt } from './sculpt.js';
 import { expandGroups } from '../templates.js';
 import { isObject } from '../objects.js';
 
@@ -352,6 +353,14 @@ export function environmentElements(environment, runway = false) {
  * placements it stands for, so a batch reaches into a template member by
  * member.
  *
+ * A sculpt stroke is applied after every element, **in the order the strokes
+ * were drawn** rather than in the pipeline's order, because a second pass over
+ * the same ground moves it again: the strokes are a sequence and not a set.
+ * They come last of everything that touches the ground, so a stroke moves the
+ * ground as the elements left it; and they come before anything stands on that
+ * ground, which is what makes a building stand on the sculpted ground. See
+ * `js/environment/sculpt.js`.
+ *
  * An object changes no ground, so it is left out here: it stands on the field
  * this draws, laid out by `js/objects.js`.
  */
@@ -368,8 +377,11 @@ export function buildEnvironment(environment = getEnvironment(), options = {}) {
     const placements = resolveErasures(
         expandGroups(elements ?? environmentElements(environment, runway), field.size).filter(placement => !isObject(placement))
     );
-    for (const placement of orderPlacements(placements)) {
+    for (const placement of orderPlacements(placements.filter(placement => !isSculpt(placement)))) {
         applyFootprintedElement(field, placement, random);
+    }
+    for (const placement of placements.filter(isSculpt)) {
+        applySculpt(field, placement);
     }
 
     return field;

@@ -22,6 +22,7 @@
 
 import {
     buildModeDrawing, buildModeTool, draftPending, buildDraft, builtPlacements,
+    buildSculptTool, buildSculptSection, sculptValues,
     pickedIndex, worldPlacements, selectionLive, buildLassoTool, lassoValues, strokeValues, buildRunwayTemplate,
     brushIsDefault, eyeDropperArmed, buildExtrudeTool, extrudeValues, extrudeStage, extrudeReady, extrudeSurface,
     saveName, fileStatus, buildStartPoint, buildPlane, buildCityPrefab, buildCitySection,
@@ -40,7 +41,7 @@ import { isGroup, groupConfig, GROUP_RANGES, offeredTemplates, runwayTemplate } 
 import { LASSO_HEADING, lassoRows, lassoTool, lassoToolArt, lassoToolName } from './lasso.js';
 import {
     BUILD_TOOLS, SELECT_TOOL, toolForElement, derivedValues, buildTool, isCoverTool, isPaintTool, isEraseTool,
-    isExtrudeTool, isStrokeTool, toolRanges, COVER_BRUSH, PAINT_BRUSH, insertsTemplate, isPaletteBar,
+    isExtrudeTool, isSculptTool, isStrokeTool, toolRanges, COVER_BRUSH, PAINT_BRUSH, insertsTemplate, isPaletteBar,
     choosesPlane, placesStartPoint, toolModes, insertsCity
 } from './build-tools.js';
 import { PLANES, DEFAULT_PLANE_ID } from './planes.js';
@@ -50,6 +51,10 @@ import { startRanges, startRowValues } from './start-point.js';
 import { modeIs } from './mode-types.js';
 import { defaultEnvironmentName, ENVIRONMENT_NAME_LIMIT } from './environment-file.js';
 import { isErase, ERASE_RANGES } from './environment/erase.js';
+import {
+    SCULPT_BRUSH, SCULPT_BRUSH_ROWS, isSculpt, sculptTool, sculptRanges, sculptGesture
+} from './environment/sculpt.js';
+import { SCULPT_HEADING, sculptGroupCards, sculptPanelRows, sculptToolName } from './sculpt.js';
 
 /** The palette's lasso tile, whose panel is its own ten tools rather than an element's ranges. */
 const LASSO_TOOL = 'lasso';
@@ -99,6 +104,23 @@ export const DOCK_OUTLINER = 'outliner';
 
 /** What the dock shows with Extrude live: its shapes, and the rows and the one button of the stage its draft is at. */
 export const DOCK_EXTRUDE = 'extrude';
+
+/**
+ * What the dock shows with Sculpt live: its tools as icon cards in folding
+ * groups, then the brush's rows, then the chosen tool's own.
+ */
+export const DOCK_SCULPT = 'sculpt';
+
+/** The id a group's section of cards goes by on Sculpt's panel. */
+export function sculptSection(group) {
+    return `sculpt:${group}`;
+}
+
+/** The id of the section holding the brush's rows, under the cards. */
+export const SCULPT_BRUSH_SECTION = 'sculpt-brush';
+
+/** The id of the section holding the chosen tool's own figures, under the brush. */
+export const SCULPT_TOOL_SECTION = 'sculpt-tool';
 
 /** What the dock shows with SAVE / LOAD live: the world's name, its two answers, and what the last of them came to. */
 export const DOCK_FILES = 'files';
@@ -635,6 +657,11 @@ export function draftHolderFor(placement) {
     if (isErase(placement)) {
         return { config: resolveConfig({ ranges: ERASE_RANGES }, placement.config), shades: {}, base: {} };
     }
+    // A sculpt stroke's brush and its tool's own figures, which have no
+    // gradient to hold as shades either.
+    if (isSculpt(placement)) {
+        return { config: resolveConfig({ ranges: sculptRanges(placement.tool) }, placement.config), shades: {}, base: {} };
+    }
     if (!isElementId(placement?.type)) return null;
 
     const element = getElement(placement.type);
@@ -671,6 +698,9 @@ export function panelRanges(placement) {
     if (isGroup(placement)) return { ...GROUP_RANGES };
     if (isObject(placement)) return { ...OBJECT_RANGES };
     if (isErase(placement)) return { ...ERASE_RANGES };
+    // A sculpt stroke's are the brush and the tool that drew it, so a stroke
+    // picked by Select reads back exactly the rows it was made with.
+    if (isSculpt(placement)) return { ...sculptRanges(placement.tool) };
     if (!isElementId(placement?.type)) return {};
 
     const element = getElement(placement.type);
@@ -784,6 +814,12 @@ export function selectionHeading(placements = []) {
  */
 export function strokeRanges(id) {
     const tool = buildTool(id);
+    // Sculpt's are the brush, which is every one of the group's tools' first
+    // rows and is all a caller holding only the tile's id can know. Which
+    // nested tool is live decides the rest, so the panel and its holder read
+    // `sculptRanges` instead - see `strokeHolderFor`.
+    if (isSculptTool(id)) return { ...SCULPT_BRUSH };
+
     const declared = toolRanges(tool);
     if (!isStrokeTool(id) || declared == null) return {};
 
@@ -816,7 +852,11 @@ export function strokeHolderFor(state, id = liveTool(state)) {
     const values = strokeValues(state, id);
     if (values == null) return null;
 
-    const ranges = strokeRanges(id);
+    // Sculpt's are the live nested tool's: the brush, and whatever that tool
+    // declares of its own. Read from the session rather than from the tile's
+    // id, which is all `strokeRanges` is handed - without this the holder is
+    // built from the brush alone and the tool's own rows read nothing at all.
+    const ranges = isSculptTool(id) ? sculptRanges(buildSculptTool(state)) : strokeRanges(id);
     const config = {};
     const shades = {};
     const base   = {};
@@ -890,6 +930,7 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
     if (isEraseTool(buildModeTool(state))) return coverContent(state, holder, context, DOCK_ERASE);
     if (isPaintTool(buildModeTool(state))) return paintContent(state, holder, context);
     if (isExtrudeTool(buildModeTool(state))) return extrudeContent(state, holder, context, size);
+    if (isSculptTool(buildModeTool(state))) return sculptContent(state, holder, context);
     if (insertsTemplate(buildModeTool(state))) return runwayContent(state, holder, context);
     if (isPaletteBar(buildModeTool(state))) return filesContent(state, context);
     if (choosesPlane(buildModeTool(state)) || placesStartPoint(buildModeTool(state))) return planeContent(state, context, altitude);
@@ -1153,6 +1194,63 @@ function extrudeContent(state, holder, context, size) {
     return content;
 }
 
+/**
+ * Sculpt's panel, headed `SCULPT TERRAIN`: the group's tools as icon cards in
+ * folding groups, then the brush, then the chosen tool's own figures.
+ *
+ * The cards lead the panel because the tile is a group rather than a tool -
+ * what a press on the canvas does depends first on which of the group's tools
+ * is live, and that choice has to be reachable from the dock as well as from
+ * the tile's flyout. One group open at a time, as Insert City's categories
+ * are, and pressing the open one shuts it, which brings the brush to the top
+ * of the panel for a pilot who has settled on a tool.
+ *
+ * The rows under them are in two sections and both are generated from declared
+ * ranges, as every panel's are - `BRUSH` for the four every tool shares, and
+ * the tool's own under its name, left out for a tool that declares none. The
+ * gesture is put into the context so a row can be gated on it: the brush's
+ * `SPACING` means nothing to a tool drawn by a click or a region, so it is
+ * drawn there and not live rather than left off.
+ *
+ * It is there from the moment the tile is chosen, as the other stroke tools'
+ * panels are, because the brush is how the stroke is drawn: the radius is set
+ * before the drag, not after it. With a stroke in hand it is that stroke's
+ * panel too, with the accept and cancel that settle it - and a stroke in hand
+ * is one stroke rather than a batch, so a row stepped reaches the last stroke
+ * laid and nothing before it.
+ */
+function sculptContent(state, holder, context) {
+    const id = buildModeTool(state);
+    const chosen = buildSculptTool(state);
+    const held = holder ?? { config: sculptValues(state, chosen) };
+    const open = buildSculptSection(state);
+    const ranges = sculptRanges(chosen);
+    const { brush, own } = sculptPanelRows(chosen);
+    const ctx = { ...context, gesture: sculptGesture(chosen) };
+
+    const sections = sculptGroupCards(chosen).map(group => ({
+        id: sculptSection(group.id), kind: DOCK_SCULPT, group: group.id, heading: group.heading,
+        folds: true, open: group.id === open, holder: { config: {} }, rows: [],
+        shapes: group.id === open ? [{ row: group.id, tools: group.tools.map(tool => ({ ...tool })) }] : []
+    }));
+
+    sections.push(dockSection(SCULPT_BRUSH_SECTION, DOCK_SCULPT, 'BRUSH', brush, held, ctx));
+    if (Object.keys(own).length > 0) {
+        sections.push(dockSection(SCULPT_TOOL_SECTION, DOCK_SCULPT, sculptToolName(chosen).toUpperCase(), own, held, ctx));
+    }
+
+    return {
+        kind: DOCK_SCULPT,
+        heading: SCULPT_HEADING,
+        ranges,
+        holder: held,
+        rows: [],
+        nudges: [],
+        actions: draftPending(state) ? [DOCK_ACCEPT, DOCK_CANCEL] : [],
+        sections
+    };
+}
+
 /** The named ranges of a set, in the order the names come. */
 function pick(ranges, names = []) {
     return Object.fromEntries(names.filter(name => name in ranges).map(name => [name, ranges[name]]));
@@ -1229,6 +1327,9 @@ export function conditionsStatus(values) {
 /** What a placement is called on the dock: a placed template by its card's name, and an element by its own. */
 function placementName(placement) {
     if (isObject(placement)) return prefabById(placement.prefab)?.label ?? 'OBJECT';
+    // A sculpt stroke by the tool that drew it, so the outliner reads as the
+    // strokes it is: RAISE AND LOWER over SMOOTH over RAISE AND LOWER.
+    if (isSculpt(placement)) return sculptTool(placement.tool)?.label ?? 'SCULPT';
     return isGroup(placement) ? runwayTemplate(placement.template)?.label ?? 'RUNWAY' : label(placement.type);
 }
 

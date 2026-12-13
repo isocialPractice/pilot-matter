@@ -2234,6 +2234,88 @@
             box-shadow: 0 0 0 2px #90c090;
         }
 
+        /* The flyout a tile that is a group opens beside itself, as an engine's
+           and a paint program's toolbars do: the group's tools in a row, in the
+           palette's own navy with its own tiles on it.
+
+           Beside the palette rather than inside it, because the column scrolls
+           - `overflow-y: auto` is what keeps its foot reachable on a short
+           window - and anything drawn inside a scrolling box is clipped by it.
+           Its left is written where the tile stands, so it opens at the tile
+           whatever the column has scrolled to. */
+        #build-flyout {
+            display: none;
+            position: fixed;
+            gap: 8px;
+            padding: 8px;
+            background: #061d43;
+            border: 2px solid #1e375b;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+            z-index: 300;
+        }
+
+        #build-flyout button {
+            width: 48px;
+            height: 48px;
+            padding: 0;
+            background: none;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        #build-flyout button img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        #build-flyout button:hover,
+        #build-flyout button:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 3px #87ceeb;
+        }
+
+        #build-flyout button[aria-pressed="true"],
+        #build-flyout button[aria-pressed="true"]:hover {
+            box-shadow: 0 0 0 4px #90c090;
+        }
+
+        /* The wedge in a group tile's lower right corner, which says the tile
+           has tools under it and opens them when it is pressed there. It sits
+           over the tile's own mark rather than beside it, so a group tile is
+           the same size as every other.
+
+           A span inside the tile's button rather than a button of its own: a
+           button inside a button is not markup a browser draws, so the press
+           is told apart by where it landed - see `onPaletteClick`. */
+        #build-palette .tool-flyout {
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+            width: 10px;
+            height: 10px;
+        }
+
+        #build-palette .tool-flyout img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        /* A group tile holds the wedge, so it is the box the wedge is placed
+           against. */
+        #build-palette button[data-group] {
+            position: relative;
+        }
+
+        #build-palette.folded .tool-flyout {
+            display: none;
+        }
+
         #build-confirm {
             display: none;
             position: fixed;
@@ -2419,6 +2501,22 @@
             #build-palette button[data-tool] {
                 width: 52px;
                 height: 52px;
+            }
+
+            /* The way out at the end of the last row, which in four columns is
+               the fourth and not the second: the rule above the media block
+               pins it to the right-hand column of two, and the translation of
+               "the right-hand column" is the number of columns there are.
+
+               It is the height of the column that this buys. A tile pinned to
+               the second of four starts a row of its own as soon as the tools
+               before it reach that column, and with the tools the palette now
+               draws they do - the column ran to five rows, 396px against the
+               338px a 320 x 560 window leaves it, so the way out and the bar
+               under it went below the fold. Pinned to the last column it joins
+               the row the tools end on instead, as it does in two columns. */
+            #build-palette button[data-tool="accept"] {
+                grid-column: 4;
             }
 
             /* The window's own margins, the dock's, rather than a left edge
@@ -2935,6 +3033,8 @@
     <div id="build-popup" role="menu" aria-label="Selection">
         <button type="button" role="menuitem" data-popup="deselect">DESELECT</button>
     </div>
+
+    <div id="build-flyout" role="group" aria-label="Sculpt tools"></div>
 
     <div id="builder-settings">
         <div id="builder-settings-card" role="dialog" aria-modal="true" aria-labelledby="builder-settings-title">

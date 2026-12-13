@@ -4,20 +4,25 @@ import {
     BUILD_TOOLS, BUILD_TOOL_IDS, BUILT_TOOLS, SELECT_TOOL, ACCEPT_TOOL, FILES_TOOL, PLANE_TOOL, CITY_TOOL,
     isBuildTool, isBuiltTool, isChoosableTool, paletteTools, isPaletteBar, toolMark,
     toolModes, toolDoes, insertsTemplate, placesStartPoint, choosesPlane,
-    buildTool, dropsAtClick, derivedValues, droppedPlacement, toolPlacement
+    buildTool, dropsAtClick, derivedValues, droppedPlacement, toolPlacement,
+    SCULPT_TOOL, isSculptTool, isStrokeTool, toolBrush, strokeStamp
 } from '../js/build-tools.js';
 import { modeType } from '../js/mode-types.js';
+import { SCULPT_TOOL_IDS, SCULPT_TYPE, SCULPT_BRUSH, GROUND_STEP } from '../js/environment/sculpt.js';
 import { getElement } from '../js/environment/elements.js';
 
 /**
  * The tour's twelve, in the order it walks them and the palette stacks them,
- * with the palette's later art's three: Insert City beside Extrude, Insert
- * Plane beside the way out, and the SAVE / LOAD bar across the foot.
+ * with the palette's later art's three - Insert City beside Extrude, Insert
+ * Plane beside the way out, and the SAVE / LOAD bar across the foot - and
+ * Sculpt, which the art draws no tile for at all and which therefore takes the
+ * place that reads: beside Extrude, the other tool that changes the ground's
+ * shape rather than what is laid on it.
  */
-test('the tools are the tour\'s twelve and the later art\'s three, in the palette\'s order', () => {
+test('the tools are the tour\'s twelve, the later art\'s three and Sculpt, in the palette\'s order', () => {
     assert.deepEqual(BUILD_TOOL_IDS, [
         'select', 'lasso', 'mountain', 'grass', 'sand', 'water',
-        'snow', 'runway', 'paint', 'erase', 'extrude', 'city', 'plane', 'accept', 'files'
+        'snow', 'runway', 'paint', 'erase', 'extrude', 'sculpt', 'city', 'plane', 'accept', 'files'
     ]);
     assert.equal(BUILD_TOOL_IDS[0], SELECT_TOOL, 'Select is the first');
     assert.equal(BUILD_TOOLS.filter(tool => !tool.bar).at(-1).id, ACCEPT_TOOL, 'the way out is the last tile');
@@ -50,10 +55,14 @@ test('every tool that inserts, loads or saves declares what each of its sections
     const written = Object.fromEntries(BUILD_TOOLS.filter(tool => tool.modes).map(tool => [tool.id, tool.modes.map(modeType)]));
     assert.deepEqual(written, {
         runway: ['Insert asset<runway>'],
+        // One a nested tool, read off the group's own list rather than
+        // restated: a sculpt tool declared there is a mode type here.
+        sculpt: SCULPT_TOOL_IDS.map(id => `Sculpt terrain<${id}>`),
         city:   ['Insert asset<city>'],
         plane:  ['Insert asset<flight:plane>', 'Insert config<flight:start-point>'],
         files:  ['Save data<file>', 'Load data<file>', 'Load data<asset>']
     });
+    assert.equal(written.sculpt[0], 'Sculpt terrain<raise>', 'and Raise and lower is the first of them');
     for (const tool of BUILD_TOOLS) {
         for (const type of toolModes(tool.id)) assert.ok(Object.isFrozen(type), `${tool.id}: ${modeType(type)} cannot be rewritten`);
         assert.ok(!('inserts' in tool), `${tool.id}: no flag beside the declaration`);
@@ -86,8 +95,8 @@ test('the palette draws only the tools that work', () => {
     for (const tool of paletteTools()) assert.ok(isBuiltTool(tool.id));
 });
 
-test('today the palette is the tour\'s twelve, Insert City, Insert Plane and SAVE / LOAD - every tool declared, built', () => {
-    assert.deepEqual(BUILT_TOOLS, [SELECT_TOOL, 'lasso', 'mountain', 'grass', 'sand', 'water', 'snow', 'runway', 'paint', 'erase', 'extrude', CITY_TOOL, PLANE_TOOL, ACCEPT_TOOL, FILES_TOOL]);
+test('today the palette is the tour\'s twelve, Sculpt, Insert City, Insert Plane and SAVE / LOAD - every tool declared, built', () => {
+    assert.deepEqual(BUILT_TOOLS, [SELECT_TOOL, 'lasso', 'mountain', 'grass', 'sand', 'water', 'snow', 'runway', 'paint', 'erase', 'extrude', SCULPT_TOOL, CITY_TOOL, PLANE_TOOL, ACCEPT_TOOL, FILES_TOOL]);
     assert.deepEqual(BUILD_TOOL_IDS.filter(id => !BUILT_TOOLS.includes(id)), [], 'nothing declared and left undrawn');
     assert.equal(isChoosableTool(CITY_TOOL), true, 'and Insert City is a tool a canvas can be worked with: its panel is the catalogue');
     assert.equal(isChoosableTool(PLANE_TOOL), true, 'and Insert Plane is a tool a canvas can be worked with: its panel is the plane and the start point');

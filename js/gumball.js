@@ -33,6 +33,7 @@ import { getElement, isElementId, wrapOffset } from './environment/elements.js';
 import { rangePlaces } from './properties-panel.js';
 import { GROUP_TYPE, GROUP_RANGES, isGroup, groupReach, keepStripOnCanvas } from './templates.js';
 import { ERASE_TYPE } from './environment/erase.js';
+import { SCULPT_TYPE } from './environment/sculpt.js';
 import { OBJECT_TYPE, OBJECT_RANGES, isObject } from './objects.js';
 
 /** The gumball an element is drawn with: one that stands to a height, or one that lies flat. */
@@ -108,10 +109,11 @@ export function gumballHandle(id) {
 /** The gumball an element is drawn with: Heights for one that declares a height span, Flat otherwise. */
 export function gumballKind(type) {
     // A placed runway lies flat, as every strip does, and so does an erase
-    // batch, which is a region of ground and nothing standing on it.
+    // batch, which is a region of ground and nothing standing on it, and a
+    // sculpt stroke, which is a region of ground that moved it.
     // An object is drawn with it too: moved, turned and scaled on the ground
     // it stands on, with no height of its own to raise.
-    if (type === GROUP_TYPE || type === ERASE_TYPE || type === OBJECT_TYPE) return GUMBALL_FLAT;
+    if (type === GROUP_TYPE || type === ERASE_TYPE || type === SCULPT_TYPE || type === OBJECT_TYPE) return GUMBALL_FLAT;
     if (!isElementId(type)) return null;
     return getElement(type).ranges.height?.kind === 'span' ? GUMBALL_HEIGHTS : GUMBALL_FLAT;
 }

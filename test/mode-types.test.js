@@ -5,8 +5,10 @@ import {
 } from '../js/mode-types.js';
 
 test('a mode type is a verb, a kind and a subject, written as the builder\'s plan writes it', () => {
-    assert.deepEqual(MODE_VERBS, ['insert', 'load', 'save']);
-    assert.deepEqual(MODE_KINDS, ['asset', 'config', 'data']);
+    assert.deepEqual(MODE_VERBS, ['insert', 'load', 'save', 'sculpt']);
+    assert.deepEqual(MODE_KINDS, ['asset', 'config', 'data', 'terrain']);
+    assert.equal(modeType(mode('sculpt', 'terrain', 'raise')), 'Sculpt terrain<raise>');
+    assert.deepEqual(parseModeType('Sculpt terrain<raise>'), { verb: 'sculpt', kind: 'terrain', subject: 'raise' });
     assert.equal(modeType(mode('insert', 'asset', 'runway')), 'Insert asset<runway>');
     assert.equal(modeType(mode('insert', 'config', 'flight:start-point')), 'Insert config<flight:start-point>');
     assert.equal(modeType(mode('load', 'data', 'file')), 'Load data<file>');

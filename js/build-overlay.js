@@ -598,6 +598,49 @@ export const COVER_TRAIL = Object.freeze({ colour: 'rgba(135, 206, 235, 0.4)' })
  */
 export const ERASE_TRAIL = Object.freeze({ colour: 'rgba(255, 96, 96, 0.4)', restore: 'rgba(120, 220, 120, 0.45)' });
 
+/**
+ * A sculpt stroke as it is being drawn, in the three colours the modifier keys
+ * put it in: the ground raised in a warm tan, lowered with `ctrl` held in a
+ * cool blue, and smoothed with `shift` held in the palette's own white - so
+ * which way the ground is about to move is seen before the stroke is let go of,
+ * as it is with Erase.
+ *
+ * `smooth` is read before `invert`, because `shift` reaches the smoothing
+ * whatever the live tool is and `ctrl` only works the live tool the other way.
+ */
+export const SCULPT_TRAIL = Object.freeze({
+    raise:  'rgba(214, 180, 128, 0.42)',
+    lower:  'rgba(120, 170, 235, 0.42)',
+    smooth: 'rgba(240, 240, 240, 0.38)'
+});
+
+/** The colour a sculpt stroke is drawn in, by the keys held at its press. */
+export function sculptTrailColour({ ctrl = false, shift = false } = {}) {
+    if (shift) return SCULPT_TRAIL.smooth;
+    return ctrl ? SCULPT_TRAIL.lower : SCULPT_TRAIL.raise;
+}
+
+/**
+ * The brush's two rings on the ground, as closed runs of canvas points: its
+ * reach, and where its falloff starts - see `sculptRings`.
+ *
+ * Drawn on the ground rather than as a stamp on the glass, because a landscape
+ * brush is a radius in the world: the rings have to grow and shrink with the
+ * camera the way the ground does, or the pilot is shown a circle that is not
+ * the circle the stroke will cover. The inner ring is left out where it would
+ * fall on the outer one, which is a brush with no falloff at all.
+ */
+export function brushRingLoops(point, rings, around = 48) {
+    if (point == null || !(rings?.reach > 0)) return [];
+    const loop = radius => Array.from({ length: around }, (_, i) => {
+        const t = (i / around) * Math.PI * 2;
+        return [point.x + Math.cos(t) * radius, point.z + Math.sin(t) * radius];
+    });
+    const loops = [loop(rings.reach)];
+    if (rings.full > 0 && rings.full < rings.reach) loops.push(loop(rings.full));
+    return loops;
+}
+
 /** How many points a stamp's rounded corner is drawn with. */
 const STAMP_CORNER_POINTS = 6;
 

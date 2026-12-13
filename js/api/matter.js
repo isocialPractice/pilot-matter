@@ -30,6 +30,7 @@ import {
 import { getEnvironment, environmentElements } from '../environment/presets.js';
 import { applyFootprintedElement } from '../environment/footprinted.js';
 import { resolveErasures } from '../environment/erase.js';
+import { isSculpt, applySculpt } from '../environment/sculpt.js';
 import { expandGroups } from '../templates.js';
 import { isObject, standingObjects, obstacleTop, OBJECT_REACH } from '../objects.js';
 import { objectGroup, disposeObjectGroup } from '../object-mesh.js';
@@ -106,12 +107,20 @@ export function createEnvironment(options = {}) {
         //
         // A placement with a footprint is then drawn only where it reaches, in
         // the square's own frame.
+        //
+        // A sculpt stroke comes after every element, in the order the strokes
+        // were drawn, as `buildEnvironment` applies them: they move the ground
+        // the elements left, and they move it again on a second pass, so they
+        // are a sequence rather than a set the pipeline may reorder.
         const random = createRandom(seed());
         const placements = resolveErasures(
             expandGroups(described(), field.size).filter(placement => !isObject(placement))
         );
-        for (const placement of orderPlacements(placements)) {
+        for (const placement of orderPlacements(placements.filter(placement => !isSculpt(placement)))) {
             applyFootprintedElement(field, placement, random);
+        }
+        for (const placement of placements.filter(isSculpt)) {
+            applySculpt(field, placement);
         }
 
         draw();

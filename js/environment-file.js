@@ -46,6 +46,7 @@
 import { ELEMENTS_BY_ID, getElement, resolveConfig, resolvePoint } from './environment/elements.js';
 import { BUILDER_ENVIRONMENTS, getEnvironment } from './environment/presets.js';
 import { ERASE_TYPE, ERASE_RANGES } from './environment/erase.js';
+import { SCULPT_TYPE, sculptRanges, isSculptToolId, sculptPoints } from './environment/sculpt.js';
 import { isFootprint } from './environment/footprints.js';
 import { GROUP_TYPE, GROUP_RANGES } from './templates.js';
 import { elementRow } from './element-editor.js';
@@ -98,9 +99,9 @@ export const CONDITION_FIELDS = CONDITION_NAMES;
 /** The fields an element's row carries in a file. Its label and note are read off the element. */
 export const ROW_FIELDS = Object.freeze(['id', 'type', 'config', 'base', 'shades']);
 
-/** The types a placement may be: an element, an erase batch, a template's group, or an object standing on the ground. */
+/** The types a placement may be: an element, an erase batch, a sculpt stroke, a template's group, or an object standing on the ground. */
 export function placementTypes() {
-    return [...ELEMENTS_BY_ID.keys(), ERASE_TYPE, GROUP_TYPE, OBJECT_TYPE];
+    return [...ELEMENTS_BY_ID.keys(), ERASE_TYPE, SCULPT_TYPE, GROUP_TYPE, OBJECT_TYPE];
 }
 
 /** The longest a prefab's name may be. */
@@ -491,6 +492,24 @@ function readPlacement(placement, where, problems, groups) {
         // left unclamped here drew a clamped strip under a panel and a saved
         // file that both still said the figure the file came with.
         if (read.config != null) read.config = clampConfig({ ranges: GROUP_RANGES }, config);
+        return read;
+    }
+
+    // A sculpt stroke carries the tool that drew it, which is what says how its
+    // region moves the ground and which ranges its configuration is held to - a
+    // stroke naming no tool, or a tool the group does not offer, describes
+    // nothing the builder can draw again.
+    if (type === SCULPT_TYPE) {
+        if (!isSculptToolId(read.tool)) {
+            problems.push(`${where}: tool is not one the sculpt group offers`);
+        }
+        if (sculptPoints(read.footprint) == null) {
+            problems.push(`${where}: footprint is not a stroke, so the sculpt covers no ground`);
+        }
+        for (const key of ['invert', 'smooth']) {
+            if (config[key] != null && config[key] !== true) problems.push(`${where}: ${key} is true or is left out`);
+        }
+        if (read.config != null) read.config = clampConfig({ ranges: sculptRanges(read.tool) }, config);
         return read;
     }
 

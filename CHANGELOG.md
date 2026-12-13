@@ -5,7 +5,164 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 53 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 54 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.70.0] - 2026-12-13
+
+The ground can be shaped by pointing at it. Sculpt is the first palette tile
+that is a group of tools rather than a tool, with its own brush, its own kind
+of placement and its own modifier keys, and Raise and lower is the first of
+the twenty-three tools declared under it.
+
+### Added
+
+- **A SCULPT tile, and the flyout its tools open in.** The tile carries a
+  wedge in its corner, as an engine's and a paint program's toolbars do: a
+  press there opens the group's tools beside the column, and so does a press
+  held on the tile for 400 ms, which is the half a finger finds. The tile then
+  shows whichever tool was chosen last rather than a mark of its own, so the
+  palette says what a press on it would draw with. The flyout is drawn outside
+  the palette's own box, because that column scrolls and anything inside a
+  scrolling box is clipped by it, and it is placed from the tile's own
+  rectangle so it opens at the tile however far the column has scrolled.
+- **The same tools as icon cards on the dock, in folding groups.** `SHAPE`,
+  `CARVE`, `WEATHER` and `REGION`, one open at a time as Insert City's
+  categories are, and the open one pressed again shuts it and brings the
+  brush to the top of the panel. A tool is chosen from either side, and the
+  two always agree.
+- **`sculpt`, a placement type of its own.** A tool, the path its gesture
+  drew, the brush it was drawn with and the tool's own figures. Every handler
+  learned it: the file writes and reads it and the schema names it, Select
+  picks it by the ground it moved, the outline traces it, the gumball holds it
+  flat, the dock steps it, and `buildEnvironment` replays the strokes **after
+  every element and before anything stands on the ground** - so a building
+  stands on the sculpted ground - **in the order they were drawn** rather than
+  in the pipeline's order, because a second pass over the same ground moves it
+  again.
+- **One stroke, one placement.** The cover tool, Free Paint and Erase gather
+  their strokes into a batch, whose region is the union of them: laying grass
+  twice lays grass. A sculpt brush raises the ground twice, so a union would
+  lose every pass after the first. Each stroke commits the one before it and
+  stays in hand itself, which leaves the newest stroke to be stepped on the
+  panel or cancelled and everything before it in the world.
+- **A brush of four rows, measured in world units.** `RADIUS`, `STRENGTH`,
+  `FALLOFF` and `SPACING`, written into the stroke so a stroke picked by
+  Select reads back the brush it was made with and stepping a row sculpts the
+  ground under it again - the radius and the falloff being the region's shape,
+  not figures beside it. The radius is in world units rather than in screen
+  pixels, unlike the cover stamp and the paint brush: a landscape brush is a
+  size on the ground, and one that changed with the camera could not be read
+  back off a stroke at all. It is held to one sample of the ground at its
+  lowest, since a brush narrower than that reaches no vertex at full strength.
+- **Two rings on the ground under the pointer** - the brush's reach, and where
+  its falloff starts. Drawn on the ground and projected rather than stamped on
+  the glass, for the same reason the radius is in world units. The band
+  between them is the outer half of the radius - the half `FEATHER_SHARE`
+  leaves every region, past which a region has no point at full weight left at
+  all - and the rings apply that hold as the region itself does, so what is
+  drawn is what is laid.
+- **Four falloff profiles, carried by the region rather than by the brush.**
+  `smooth` is the eased curve every region has always fallen along and is what
+  a region that names none still falls along; `linear` is a straight ramp,
+  `sphere` a dome steep at its edge, and `tip` a point whose weight rises only
+  near the inner ring. They are declared in `js/environment/footprints.js`
+  beside the feather, so the ground a stroke moves, the outline Select traces
+  round it and the lasso that clips it all read one weight. A region's named
+  profile is matched against the table's own keys, so a file naming anything
+  the table does not hold falls along the eased curve rather than being handed
+  something off `Object.prototype` as its curve.
+- **`[` and `]` resize the brush, `Shift` with them steps its strength.** By
+  one of the range's own steps, so the keys and the panel's own spinners move
+  the brush by the same figure and the panel reads back what the keys did. The
+  brackets because every paint program puts the brush size on them, and
+  because the builder's tool keys are letters and digits, so neither bracket
+  can become a tool's.
+- **`Ctrl` held works the tool the other way, `Shift` held smooths.** Both are
+  read once at the press, so a key let go of halfway through does not change
+  what the stroke was. Smoothing is the brush's rather than any one tool's: it
+  averages the ground toward its neighbours from a copy of the heights, so the
+  answer does not depend on the order the vertices are walked in, and it takes
+  a ridge out without moving the ground's mean height.
+- **A pen's pressure scales the strength** where the pointer reports one. A
+  mouse reports 0.5 while it is down and a pen that reports nothing reads as a
+  full press, so only a pointer that says it is a pen scales anything.
+- **Raise and lower**, the tool the others are measured against: the ground
+  lifted by its `HEIGHT` at the middle of the brush, by the brush's weight
+  elsewhere, and lowered instead with `Ctrl` held. Its arithmetic is one line
+  on purpose - a weight, a height and a strength, with nothing read off the
+  ground it is moving.
+
+### Changed
+
+- **The `Ctrl` hold that reaches Select stands down with Sculpt live**, and
+  with no other tool. The hold ships on `Ctrl` and the brush's invert is on
+  `Ctrl`, and one of the two had to give: a modifier that means two things is
+  the defect `js/reserved-keys.js` exists to prevent, and the brush's meaning
+  is the more specific of the two - it is about the tool the canvas is being
+  worked with, while the hold is a way of reaching a different tool, which `Q`
+  and the tile both still do. A pilot who wants the hold with Sculpt moves it
+  onto another key on the builder's settings, where the brush's `Ctrl` is not.
+  `README.md`, `CHEATSHEET.md` and `docs/cheatsheet.html` say so.
+- **The way out is pinned to the last column of the narrow palette, not the
+  second.** The rule above the media block pins it to the right-hand column of
+  two, and the translation of "the right-hand column" is the number of columns
+  there are. With the tools the palette now draws, a tile pinned to the second
+  of four started a row of its own: the column ran to five rows, 396 px
+  against the 338 px a 320 x 560 window leaves it, and the way out and the
+  `SAVE / LOAD` bar went below the fold. The test reads the narrow rule now
+  rather than the base one.
+- **Sculpt takes `3`**, after Insert Plane's `1` and SAVE / LOAD's `2`. By the
+  time it joined the palette there was no letter of its own left: `S`, `C`,
+  `L` and `P` are reserved, `U` went to Mountain and `T` to Water. The prose
+  in `js/build-tools.js` that counts the pool counts fifteen tools and seven
+  named keys now, and `js/builder-settings.js` counts the same fifteen.
+- **`Sculpt` is a mode verb and `terrain` a mode kind.** `Sculpt
+  terrain<raise>` and the twenty-two beside it are declared on the tile, read
+  off the group's own list rather than restated. `terrain` is the one kind
+  that names no thing: a sculpt tool places nothing and configures nothing, it
+  moves the ground a gesture passed over.
+
+Held in Node by 2,810 tests, 39 of them a new `test/sculpt.test.js`, three more
+pinning the brush's two rings and the sculpt trail's three colours in
+`test/build-overlay.test.js`, and the rest brought up to date where the
+palette's own tables are pinned. A mutation
+run of 20 mutants caught all 20, and four of them were missed on the first
+pass and bought a test each: smoothing reading the heights it is writing,
+which makes a stroke lean the way the vertices are walked; the pipeline
+replaying only the first stroke of a world; the panel's holder built from the
+brush alone, so a tool's own rows read nothing; and the group's tile drawn
+with a mark of its own rather than the tool chosen. The other sixteen are the
+behaviour itself - every falloff flattened to one curve, the region ignoring
+the profile the brush names, the band left unheld so the rings lie about the
+stroke, the radius floor taken off, the strength or the invert dropped from
+the lift, an unbuilt tool allowed to move the ground, the lasso's clip
+dropped, a pen's pressure ignored, a stroke drawn again keeping the brush it
+was laid with, strokes gathered into a batch, `SPACING` ungated, the brackets
+stepping a choice as a number, the Select hold left on `Ctrl`, and the
+modifiers dropped from the press.
+
+Settled in Chromium in six checks on a canvas opened from BLANK CANVAS at
+1440 x 900: the tile and its corner wedge, both drawn, on `3`; the flyout
+opened by the corner and by a 700 ms hold, standing 8 px right of the tile and
+level with it, shut by Escape and by another tile; the dock's `SHAPE` group,
+its `BRUSH` of four rows and `RAISE AND LOWER`'s `HEIGHT` under them; the two
+rings, 41 px across at a radius of 400 and 155 px at 1600, a scan line through
+them crossing four runs of lit pixels rather than two; a stroke that lifted the
+ground under it by exactly the 100 units `HEIGHT 200` at `STRENGTH 50%` says,
+and a second with `Ctrl` held committed as `invert`; and the brackets moving
+`RADIUS` 400 to 500 to 300 and `Shift+]` moving `STRENGTH` to 52%, each read
+back off the panel's own row.
+
+Two defects were found there and nowhere else. The panel's holder was built
+from `strokeRanges`, which is handed the tile's id and cannot know which nested
+tool is live, so every row of the live tool's own section read `undefined` and
+threw on every frame - which also stopped the palette and the flyout being
+drawn at all, since that work runs after the dock in the same call. And a hold
+that opened the flyout was remembered without being scoped to the tile it was
+held on or cleared after the press, so once a flyout had been held open no tile
+on the palette could be chosen again for the rest of the session. Neither is
+reachable from Node: one is a timer and a pointer, the other needs the panel
+to be drawn.
 
 ## [1.0.0-alpha.1.69.4] - 2026-12-12
 
@@ -6599,39 +6756,3 @@ renamed the pair on the way past.
 
 The suite is green at 1248, unchanged - the finding was in a release note, and a
 release note does not run.
-
-## [1.0.0-alpha.1.24.9] - 2026-10-13
-
-`1.0.0-alpha.1.24.7` bound the derivation with a test the name it guards cannot
-provide, and the sentence introducing that test measured the alternative -
-writing the capture out beside the name again - against the suite as it stood
-one test earlier. The measurement was written in the present tense, so adding
-the test the sentence introduces did not date the sentence, it falsified it.
-
-### Changed
-
-- **The derivation comment measures against a suite that exists.** It read
-  "writing the capture out beside the name again - either half of it - passes
-  all 1247 tests", in the present tense its own paragraph opens in: "The
-  derivation above is correct and, measured against today's name, unable to
-  fail". The suite has been 1248 since `1.0.0-alpha.1.24.7`, whose entry records
-  it as "one more than `1.0.0-alpha.1.24.6`", and the one test that made the
-  difference is the pair of fixtures that writing the capture out fails,
-  standing directly below the sentence. So the claim was false rather than
-  stale by one: `node --test` reports 1248, and under a hand-written capture
-  `assert.doesNotMatch('X - show controls', nameRow(tightened))` fails, which is
-  the whole reason that fixture was written. The measurement moves to the tense
-  it is true in - it "passed all 1247 tests, which was the suite as it stood
-  before the pair below was added" - and the sentence now names what catches it
-  instead: the literal `'i'` fails the tightened name, the unparenthesised
-  interpolation fails the widened one, and each fails alone. That keeps the point
-  the paragraph is making, which is why a derivation unable to fail against
-  today's name needed fixtures of its own, rather than dropping the measurement
-  the point rests on. Re-measured by mutation, each half against both fixtures:
-  as shipped both pass, the literal `'i'` fails the tightened fixture only, and
-  the bare interpolation fails the widened one only. The matching 1247 in the
-  `1.0.0-alpha.1.24.7` entry stays where it is - that entry is a dated record of
-  the suite it describes, and the count is correct for it.
-
-The suite is green at 1248, unchanged - the finding was in a comment, and a
-comment does not run.

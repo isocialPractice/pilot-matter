@@ -31,6 +31,8 @@ import {
     holdCamera, cameraHeld, releaseCamera, suspendForSettings, settingsOver, resumeFromSettings,
     holdSelect, selectHeld, releaseSelect, isSelectHoldKey,
     setAutoAccept, drawAgain, editPending,
+    buildSculptTool, chooseSculptTool, openSculptSection, sculptFlyoutOpen, toggleSculptFlyout, closeSculptFlyout,
+    sculptBrushLive,
     isBuilderOpenKey, BUILDER_ENTRY_ID, CONFIRM_ENTRIES, CONFIRM_HEADINGS, CONFIRM_STAY,
     BUILD_FROM_TITLE, BUILD_FROM_PAUSE,
     confirmEntries, requestLoad, loadCanvas, sessionWorld, saveName, setSaveName, setFileStatus,
@@ -47,9 +49,14 @@ import {
 } from './build-mode.js';
 import { historyKey, HISTORY_UNDO } from './build-history.js';
 import {
-    paletteTools, BUILT_TOOLS, isPaletteBar, dropsAtClick, toolMark, toolName, isStrokeTool, isPaintTool, isEraseTool, isExtrudeTool, strokeStamp, buildTool,
-    insertsTemplate, placesStartPoint, insertsCity, toolForKey, ACCEPT_TOOL, SELECT_TOOL
+    paletteTools, BUILT_TOOLS, isPaletteBar, dropsAtClick, toolMark, toolName, isStrokeTool, isPaintTool, isEraseTool, isExtrudeTool, isSculptTool, strokeStamp, buildTool,
+    insertsTemplate, placesStartPoint, insertsCity, toolForKey, ACCEPT_TOOL, SELECT_TOOL, SCULPT_TOOL
 } from './build-tools.js';
+import { sculptRings } from './environment/sculpt.js';
+import {
+    sculptToolName, sculptFlyoutTools, sculptTileMark, brushKeyStep, stepSculptBrush,
+    TOOL_FLYOUT_MARK, TOOL_FLYOUT_NAME, FLYOUT_HOLD_MS
+} from './sculpt.js';
 import { placeTemplate, groupStrips, groupLots, groupReach, keepStripOnCanvas, arrivalHeading } from './templates.js';
 import {
     createPaletteState, paletteFolded, togglePalette, paletteFoldName, PALETTE_FOLD_MARK,
@@ -63,6 +70,7 @@ import {
     placementOutline, projectOutline, strokeOutline, strokeGumball, snapGridRuns, snapGridStep, SNAP_GRID_LINES, HOVER_OUTLINE, CHOSEN_OUTLINE,
     footprintLoop, subdividePath, canvasPieces, projectPath, strokePaths, SELECTION_OUTLINE, DRAWING_OUTLINE, PATH_STEP,
     regionEdges, contoured, stampOutline, strokeRibbon, fillRegion, paintTrailColour, COVER_TRAIL, ERASE_TRAIL,
+    sculptTrailColour, brushRingLoops,
     EXTRUDE_REGION, EXTRUDE_PENDING, EXTRUDE_FILL, EXTRUDE_PRISM, surfaceEdges, strokeStartPoint, START_KNOB_HIT,
     SNAPPED_OUTLINE, strokeMarquee
 } from './build-overlay.js';
@@ -83,7 +91,7 @@ import {
 } from './build-camera.js';
 import {
     dockContent, draftHolderFor, strokeHolderFor, canvasElements, DOCK_SELECT, DOCK_DRAFT, DOCK_WORLD, DOCK_LASSO,
-    DOCK_COVER, DOCK_PAINT, DOCK_ERASE, DOCK_EXTRUDE, DOCK_RUNWAY, DOCK_ACCEPT, DOCK_CANCEL, DOCK_DESELECT, DOCK_DEFAULT_BRUSH,
+    DOCK_COVER, DOCK_PAINT, DOCK_ERASE, DOCK_EXTRUDE, DOCK_SCULPT, DOCK_RUNWAY, DOCK_ACCEPT, DOCK_CANCEL, DOCK_DESELECT, DOCK_DEFAULT_BRUSH,
     DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT, FILES_NAME_FIELD, DOCK_PLANE, DOCK_START, DOCK_CLEAR_START, DOCK_CITY,
     DOCK_FILES, DOCK_LOAD_ASSET, DOCK_REMOVE_ASSET, DOCK_ASSET, DOCK_ADD_ASSET, DOCK_CANCEL_ASSET, ASSET_NAME_FIELD,
     DOCK_OUTLINER, OUTLINER_SECTION, DOCK_UNDO, DOCK_REDO, barSnap, DOCK_LOAD_STARTER,
@@ -546,6 +554,9 @@ class FlightSimulator {
         this.hudVisibility  = createHudVisibilityState(defaultStorage());
         // Whether the builder's tools are folded away, kept for the next canvas.
         this.paletteState   = createPaletteState(defaultStorage());
+        // A press being held on a group's tile, while one is - `{ id, opened,
+        // timer }` - so the click that follows the hold chooses nothing.
+        this.paletteHeld    = null;
         this.audioState     = createAudioState(defaultStorage());
         this.audio          = new FlightAudio(this.audioState);
         this.photoState     = createPhotoState();
@@ -629,6 +640,9 @@ class FlightSimulator {
             // The builder's palette and its control list, which are a canvas's
             // only chrome.
             palette:       document.getElementById('build-palette'),
+            // The flyout a group's tile opens beside itself, outside the
+            // palette's scrolling box so the column cannot clip it.
+            flyout:        document.getElementById('build-flyout'),
             buildHelp:     document.getElementById('build-help'),
             buildHelpList: document.getElementById('build-help-list'),
             buildHelpHint: document.getElementById('build-help-hint'),
@@ -785,6 +799,7 @@ class FlightSimulator {
         // that work and the bindings a canvas reads, and shown or hidden with
         // the canvas. The list is worked with a click as the flight's is.
         this.drawPalette();
+        this.drawFlyout();
         this.drawBuildHelp();
         this.overlays.buildHelp.addEventListener('click', () => this.onBuildHelpClick());
         this.setupBuilderPointer();
@@ -3319,10 +3334,22 @@ class FlightSimulator {
         const pointer = this.canvasPointer;
         if (brush && pointer && pointer.type !== 'touch' && !confirmOpen(this.builder) && !eyeDropperArmed(this.builder)
             && !cameraHeld(this.builder) && deselectPopup(this.builder) == null && this.gumballHover == null && this.gumballDrag == null) {
-            const tip = isPaintTool(live)
-                ? stampOutline(pointer.x, pointer.y, brush.size, brush.size, brush.tip === 'square' ? 0 : brush.size / 2)
-                : stampOutline(pointer.x, pointer.y, brush.buildWidth, brush.buildHeight, brush.cornerRadius);
-            strokePaths(ctx, [tip], DRAWING_OUTLINE);
+            // Sculpt's brush is a radius on the ground rather than a stamp on
+            // the glass, so its two rings are drawn where the pointer stands on
+            // the ground and projected like any outline - the reach, and where
+            // the falloff starts. A pointer over the sky stands nowhere and
+            // draws neither.
+            if (isSculptTool(live)) {
+                const ground = this.pickCanvasPoint(pointer.x, pointer.y);
+                for (const loop of brushRingLoops(ground, sculptRings(brush.radius))) {
+                    strokePaths(ctx, this.screenRegion(loop, true, width, height), DRAWING_OUTLINE);
+                }
+            } else {
+                const tip = isPaintTool(live)
+                    ? stampOutline(pointer.x, pointer.y, brush.size, brush.size, brush.tip === 'square' ? 0 : brush.size / 2)
+                    : stampOutline(pointer.x, pointer.y, brush.buildWidth, brush.buildHeight, brush.cornerRadius);
+                strokePaths(ctx, [tip], DRAWING_OUTLINE);
+            }
         }
 
         // The template Insert Runway carries, outlined on the ground where a
@@ -3452,6 +3479,7 @@ class FlightSimulator {
     strokeTrailColour(tool, brush, drawing) {
         if (isPaintTool(tool)) return paintTrailColour(brush.color, brush.opacity);
         if (isEraseTool(tool)) return drawing.alt ? ERASE_TRAIL.restore : ERASE_TRAIL.colour;
+        if (isSculptTool(tool)) return sculptTrailColour(drawing);
         return COVER_TRAIL.colour;
     }
 
@@ -4278,6 +4306,16 @@ class FlightSimulator {
             tool: buildModeTool(this.builder),
             // `alt` at the press, read once: with Erase, a stroke that puts back.
             alt: e.altKey === true,
+            // And `ctrl` and `shift`, read the same way: with Sculpt, a stroke
+            // that works the tool the other way, and one that smooths instead.
+            ctrl: e.ctrlKey === true || e.metaKey === true,
+            shift: e.shiftKey === true,
+            // What the pointer is and how hard it is pressed, for a brush whose
+            // strength a pen's pressure scales. Read at the press and not along
+            // the drag: one stroke is laid at one strength, because the stroke
+            // is one placement with one configuration.
+            type: e.pointerType,
+            pressure: e.pressure,
             pointer: e.pointerId,
             points: [[ground.x, ground.z]],
             last: { x: e.clientX, y: e.clientY },
@@ -4311,7 +4349,10 @@ class FlightSimulator {
     finishStroke(drawn) {
         if (drawn.tool !== buildModeTool(this.builder)) return;
         const stamp = strokeStamp(buildTool(drawn.tool), strokeValues(this.builder), drawn.scale);
-        if (!layStroke(this.builder, drawn.points, stamp, { size: this.terrain.size, alt: drawn.alt })) return;
+        if (!layStroke(this.builder, drawn.points, stamp, {
+            size: this.terrain.size, alt: drawn.alt, ctrl: drawn.ctrl, shift: drawn.shift,
+            pointer: { type: drawn.type, pressure: drawn.pressure }
+        })) return;
         this.redrawCanvas();
         this.syncOverlays();
     }
@@ -4612,6 +4653,15 @@ class FlightSimulator {
             this.syncOverlays();
             return;
         }
+        if (this.dockShown?.kind === DOCK_SCULPT) {
+            // A card chooses the tool the next stroke is drawn with, which is
+            // the same choice the tile's flyout makes - so the tile's mark, its
+            // own cards and the brush's rows all move together.
+            if (!chooseSculptTool(this.builder, id)) return;
+            this.strokeHolder = null;
+            this.syncOverlays();
+            return;
+        }
         if (this.dockShown?.kind === DOCK_PLANE) {
             if (chooseBuildPlane(this.builder, id)) this.syncOverlays();
             return;
@@ -4717,6 +4767,13 @@ class FlightSimulator {
         // Insert City's categories: one open at a time, the session's to hold.
         if (section.kind === DOCK_CITY) {
             if (openCitySection(this.builder, section.category)) this.syncDock();
+            return;
+        }
+
+        // Sculpt's groups: one open at a time, the session's to hold, and the
+        // open one pressed again shuts it.
+        if (section.kind === DOCK_SCULPT && section.group != null) {
+            if (openSculptSection(this.builder, section.group)) this.syncDock();
             return;
         }
 
@@ -4847,7 +4904,7 @@ class FlightSimulator {
         // A stroke tool's panel: kept for the tool's next batch, and the
         // batch in hand changed with it - every stroke of it, so the ground
         // is drawn again. A brush row changes only the strokes still to come.
-        if (kind === DOCK_COVER || kind === DOCK_PAINT || kind === DOCK_ERASE) {
+        if (kind === DOCK_COVER || kind === DOCK_PAINT || kind === DOCK_ERASE || kind === DOCK_SCULPT) {
             if (setStrokeValues(this.builder, holder.config)) {
                 this.redrawCanvas();
                 this.syncOverlays();
@@ -5245,8 +5302,10 @@ class FlightSimulator {
                 return;
             }
 
-            // The popup is shut before anything else is stepped out of.
-            if (isCanvasLeaveKey(e.code) && closeDeselectPopup(this.builder)) {
+            // The popup is shut before anything else is stepped out of, and
+            // the group's flyout with it: both are a menu standing open over
+            // the canvas, and Escape steps out of the innermost thing first.
+            if (isCanvasLeaveKey(e.code) && (closeDeselectPopup(this.builder) | closeSculptFlyout(this.builder))) {
                 this.syncOverlays();
                 return;
             }
@@ -5320,6 +5379,12 @@ class FlightSimulator {
                 return;
             }
 
+            // The brush's brackets, which only Sculpt answers to: bare they
+            // step the radius and with `shift` the strength. Auto-repeat is
+            // taken, because a key held down is a pilot sizing the brush,
+            // which is what holding it is for.
+            if (this.pressStepsBrush(e)) return;
+
             // A tool chosen by its own key, read last so nothing the canvas
             // already answers to is displaced by one - the keys are held clear
             // of those, and reading them here means a key that joins the canvas
@@ -5344,6 +5409,30 @@ class FlightSimulator {
         const chosen = applyMenuKey(this.pickerState, e.code, true, e.repeat);
         if (chosen) this.choosePickerRow(chosen);
         this.syncOverlays();
+    }
+
+    /**
+     * `[` and `]` on a canvas with Sculpt live: the brush's radius stepped by
+     * one of the range's own steps, or its strength with `shift` held - so the
+     * keys and the panel's own spinners move the brush by the same figure, and
+     * the panel reads back what the keys did.
+     *
+     * True when the press was the brush's, whether or not it moved anything: a
+     * brush already at the end of its range has still answered the key, and
+     * letting the press fall through would choose a tool with it.
+     */
+    pressStepsBrush(e) {
+        const step = brushKeyStep(e.code, e);
+        if (step == null || !sculptBrushLive(this.builder)) return false;
+
+        e.preventDefault();
+        const stepped = stepSculptBrush(strokeValues(this.builder), step.name, step.step);
+        if (stepped == null) return true;
+
+        if (setStrokeValues(this.builder, stepped)) this.redrawCanvas();
+        this.strokeHolder = null;
+        this.syncOverlays();
+        return true;
     }
 
     /**
@@ -5613,6 +5702,22 @@ class FlightSimulator {
             } else {
                 tile.append(markImage(toolMark(tool.id)));
             }
+            // A tile that is a group of tools rather than a tool carries the
+            // wedge in its corner that opens them, and answers a long press on
+            // the tile itself the same way - the corner is the half a pointer
+            // finds, the hold is the half a finger finds.
+            if (tool.id === SCULPT_TOOL) {
+                tile.dataset.group = tool.id;
+                const corner = document.createElement('span');
+                corner.className = 'tool-flyout';
+                corner.dataset.flyout = tool.id;
+                corner.append(markImage(TOOL_FLYOUT_MARK));
+                tile.append(corner);
+                tile.addEventListener('pointerdown', (event) => this.holdPaletteGroup(event, tool.id));
+                for (const name of ['pointerup', 'pointercancel', 'pointerleave']) {
+                    tile.addEventListener(name, () => this.letPaletteGroupGo());
+                }
+            }
             // The key the tool is chosen on, beside the name, the way the gear
             // carries its `(O)` - read from the settings rather than from the
             // declaration, so a key moved there is a tile that says the key it
@@ -5623,7 +5728,11 @@ class FlightSimulator {
             tile.setAttribute('aria-label', named);
             tile.title = `${named} - ${tool.hint}`;
             tile.addEventListener('click', (event) => {
-                this.onPaletteClick(tool.id);
+                // A press that landed on the corner wedge opens the group's
+                // flyout rather than choosing the tile, and a press the hold
+                // already answered chooses nothing either.
+                if (event.target.closest('[data-flyout]')) this.onPaletteFlyout(tool.id);
+                else if (!this.tileHeldOpen(tool.id)) this.onPaletteClick(tool.id);
                 // A tile clicked with the pointer gives the focus back, or the
                 // next Enter would press it again; one reached by the keyboard
                 // keeps it, which is how the keyboard works a row of buttons.
@@ -5631,6 +5740,129 @@ class FlightSimulator {
             });
             palette.append(tile);
         }
+    }
+
+    /**
+     * A press held on a group's tile: the flyout opens once the hold reaches
+     * `FLYOUT_HOLD_MS`, which is the second way in for a finger that never
+     * finds the corner wedge.
+     *
+     * The hold is remembered so the click that follows it chooses nothing -
+     * a pointer press on a tile is a hold and then a click, and without this
+     * the hold would open the flyout and the click would make the tile live.
+     */
+    holdPaletteGroup(event, id) {
+        this.letPaletteGroupGo();
+        if (event.button != null && event.button !== 0) return;
+        this.paletteHeld = {
+            id,
+            opened: false,
+            timer: setTimeout(() => {
+                if (this.paletteHeld?.id !== id) return;
+                this.paletteHeld.opened = true;
+                if (toggleSculptFlyout(this.builder, true)) this.syncOverlays();
+            }, FLYOUT_HOLD_MS)
+        };
+    }
+
+    /** The hold let go of, however it ended. The flyout it opened stays open. */
+    letPaletteGroupGo() {
+        if (this.paletteHeld?.timer != null) clearTimeout(this.paletteHeld.timer);
+        if (this.paletteHeld != null) this.paletteHeld = { ...this.paletteHeld, timer: null };
+    }
+
+    /**
+     * True when the press on **this** tile was a hold that opened its flyout,
+     * so the click that follows it chooses nothing. Reading it clears the
+     * record, however it ended.
+     *
+     * Both halves matter. Asking about the tile rather than about any hold is
+     * what stops a hold on one tile from answering for the next tile pressed;
+     * clearing it is what stops the record outliving the press. Without either,
+     * a hold that opened the flyout once left every tile on the palette unable
+     * to be chosen for the rest of the session - which is what the Chromium
+     * check found, and nothing in Node could have: the hold is a timer and a
+     * pointer, and both of those are the page's.
+     */
+    tileHeldOpen(id) {
+        const held = this.paletteHeld?.opened === true && this.paletteHeld.id === id;
+        this.paletteHeld = null;
+        return held;
+    }
+
+    /** The corner wedge pressed: the group's flyout opened beside the tile, or shut. */
+    onPaletteFlyout(id) {
+        if (id !== SCULPT_TOOL) return;
+        if (toggleSculptFlyout(this.builder)) this.syncOverlays();
+    }
+
+    /**
+     * One of the flyout's tiles pressed: the tool it names is the one the next
+     * stroke is drawn with, the flyout shuts behind it, and the palette's tile
+     * takes that tool's mark - which is what makes the tile read as the tool
+     * chosen rather than as the group.
+     *
+     * Choosing a tool from here also makes the group live, as pressing the
+     * tile does, so a pilot who reaches for a brush gets the brush rather than
+     * a choice they then have to confirm by pressing the tile.
+     */
+    onFlyoutClick(id) {
+        if (!chooseSculptTool(this.builder, id)) return;
+        this.strokeHolder = null;
+        if (buildModeTool(this.builder) !== SCULPT_TOOL) this.onPaletteClick(SCULPT_TOOL);
+        else this.syncOverlays();
+    }
+
+    /**
+     * Draws the flyout's tiles: the group's built tools, each a button named
+     * for its tool. Drawn once with the palette, for the same reason - which
+     * tools are built does not change while the page is open.
+     */
+    drawFlyout() {
+        const flyout = this.overlays.flyout;
+        flyout.replaceChildren();
+        for (const tool of sculptFlyoutTools(null)) {
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.dataset.sculptTool = tool.id;
+            tile.title = tool.name;
+            tile.setAttribute('aria-label', tool.name);
+            tile.append(markImage(tool.art));
+            tile.addEventListener('click', (event) => {
+                this.onFlyoutClick(tool.id);
+                if (event.detail > 0) tile.blur();
+            });
+            flyout.append(tile);
+        }
+    }
+
+    /**
+     * The flyout where it belongs: beside the palette's group tile while it is
+     * open, with the chosen tool lit, and away otherwise.
+     *
+     * Its left is written from the tile's own box rather than from the
+     * palette's, so it opens at the tile however far the column has scrolled -
+     * and it is held on the screen the way the popup is, since the tile can
+     * stand near the foot of a short window.
+     */
+    syncFlyout(canvas = null) {
+        const flyout = this.overlays.flyout;
+        const open = (canvas ?? buildModeDrawing(this.builder)) && sculptFlyoutOpen(this.builder)
+            && !paletteFolded(this.paletteState);
+        flyout.style.display = open ? 'flex' : 'none';
+        if (!open) return;
+
+        const chosen = buildSculptTool(this.builder);
+        for (const tile of flyout.children) {
+            tile.setAttribute('aria-pressed', String(tile.dataset.sculptTool === chosen));
+        }
+
+        const tile = this.overlays.palette.querySelector(`[data-group="${SCULPT_TOOL}"]`);
+        const box = tile?.getBoundingClientRect();
+        if (box == null) return;
+        const width = flyout.offsetWidth, height = flyout.offsetHeight;
+        flyout.style.left = `${Math.max(Math.min(box.right + 8, window.innerWidth - width - 4), 4)}px`;
+        flyout.style.top  = `${Math.max(Math.min(box.top, window.innerHeight - height - 4), 4)}px`;
     }
 
     /** The chevrons pressed: the tools folded away, or brought back, and the choice kept. */
@@ -5647,6 +5879,10 @@ class FlightSimulator {
         if (!buildModeDrawing(this.builder)) return;
 
         const pending = editPending(this.builder);
+        // Any tile pressed shuts the group's flyout: the choice it offered has
+        // been made another way, and a flyout left standing beside a tile that
+        // is no longer live is a menu nobody asked for.
+        closeSculptFlyout(this.builder);
         if (id === ACCEPT_TOOL) this.requestLeaveBuilder();
         else if (!chooseBuildTool(this.builder, id) && confirmOpen(this.builder)) this.confirmOpened();
         else if (pending && !draftPending(this.builder)) this.draftKept();
@@ -6179,7 +6415,20 @@ class FlightSimulator {
                 continue;
             }
             tile.setAttribute('aria-pressed', String(tile.dataset.tool === live));
+            // A group's tile shows the tool chosen under it rather than a mark
+            // of its own, so the palette says what a press on it would draw
+            // with - which is what makes the group read as one tool.
+            if (tile.dataset.group === SCULPT_TOOL) {
+                const chosen = buildSculptTool(this.builder);
+                const mark = tile.querySelector('img');
+                const art = sculptTileMark(chosen);
+                if (mark && art && mark.getAttribute('src') !== art) mark.setAttribute('src', art);
+                const named = `${toolName(SCULPT_TOOL)}: ${sculptToolName(chosen)}`;
+                tile.setAttribute('aria-label', named);
+                tile.title = `${named} - ${TOOL_FLYOUT_NAME}`;
+            }
         }
+        this.syncFlyout(canvas);
 
         // Where the palette ends, folded or not, for the control list under it
         // to stop short of - so the list scrolls rather than covering a tool,

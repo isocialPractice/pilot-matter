@@ -4861,7 +4861,11 @@ test('the narrow column stands whole on the shortest window, inside the narrowes
     const base = rules.find(rule => !rule.nested && rule.selectors.includes('#build-palette'));
     const band = rules.find(rule => !rule.nested && rule.selectors.includes('#build-palette .palette-fold'));
     const strip = rules.find(rule => rule.selectors.includes('#build-palette button[data-tool].palette-bar'));
-    const way = rules.find(rule => rule.selectors.includes('#build-palette button[data-tool="accept"]'));
+    // The way out is pinned to the right-hand column, which is a different
+    // number in four columns from in two, so the narrow rule is the one this
+    // reads - and the base one only where the narrow block names none.
+    const way = rules.find(rule => rule.nested && rule.selectors.includes('#build-palette button[data-tool="accept"]'))
+        ?? rules.find(rule => rule.selectors.includes('#build-palette button[data-tool="accept"]'));
     assert.ok(column && tiles && base && band && strip && way,
         'the sheet should lay the narrow column out and say how tall each part of it is');
 
@@ -5654,14 +5658,104 @@ test('a stroke let go of is laid with the brush at the press\'s scale; cancelled
     assert.match(finish, /if \(drawn\.tool !== buildModeTool\(this\.builder\)\) return;/, 'a stroke of a tool no longer live lays nothing');
     assert.match(finish, /const stamp = strokeStamp\(buildTool\(drawn\.tool\), strokeValues\(this\.builder\), drawn\.scale\);/,
         'the stamp of the tool that drew it, the cover tool\'s or the paint brush\'s');
-    assert.match(finish, /if \(!layStroke\(this\.builder, drawn\.points, stamp, \{ size: this\.terrain\.size, alt: drawn\.alt \}\)\) return;\s*this\.redrawCanvas\(\);/,
-        'and the ground drawn again only for a stroke that was laid');
+    assert.match(finish, /if \(!layStroke\(this\.builder, drawn\.points, stamp, \{\s*size: this\.terrain\.size, alt: drawn\.alt, ctrl: drawn\.ctrl, shift: drawn\.shift,\s*pointer: \{ type: drawn\.type, pressure: drawn\.pressure \}\s*\}\)\) return;\s*this\.redrawCanvas\(\);/,
+        'with every key the press read and what the pointer reported, and the ground drawn again only for a stroke that was laid');
 });
 
 test('a stroke half laid is let go by Escape, a question, a tool change and leaving', () => {
     assert.match(methodBody(mainSource, 'onPaletteClick'), /if \(buildModeTool\(this\.builder\) !== this\.strokeDrawing\?\.tool\) this\.cancelStroke\(\);/);
     assert.match(methodBody(mainSource, 'leaveBuilder'), /this\.cancelStroke\(\);/);
     assert.match(methodBody(mainSource, 'cancelStroke'), /if \(surface\.hasPointerCapture\?\.\(drawing\.pointer\)\) surface\.releasePointerCapture\(drawing\.pointer\);/);
+});
+
+// --- The sculpt group on the page ----------------------------------------------------
+
+test('a group\'s tile carries the corner that opens its flyout, and answers a long press the same way', () => {
+    const draw = methodBody(mainSource, 'drawPalette');
+    assert.match(draw, /if \(tool\.id === SCULPT_TOOL\) \{/, 'the one tile that is a group');
+    assert.match(draw, /tile\.dataset\.group = tool\.id;/, 'marked as one, which is what the sheet positions the corner against');
+    assert.match(draw, /corner\.className = 'tool-flyout';/);
+    assert.match(draw, /corner\.append\(markImage\(TOOL_FLYOUT_MARK\)\);/);
+    assert.match(draw, /tile\.addEventListener\('pointerdown', \(event\) => this\.holdPaletteGroup\(event, tool\.id\)\);/);
+    assert.match(draw, /for \(const name of \['pointerup', 'pointercancel', 'pointerleave'\]\) \{\s*tile\.addEventListener\(name, \(\) => this\.letPaletteGroupGo\(\)\);/);
+
+    // The corner is a span inside the tile's button, so the press is told
+    // apart by where it landed rather than by a button inside a button.
+    assert.match(draw, /if \(event\.target\.closest\('\[data-flyout\]'\)\) this\.onPaletteFlyout\(tool\.id\);\s*else if \(!this\.tileHeldOpen\(tool\.id\)\) this\.onPaletteClick\(tool\.id\);/);
+    assert.doesNotMatch(indexHtml, /<button[^>]*class="tool-flyout"/, 'and the sheet draws it as a span');
+
+    // Asked of the tile that was held, and cleared by the asking: a hold that
+    // answered for every later press left the whole palette unpressable.
+    const read = methodBody(mainSource, 'tileHeldOpen');
+    assert.match(read, /this\.paletteHeld\?\.opened === true && this\.paletteHeld\.id === id/);
+    assert.match(read, /this\.paletteHeld = null;\s*return held;/);
+
+    const hold = methodBody(mainSource, 'holdPaletteGroup');
+    assert.match(hold, /if \(event\.button != null && event\.button !== 0\) return;/, 'a right press opens nothing');
+    assert.match(hold, /timer: setTimeout\(\(\) => \{/);
+    assert.match(hold, /if \(toggleSculptFlyout\(this\.builder, true\)\) this\.syncOverlays\(\);/);
+    assert.match(hold, /\}, FLYOUT_HOLD_MS\)/, 'held for the group\'s own hold rather than a figure written here');
+    assert.match(methodBody(mainSource, 'letPaletteGroupGo'), /clearTimeout\(this\.paletteHeld\.timer\)/);
+});
+
+test('the flyout is drawn outside the scrolling column and placed beside the tile', () => {
+    assert.match(indexHtml, /<div id="build-flyout" role="group" aria-label="Sculpt tools"><\/div>/);
+    const rules = styleRules(indexHtml);
+    const flyout = rules.find(rule => !rule.nested && rule.selectors.includes('#build-flyout'));
+    assert.ok(flyout, 'the sheet should lay the flyout out');
+    assert.match(flyout.body, /position:\s*fixed/, 'fixed, so the palette\'s own scroll cannot clip it');
+    assert.match(flyout.body, /display:\s*none/);
+    assert.ok(rules.some(rule => rule.selectors.includes('#build-palette button[data-group]') && /position:\s*relative/.test(rule.body)),
+        'and a group tile is the box its corner is placed against');
+
+    const sync = methodBody(mainSource, 'syncFlyout');
+    assert.match(sync, /sculptFlyoutOpen\(this\.builder\)\s*&& !paletteFolded\(this\.paletteState\)/,
+        'away with the tools folded, since the tile it opens at is not there');
+    assert.match(sync, /flyout\.style\.display = open \? 'flex' : 'none';/);
+    assert.match(sync, /tile\.dataset\.sculptTool === chosen/, 'the chosen tool lit');
+    assert.match(sync, /const tile = this\.overlays\.palette\.querySelector\(`\[data-group="\$\{SCULPT_TOOL\}"\]`\);/,
+        'placed from the tile\'s own box, so it opens at the tile however far the column has scrolled');
+    assert.match(sync, /Math\.max\(Math\.min\(box\.right \+ 8, window\.innerWidth - width - 4\), 4\)/, 'and held on the screen');
+    assert.match(methodBody(mainSource, 'syncOverlays'), /this\.syncFlyout\(canvas\);/);
+});
+
+test('the group\'s tile shows the tool chosen under it, and a card or a flyout tile chooses one', () => {
+    const sync = methodBody(mainSource, 'syncOverlays');
+    assert.match(sync, /if \(tile\.dataset\.group === SCULPT_TOOL\) \{/);
+    assert.match(sync, /const art = sculptTileMark\(chosen\);/);
+    assert.match(sync, /tile\.title = `\$\{named\} - \$\{TOOL_FLYOUT_NAME\}`;/);
+
+    const flyout = methodBody(mainSource, 'onFlyoutClick');
+    assert.match(flyout, /if \(!chooseSculptTool\(this\.builder, id\)\) return;/);
+    assert.match(flyout, /if \(buildModeTool\(this\.builder\) !== SCULPT_TOOL\) this\.onPaletteClick\(SCULPT_TOOL\);/,
+        'choosing a tool from the flyout makes the group live, so a brush reached is a brush in hand');
+
+    // The dock's cards make the same choice, and the groups fold one at a time.
+    assert.match(methodBody(mainSource, 'onDockShape'),
+        /if \(this\.dockShown\?\.kind === DOCK_SCULPT\) \{\s*\/\/[^\n]*\n(\s*\/\/[^\n]*\n)*\s*if \(!chooseSculptTool\(this\.builder, id\)\) return;/);
+    assert.match(methodBody(mainSource, 'onDockFold'),
+        /if \(section\.kind === DOCK_SCULPT && section\.group != null\) \{\s*if \(openSculptSection\(this\.builder, section\.group\)\) this\.syncDock\(\);/);
+
+    // And every tile press shuts it, as Escape does.
+    assert.match(methodBody(mainSource, 'onPaletteClick'), /closeSculptFlyout\(this\.builder\);/);
+});
+
+test('the brush draws its two rings on the ground, and the brackets step it', () => {
+    const overlay = methodBody(mainSource, 'drawBuildOverlay');
+    assert.match(overlay, /if \(isSculptTool\(live\)\) \{\s*const ground = this\.pickCanvasPoint\(pointer\.x, pointer\.y\);\s*for \(const loop of brushRingLoops\(ground, sculptRings\(brush\.radius\)\)\) \{/,
+        'on the ground under the pointer rather than as a stamp on the glass');
+    assert.match(overlay, /strokePaths\(ctx, this\.screenRegion\(loop, true, width, height\), DRAWING_OUTLINE\);/);
+
+    const step = methodBody(mainSource, 'pressStepsBrush');
+    assert.match(step, /const step = brushKeyStep\(e\.code, e\);/);
+    assert.match(step, /if \(step == null \|\| !sculptBrushLive\(this\.builder\)\) return false;/);
+    assert.match(step, /const stepped = stepSculptBrush\(strokeValues\(this\.builder\), step\.name, step\.step\);/);
+    assert.match(step, /if \(stepped == null\) return true;/, 'a brush at the end of its range has still answered the key');
+    assert.match(step, /if \(setStrokeValues\(this\.builder, stepped\)\) this\.redrawCanvas\(\);/);
+
+    // Read before a tool's own key, so a bracket is never a tile.
+    const keys = methodBody(mainSource, 'onBuilderKey');
+    assert.ok(keys.indexOf('this.pressStepsBrush(e)') < keys.indexOf('this.pressChoosesTool(e)'));
 });
 
 test('the cover tool\'s panel has a holder of its own, kept while the tool is live', () => {
@@ -5674,7 +5768,7 @@ test('the cover tool\'s panel has a holder of its own, kept while the tool is li
 
 test('a row of the cover tool\'s panel is kept, and the ground drawn again only when the batch in hand changed', () => {
     const apply = methodBody(mainSource, 'applyDockValue');
-    assert.match(apply, /if \(kind === DOCK_COVER \|\| kind === DOCK_PAINT \|\| kind === DOCK_ERASE\) \{\s*if \(setStrokeValues\(this\.builder, holder\.config\)\) \{\s*this\.redrawCanvas\(\);\s*this\.syncOverlays\(\);\s*return;\s*\}\s*this\.syncDock\(\);\s*return;\s*\}/);
+    assert.match(apply, /if \(kind === DOCK_COVER \|\| kind === DOCK_PAINT \|\| kind === DOCK_ERASE \|\| kind === DOCK_SCULPT\) \{\s*if \(setStrokeValues\(this\.builder, holder\.config\)\) \{\s*this\.redrawCanvas\(\);\s*this\.syncOverlays\(\);\s*return;\s*\}\s*this\.syncDock\(\);\s*return;\s*\}/);
 });
 
 test('a handle that moved only the footprint writes the footprint alone', () => {
@@ -5806,7 +5900,7 @@ test('the colour row is styled as the art lays it out, and a tap tints none of i
 
 test('an erase stroke reads alt once at the press and is laid with it', () => {
     assert.match(methodBody(mainSource, 'strokePress'), /alt: e\.altKey === true,/);
-    assert.match(methodBody(mainSource, 'finishStroke'), /layStroke\(this\.builder, drawn\.points, stamp, \{ size: this\.terrain\.size, alt: drawn\.alt \}\)/);
+    assert.match(methodBody(mainSource, 'finishStroke'), /layStroke\(this\.builder, drawn\.points, stamp, \{\s*size: this\.terrain\.size, alt: drawn\.alt, ctrl: drawn\.ctrl, shift: drawn\.shift,/);
 });
 
 test('a right click on the selection opens the popup, and a right drag that turned or panned does not', () => {
@@ -5846,7 +5940,7 @@ test('the popup is shut by a press anywhere off it, the canvas\'s press going no
     assert.match(wired, /this\.overlays\.popup\.addEventListener\('click', \(e\) => this\.onPopupPress\(e\)\);/);
     assert.match(wired, /document\.addEventListener\('pointerdown', \(e\) => \{\s*if \(e\.target === surface \|\| this\.overlays\.popup\.contains\(e\.target\)\) return;\s*if \(closeDeselectPopup\(this\.builder\)\) this\.syncOverlays\(\);\s*\}, true\);/);
     const key = methodBody(mainSource, 'onBuilderKey');
-    assert.match(key, /if \(isCanvasLeaveKey\(e\.code\) && closeDeselectPopup\(this\.builder\)\) \{\s*this\.syncOverlays\(\);\s*return;\s*\}/);
+    assert.match(key, /if \(isCanvasLeaveKey\(e\.code\) && \(closeDeselectPopup\(this\.builder\) \| closeSculptFlyout\(this\.builder\)\)\) \{\s*this\.syncOverlays\(\);\s*return;\s*\}/);
     assert.ok(key.indexOf('closeDeselectPopup') < key.indexOf('dropEyeDropper'), 'the innermost thing first');
 });
 

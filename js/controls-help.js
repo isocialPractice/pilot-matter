@@ -15,7 +15,8 @@ import { COPY_COMBOS, PASTE_COMBOS, ERASE_SELECTION_KEYS } from './build-select.
 import { PHOTO_KEY } from './photo.js';
 import { MENU_SELECT_KEYS } from './menu.js';
 import { SETTINGS_OPEN_KEYS } from './settings.js';
-import { SELECT_TOOL, BUILD_TOOLS, isBuiltTool, isCoverTool, toolName, toolKeys } from './build-tools.js';
+import { SELECT_TOOL, SCULPT_TOOL, BUILD_TOOLS, isBuiltTool, isCoverTool, toolName, toolKeys } from './build-tools.js';
+import { BRUSH_KEY_SMALLER, BRUSH_KEY_LARGER, BRUSH_STRENGTH_COMBOS } from './sculpt.js';
 
 export const HELP_KEY = 'KeyH';
 
@@ -170,6 +171,14 @@ export const BUILD_HELP_ROWS = Object.freeze([
         { id: 'extrude-cut',  label: 'Cut a Shape From the Region', drag: 'extrude', held: 'Alt' },
         { id: 'extrude-surface', label: 'Choose the Top or the Wall to Colour', click: 'extrude' }
     ] : []),
+    ...(isBuiltTool(SCULPT_TOOL) ? [
+        { id: 'sculpt',          label: 'Sculpt the Ground',        drag: SCULPT_TOOL },
+        { id: 'sculpt-invert',   label: 'Sculpt the Other Way',     drag: SCULPT_TOOL, held: 'Ctrl' },
+        { id: 'sculpt-smooth',   label: 'Smooth the Ground',        drag: SCULPT_TOOL, held: 'Shift' },
+        { id: 'sculpt-radius',   label: 'Resize the Brush',         keys: [[BRUSH_KEY_SMALLER], [BRUSH_KEY_LARGER]] },
+        { id: 'sculpt-strength', label: 'Step the Brush Strength',  combos: BRUSH_STRENGTH_COMBOS },
+        { id: 'sculpt-group',    label: 'Show the Sculpt Tools', tileHold: SCULPT_TOOL }
+    ] : []),
     // Reaching a tool without pointing at its tile: the hold that borrows
     // Select, and each tool's own key. A row for each tool rather than one row
     // naming fourteen keys, because the list is read a line at a time and a
@@ -276,6 +285,7 @@ export function buildHelpLines(keys = DEFAULT_BUILD_KEYS) {
             : row.click ? `${row.held ? `${row.held}+` : ''}Click${forTools([row.click])}`
             : row.drag ? `${row.held ? `${row.held}+` : ''}Drag${forTools([row.drag].flat())}${row.then ? `, then ${row.then}` : ''}`
             : row.handle ? `${row.held ? `${row.held}+` : ''}Drag a Handle`
+            : row.tileHold ? `Press and Hold${forTools([row.tileHold])}`
             : row.rightClick ? 'Right Click'
             : 'Wheel';
         return { id: row.id, input, action: row.label, text: `${input} - ${row.label}` };

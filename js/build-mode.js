@@ -22,7 +22,7 @@
 
 import {
     SELECT_TOOL, FILES_TOOL, isChoosableTool, buildTool, droppedPlacement, mindsLasso, isStrokeTool, isPaintTool, isEraseTool,
-    isExtrudeTool, toolElementRows, toolRanges, defaultBrush, toolPlacement, insertsTemplate, dropsAtClick, insertsCity
+    isExtrudeTool, isSculptTool, toolElementRows, toolRanges, defaultBrush, toolPlacement, insertsTemplate, dropsAtClick, insertsCity
 } from './build-tools.js';
 import {
     DEFAULT_EXTRUDE_TOOL, extrudeTool, EXTRUDE_DRAWING, EXTRUDE_EXTRUDING, EXTRUDE_SURFACES, EXTRUDE_STAGES,
@@ -43,6 +43,10 @@ import {
 } from './asset-fit.js';
 import { isPlaneId } from './planes.js';
 import { isErase, eraseConfig } from './environment/erase.js';
+import {
+    SCULPT_TYPE, SCULPT_GROUPS, DEFAULT_SCULPT_TOOL, isSculpt, sculptTool, sculptToolBuilt, sculptRanges,
+    sculptConfig, sculptStroke, reshapeSculpt, pressedStrength
+} from './environment/sculpt.js';
 import {
     footprintWeight, isFootprint, combineFootprints, placeFootprint, addToPlaced
 } from './environment/footprints.js';
@@ -237,6 +241,17 @@ export function createBuildState() {
         // Which of Extrude's shapes is chosen, and where its fields were left.
         extrudeTool: DEFAULT_EXTRUDE_TOOL,
         extrudeValues: {},
+        // Which of the sculpt group's tools is live, and whether its flyout is
+        // open over the palette. The tool is the session's rather than the
+        // palette's because it is what a press on the canvas draws with; where
+        // each tool's rows were left is `toolValues`, keyed by the tool's own
+        // id, as every other tool's panel is.
+        sculptTool: DEFAULT_SCULPT_TOOL,
+        sculptFlyout: false,
+        sculptValues: {},
+        // Which of the group's four folding groups the dock has open, one at a
+        // time, as Insert City holds its one open category.
+        sculptSection: SCULPT_GROUPS[0].id,
         // While a pan is held from inside a tool, `{ overriding, resumes }`:
         // the pointer drives the camera, and the tool it was is the one it
         // goes back to. Null while nothing holds it.
@@ -1695,6 +1710,11 @@ export function insertTemplate(state, point, heading = 0, { size = 0 } = {}) {
  * strength, and the same brush. Null for a tool that draws no strokes.
  */
 export function strokeValues(state, id = liveTool(state)) {
+    // Sculpt's are the chosen nested tool's rather than the tile's: the brush
+    // and whichever tool is live under it, each remembering where its own rows
+    // were left - see `sculptValues`.
+    if (isSculptTool(id)) return sculptValues(state);
+
     const tool = buildTool(id);
     const ranges = toolRanges(tool);
     if (!isStrokeTool(id) || ranges == null) return null;
@@ -1723,6 +1743,7 @@ export function strokeValues(state, id = liveTool(state)) {
  */
 export function setStrokeValues(state, values = {}) {
     if (!buildModeDrawing(state) || confirmOpen(state) || !isStrokeTool(liveTool(state))) return false;
+    if (isSculptTool(liveTool(state))) return setSculptValues(state, values);
 
     const id = liveTool(state);
     state.toolValues = { ...state.toolValues, [id]: { ...(state.toolValues?.[id] ?? {}), ...own(values) } };
@@ -1760,11 +1781,12 @@ export function setStrokeValues(state, values = {}) {
  * strokes, for a stroke that covers nothing, and with an edit in hand that
  * this tool did not begin. Returns true when the stroke was laid.
  */
-export function layStroke(state, points = [], stamp = {}, { size = 0, alt = false } = {}) {
+export function layStroke(state, points = [], stamp = {}, { size = 0, alt = false, ctrl = false, shift = false, pointer = null } = {}) {
     if (!buildModeDrawing(state) || confirmOpen(state)) return false;
 
     const tool = buildTool(liveTool(state));
     if (!isStrokeTool(tool?.id)) return false;
+    if (tool.sculpt === true) return laySculptStroke(state, points, { size, ctrl, shift, pointer });
 
     const stroke = {
         kind: 'stroke',
@@ -1899,6 +1921,15 @@ export function reviseDraft(state, { config, footprint } = {}) {
     const placement = state.draft.placement;
     if (config != null) placement.config = { ...placement.config, ...own(config) };
     if (footprint !== undefined) placement.footprint = footprint == null ? undefined : own(footprint);
+    // A sculpt stroke's radius and falloff are the shape of its region rather
+    // than figures beside it, so a row stepped on one has to draw the swathe
+    // again - see `reshapeSculpt`. Done here, where every revision passes,
+    // rather than only where the panel writes: a pick, a duplicate and a
+    // handle all reach a draft through this call.
+    if (config != null && footprint === undefined && isSculpt(placement)) {
+        const shaped = reshapeSculpt(placement.footprint, sculptConfig(placement));
+        if (shaped != null) placement.footprint = shaped;
+    }
     if (placement.footprint === undefined) delete placement.footprint;
     return true;
 }
@@ -2346,6 +2377,10 @@ function openCanvas(state, environmentId, kept, world, flight = null) {
     state.starterChosen = null;
     state.extrudeTool = DEFAULT_EXTRUDE_TOOL;
     state.extrudeValues = {};
+    state.sculptTool = DEFAULT_SCULPT_TOOL;
+    state.sculptFlyout = false;
+    state.sculptValues = {};
+    state.sculptSection = SCULPT_GROUPS[0].id;
     state.camera = null;
     state.settingsOver = null;
     state.selectHold = null;
@@ -2598,12 +2633,24 @@ export function isSelectHoldKey(code, value = DEFAULT_SELECT_HOLD) {
  * and picks, and lays nothing on the ground - which is why it is the only tool
  * a hold reaches.
  *
- * Refused off a canvas, with a question open, with Select already live, while
- * the tool is suspended, and while already held. Returns true when it is held.
+ * **Refused with Sculpt live**, and that is the one tool it stands down for.
+ * The hold ships on `Ctrl`, and `Ctrl` with a sculpt brush is the brush's own
+ * modifier: held, it works the live tool the other way - Raise and lower
+ * lowers. A modifier that means two things is the defect `js/reserved-keys.js`
+ * exists to prevent, and the brush's meaning is the more specific of the two:
+ * it is about the tool the canvas is being worked with, while the hold is a way
+ * of reaching a different tool, which `Q` and the tile both still do. A pilot
+ * who wants the hold with Sculpt moves it onto another key on the builder's
+ * settings, where the brush's `Ctrl` is not.
+ *
+ * Refused off a canvas, with a question open, with Select already live, with
+ * Sculpt live, while the tool is suspended, and while already held. Returns
+ * true when it is held.
  */
 export function holdSelect(state) {
     const tool = buildModeTool(state);
-    if (tool == null || tool === SELECT_TOOL || confirmOpen(state) || toolSuspended(state)) return false;
+    if (tool == null || tool === SELECT_TOOL || isSculptTool(tool)) return false;
+    if (confirmOpen(state) || toolSuspended(state)) return false;
     state.selectHold = { resumes: tool };
     return true;
 }
@@ -3065,6 +3112,175 @@ export function setLassoValues(state, values = {}) {
         if (shaped != null && isSelection(shaped)) state.selection = shaped;
     }
     return lassoValues(state);
+}
+
+// --- The sculpt group -------------------------------------------------------------
+
+/** Which of the sculpt group's tools is live, or null off a canvas. */
+export function buildSculptTool(state) {
+    return buildModeDrawing(state) ? state.sculptTool : null;
+}
+
+/**
+ * Chooses one of the group's tools, from the flyout or from a card on the
+ * dock, and shuts the flyout behind it. Refused for a tool that is not built.
+ * Returns true when it changed.
+ */
+export function chooseSculptTool(state, id) {
+    if (!buildModeDrawing(state) || confirmOpen(state) || !sculptToolBuilt(id)) return false;
+    const shut = closeSculptFlyout(state);
+    if (state.sculptTool === id) return shut;
+    state.sculptTool = id;
+    return true;
+}
+
+/** Which of the dock's folding groups is open, or null off a canvas. */
+export function buildSculptSection(state) {
+    return buildModeDrawing(state) ? state.sculptSection : null;
+}
+
+/**
+ * Opens one of the dock's groups, which shuts whichever was open: one at a
+ * time, so a phone does not scroll past four grids to reach the one it wants.
+ * Pressing the open one shuts it, leaving the cards away and the brush's rows
+ * at the top of the panel. Returns true when it moved.
+ */
+export function openSculptSection(state, id) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+    if (!SCULPT_GROUPS.some(group => group.id === id)) return false;
+    state.sculptSection = state.sculptSection === id ? null : id;
+    return true;
+}
+
+/** True while the group's flyout stands open beside the palette's tile. */
+export function sculptFlyoutOpen(state) {
+    return buildModeDrawing(state) && state.sculptFlyout === true && !confirmOpen(state);
+}
+
+/**
+ * Opens the flyout beside the tile, or shuts it: the corner mark toggles it,
+ * and a long press on the tile opens it. Returns true when it moved.
+ */
+export function toggleSculptFlyout(state, open = !sculptFlyoutOpen(state)) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+    const want = open === true;
+    if (state.sculptFlyout === want) return false;
+    state.sculptFlyout = want;
+    return true;
+}
+
+/** Shuts the flyout, wherever it was opened from. Returns true when it was open. */
+export function closeSculptFlyout(state) {
+    if (state?.sculptFlyout !== true) return false;
+    state.sculptFlyout = false;
+    return true;
+}
+
+/**
+ * Where the live sculpt tool's rows are: the brush and the tool's own figures,
+ * filled in from what each declares.
+ *
+ * Kept per tool, as every palette tool's panel is, so a radius set for Raise
+ * and lower is the radius it has the next time it is reached - and a tool
+ * chosen beside it starts from its own declaration rather than from the last
+ * tool's figures.
+ */
+export function sculptValues(state, id = state?.sculptTool) {
+    const ranges = sculptRanges(id);
+    const held = state?.sculptValues?.[id] ?? {};
+    const values = {};
+    for (const [name, range] of Object.entries(ranges)) {
+        values[name] = name in held ? held[name] : range.default;
+    }
+    return values;
+}
+
+/**
+ * A sculpt tool's panel written: kept for the next stroke, and written onto
+ * the stroke in hand as well, whose region is drawn again where the radius or
+ * the falloff moved - see `reshapeSculpt`.
+ *
+ * The stroke in hand is the last one laid, and it is one stroke rather than a
+ * batch, so a row stepped after a stroke changes that stroke and nothing
+ * before it. Refused with a confirm open and for a live tool that is not
+ * Sculpt. Returns true when the stroke in hand changed, which is when the
+ * ground has to be drawn again.
+ */
+export function setSculptValues(state, values = {}) {
+    if (!buildModeDrawing(state) || confirmOpen(state) || !isSculptTool(liveTool(state))) return false;
+
+    const id = state.sculptTool;
+    const ranges = sculptRanges(id);
+    const kept = { ...(state.sculptValues?.[id] ?? {}) };
+    for (const name of Object.keys(ranges)) if (name in (values ?? {})) kept[name] = values[name];
+    state.sculptValues = { ...(state.sculptValues ?? {}), [id]: kept };
+
+    const draft = state.draft;
+    if (!draftPending(state) || !isSculpt(draft.placement) || draft.placement.tool !== id || draft.replaces != null) return false;
+    return reviseDraft(state, { config: sculptValues(state, id) });
+}
+
+/**
+ * A sculpt stroke let go of: committed as a placement of its own, with the
+ * stroke before it kept first.
+ *
+ * **One stroke, one placement.** The cover tool, Free Paint and Erase gather
+ * their strokes into a batch, because the batch's region is the union of them
+ * and laying grass twice lays grass. A sculpt brush moves the ground again on
+ * a second pass, so a union would lose every pass after the first - the ground
+ * would rise once however many times the brush went over it. So the stroke in
+ * hand is committed before the new one begins, which leaves the newest stroke
+ * in hand to be stepped on the panel or cancelled, and everything before it in
+ * the world.
+ *
+ * `ctrl` at the press inverts the tool - Raise and lower lowers - and `shift`
+ * smooths the ground instead, whichever tool is live, as engines' landscape
+ * tools do. Both are read once, at the press, so a key let go of halfway
+ * through does not change what the stroke was. `pointer` is what the press
+ * reported - `{ type, pressure }` - and a pen's pressure scales the strength
+ * the stroke is laid at.
+ *
+ * With a selection live the stroke is clipped to it, as every tool that minds
+ * the lasso is, and a stroke that reaches none of the selected ground lays
+ * nothing. Returns true when the stroke was laid.
+ */
+export function laySculptStroke(state, points = [], { size = 0, ctrl = false, shift = false, pointer = null } = {}) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+
+    const tool = buildTool(liveTool(state));
+    if (tool?.sculpt !== true) return false;
+
+    const id = state.sculptTool;
+    if (!sculptToolBuilt(id)) return false;
+
+    const values = sculptValues(state, id);
+    const stroke = sculptStroke(points, values);
+    if (stroke == null) return false;
+
+    const clip = mindsLasso(tool.id) ? state.selection : null;
+    if (clip != null && !coversGround(combineFootprints('intersect', stroke, clip), size)) return false;
+
+    // The stroke before this one is the world's now: it was left in hand so it
+    // could still be stepped, and this press is the answer that it is finished
+    // with.
+    if (draftPending(state) && isSculpt(state.draft.placement) && state.draft.replaces == null) acceptDraft(state);
+    else if (draftPending(state)) return false;
+
+    const config = { ...values, ...(ctrl === true ? { invert: true } : {}), ...(shift === true ? { smooth: true } : {}) };
+    config.strength = pressedStrength(values.strength, pointer ?? {});
+
+    const placement = { type: SCULPT_TYPE, tool: id, config, footprint: placeFootprint(stroke) };
+    if (clip != null) placement.clip = own(clip);
+    return startDraft(state, placement, tool.id);
+}
+
+/**
+ * True when the brush could be stepped at all, which is what `[` and `]` are
+ * read against - see `brushKeyStep`. The stepping itself is the panel's, so
+ * the keys and the panel's own spinners move the brush by the same figure.
+ */
+export function sculptBrushLive(state) {
+    return buildModeDrawing(state) && !confirmOpen(state) && isSculptTool(liveTool(state)) && sculptToolBuilt(state.sculptTool);
 }
 
 /** The lasso tool the selection was drawn with, while it is one shape, or null. */

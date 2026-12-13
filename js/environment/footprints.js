@@ -209,7 +209,7 @@ export function footprintWeight(footprint, x, z, wrap = 0) {
     const inside = insideDistance(footprint, x, z);
     if (inside == null) return 0;
 
-    return falloff(inside, feather(footprint));
+    return falloff(inside, feather(footprint), featherProfile(footprint));
 }
 
 /**
@@ -273,7 +273,8 @@ export function footprintSampler(footprint, wrap = 0) {
         };
     }
 
-    const edge   = feather(footprint);
+    const edge    = feather(footprint);
+    const profile = featherProfile(footprint);
 
     return function weigh(x, z) {
         let best = 0;
@@ -285,7 +286,7 @@ export function footprintSampler(footprint, wrap = 0) {
             const pz = z - shiftZ;
             if (px < square.minX || px > square.maxX || pz < square.minZ || pz > square.maxZ) continue;
 
-            const weight = falloff(insideDistance(footprint, px, pz), edge);
+            const weight = falloff(insideDistance(footprint, px, pz), edge, profile);
             if (weight >= 1) return 1;
             if (weight > best) best = weight;
         }
@@ -606,16 +607,64 @@ function ellipseDistance({ x: cx = 0, z: cz = 0, radiusX = 0, radiusZ = 0, angle
 // --- The arithmetic the kinds share ---------------------------------------
 
 /**
- * The weight a signed distance comes to across a feather: nothing outside the
- * region, everything a feather inside it, and eased between the two.
+ * The curves a region's weight may fall along across its feather, each taking
+ * the share of the way in from the edge to the inner ring and answering the
+ * weight there - 0 at the edge, 1 at the ring, climbing all the way.
  *
- * Eased rather than ramped because the band is what keeps a region's edge from
- * reading as a cut, and a linear ramp still leaves a crease where it meets the
- * ground on both sides.
+ * `smooth` is what every region fell along before there was a choice, and is
+ * still what a region that names no profile falls along. The other three are
+ * the landscape brushes every engine offers, and they are declared here rather
+ * than in the brush because the region is what carries them: the ground a
+ * stroke moves, the outline Select traces round it and the lasso that clips it
+ * all read one weight, so a brush whose profile lived anywhere else would be
+ * outlined as a shape it is not.
+ *
+ * | Profile | Across the band |
+ * | --- | --- |
+ * | `smooth` | Eased at both ends - a plateau with soft shoulders |
+ * | `linear` | A straight ramp - a cone |
+ * | `sphere` | Steep at the edge, flattening inward - a dome |
+ * | `tip` | Low across most of the band, rising only near the ring - a point |
  */
-function falloff(inside, edge) {
+export const FEATHER_PROFILES = Object.freeze(['smooth', 'linear', 'sphere', 'tip']);
+
+const PROFILE_CURVES = Object.freeze({
+    smooth: u => smoothstep(u),
+    linear: u => u,
+    sphere: u => Math.sqrt(u * (2 - u)),
+    tip:    u => u * u * u
+});
+
+/**
+ * The profile a region falls along, which is `smooth` for one that names none or names nothing known.
+ *
+ * Asked of the table's own keys rather than with `in`, which reads through to
+ * `Object.prototype`: a region naming `toString` or `valueOf` passed that check
+ * and was handed to `PROFILE_CURVES[profile]` as its curve, where
+ * `Object.prototype.toString` answers a string and `valueOf` an object. The
+ * weight stopped being a number from there on - a stroke moved nothing, and an
+ * element's own region wrote `NaN` into the ground it covered.
+ */
+export function featherProfile(footprint) {
+    const named = footprint?.profile;
+    return typeof named === 'string' && Object.hasOwn(PROFILE_CURVES, named) ? named : 'smooth';
+}
+
+/**
+ * The weight a signed distance comes to across a feather: nothing outside the
+ * region, everything a feather inside it, and the region's own profile between
+ * the two.
+ *
+ * Eased by default rather than ramped because the band is what keeps a
+ * region's edge from reading as a cut, and a linear ramp still leaves a crease
+ * where it meets the ground on both sides. A region that asks for one of the
+ * other profiles is asking for that crease, or for a dome, or for a point, and
+ * says so by name.
+ */
+function falloff(inside, edge, profile = 'smooth') {
     if (!(edge > 0)) return inside >= 0 ? 1 : 0;
-    return smoothstep(inside / edge);
+    const share = Math.min(Math.max(inside / edge, 0), 1);
+    return PROFILE_CURVES[profile](share);
 }
 
 /**

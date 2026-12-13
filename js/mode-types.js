@@ -9,6 +9,7 @@
  *     Load data<file>                   a saved world, opened
  *     Save data<file>                   the built world, written to a file
  *     Load data<asset>                  a model from the pilot's computer
+ *     Sculpt terrain<raise>             the ground raised and lowered by brush
  *
  * The kind is what the code dispatches on. An `asset` is placed - a click on
  * the canvas puts one down, previewed under the pointer, and it is kept as a
@@ -24,10 +25,18 @@
  */
 
 /** What a section does to its subject. */
-export const MODE_VERBS = Object.freeze(['insert', 'load', 'save']);
+export const MODE_VERBS = Object.freeze(['insert', 'load', 'save', 'sculpt']);
 
-/** What the subject is: a thing placed, a value the world holds, or a file. */
-export const MODE_KINDS = Object.freeze(['asset', 'config', 'data']);
+/**
+ * What the subject is: a thing placed, a value the world holds, a file, or the
+ * ground itself.
+ *
+ * `terrain` is the one kind that names no thing. A sculpt tool places nothing
+ * and configures nothing: it moves the ground a gesture passed over, and the
+ * stroke it writes down is the record of that gesture rather than something
+ * standing on the canvas - see `js/environment/sculpt.js`.
+ */
+export const MODE_KINDS = Object.freeze(['asset', 'config', 'data', 'terrain']);
 
 /**
  * A subject: a word, or a word and the part of it - `runway`, `flight:plane`,

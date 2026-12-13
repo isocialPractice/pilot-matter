@@ -22,6 +22,8 @@ import { PALETTE_FOLD_MARK, BUILDER_SETTINGS_MARK } from '../js/build-palette.js
 import { BUILDER_ASSETS, BUILDER_DRAWN, TARGET } from '../tools/sync-builder-assets.mjs';
 import { LASSO_ART } from '../js/lasso.js';
 import { EXTRUDE_ART } from '../js/extrude.js';
+import { sculptToolArt, TOOL_FLYOUT_MARK } from '../js/sculpt.js';
+import { BUILT_SCULPT_TOOLS } from '../js/environment/sculpt.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(ROOT, path), 'utf8');
@@ -79,8 +81,16 @@ test('every file the page names under the art folder is tracked', () => {
 
 test('the copy step\'s list and the repository agree', () => {
     const targets = Object.keys(BUILDER_ASSETS).map(name => `${TARGET}/${name}`);
+    const drawnHere = BUILDER_DRAWN.map(name => `${TARGET}/${name}`);
     for (const path of targets) assert.ok(tracked.has(path), `${path} is on the list and not tracked`);
-    for (const tool of BUILD_TOOLS.filter(each => !each.bar)) assert.ok(targets.includes(toolMark(tool.id)), `${tool.id}'s mark is on the list`);
+    // A tile's mark is either copied from the artwork or drawn here because the
+    // artwork has none, and never both: Sculpt is the second kind, since the
+    // art draws no tile for it.
+    for (const tool of BUILD_TOOLS.filter(each => !each.bar)) {
+        const mark = toolMark(tool.id);
+        assert.ok(targets.includes(mark) || drawnHere.includes(mark), `${tool.id}'s mark is copied or drawn here`);
+        assert.ok(!(targets.includes(mark) && drawnHere.includes(mark)), `${tool.id}'s mark is not both`);
+    }
     for (const environment of BUILDER_ENVIRONMENTS) {
         assert.ok(targets.includes(cardThumbnail(environment.id)), `${environment.id}'s thumbnail is on the list`);
     }
@@ -102,13 +112,32 @@ test('the copy step\'s list and the repository agree', () => {
 });
 
 test('a mark drawn here rather than copied is tracked, named by the code, and never on the copy\'s list', () => {
-    assert.deepEqual(BUILDER_DRAWN, ['builder-settings.svg']);
+    assert.deepEqual(BUILDER_DRAWN, ['builder-settings.svg', 'sculpt.svg', 'sculpt-raise.svg', 'tool-flyout.svg']);
     for (const name of BUILDER_DRAWN) {
         assert.ok(tracked.has(`${TARGET}/${name}`), `${name} is tracked`);
         assert.ok(!(name in BUILDER_ASSETS), `${name} is not on the list a sync would copy over it`);
     }
     assert.equal(BUILDER_SETTINGS_MARK, `${TARGET}/builder-settings.svg`, 'the gear is the one drawn here');
     assert.match(read(BUILDER_SETTINGS_MARK), /viewBox="0 0 31\.13 31\.13"/, 'on the square the tool marks are drawn on');
+});
+
+/**
+ * The sculpt group's own art: the tile, a mark for every nested tool that is
+ * built, and the corner wedge that says the tile is a group. Only the built
+ * ones, which is the palette's own rule one level down - a tile that does
+ * nothing is a row that does nothing with a picture on it - so a tool joining
+ * `BUILT_SCULPT_TOOLS` brings its mark in the same commit.
+ */
+test('every built sculpt tool has its own mark in the repository, named for the tool', () => {
+    for (const id of BUILT_SCULPT_TOOLS) {
+        assert.equal(sculptToolArt(id), `${TARGET}/sculpt-${id}.svg`);
+        assert.ok(tracked.has(sculptToolArt(id)), `${id}: tracked`);
+        const [, across, down] = read(sculptToolArt(id)).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/) ?? [];
+        assert.equal(across, down, `${id} is square`);
+        assert.ok(['31.13', '31.1'].includes(across), `${id} is on the art's tile, not ${across}`);
+    }
+    assert.equal(sculptToolArt('hammer'), null);
+    assert.ok(tracked.has(TOOL_FLYOUT_MARK), 'and the corner that says a tile is a group');
 });
 
 // --- Nothing behind it ---------------------------------------------------------------

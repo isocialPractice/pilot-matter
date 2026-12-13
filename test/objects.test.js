@@ -403,7 +403,7 @@ test('an object is saved with its recipe, and read back held to what it may be',
 });
 
 test('the schema takes a written object, and wants its prefab and its recipe', () => {
-    assert.deepEqual(schema.$defs.placement.properties.type.anyOf[1].enum, ['erase', 'group', 'object']);
+    assert.deepEqual(schema.$defs.placement.properties.type.anyOf[1].enum, ['erase', 'sculpt', 'group', 'object']);
     const rule = schema.$defs.placement.allOf.find(each => each.if.properties.type.const === 'object');
     assert.deepEqual(rule.then.required, ['prefab', 'recipe']);
     assert.equal(schema.$defs.placement.properties.recipe.$ref, '#/$defs/recipe');

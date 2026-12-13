@@ -129,7 +129,11 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["disc", "ring", "stroke", "rect", "ellipse", "polygon", "path", "combine", "placed"] }
+        "kind": { "enum": ["disc", "ring", "stroke", "rect", "ellipse", "polygon", "path", "combine", "placed"] },
+        "profile": {
+          "description": "Which curve the region's weight falls along across its feather, from its edge to the ring inside it. Left out for the eased curve every region falls along unless it asks for another.",
+          "enum": ["smooth", "linear", "sphere", "tip"]
+        }
       }
     },
     "placement": {
@@ -140,7 +144,7 @@
         "type": {
           "anyOf": [
             { "$ref": "#/$defs/elementType" },
-            { "enum": ["erase", "group", "object"] }
+            { "enum": ["erase", "sculpt", "group", "object"] }
           ]
         },
         "config": {
@@ -157,6 +161,10 @@
           "maxLength": 60
         },
         "recipe": { "$ref": "#/$defs/recipe" },
+        "tool": {
+          "description": "A sculpt stroke's tool, by its id: which of the sculpt group's tools drew it, and so what its region does to the ground.",
+          "enum": ["raise", "smooth", "flatten", "slope", "terrace", "pinch", "smudge", "dig", "canyon", "ridge", "cliff", "river-bed", "crater", "noise", "thermal", "hydraulic", "dunes", "hills", "plateau", "coastline", "stamps", "grade", "copy"]
+        },
         "footprint": { "$ref": "#/$defs/region" },
         "clip": { "$ref": "#/$defs/region" },
         "seed": { "type": "number" },
@@ -198,6 +206,10 @@
         {
           "if": { "properties": { "type": { "const": "object" } } },
           "then": { "required": ["prefab", "recipe"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "sculpt" } } },
+          "then": { "required": ["tool", "footprint"] }
         }
       ]
     },

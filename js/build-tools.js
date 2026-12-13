@@ -17,6 +17,7 @@
 import { scalar, choice } from './environment/elements.js';
 import { DEFAULT_FEATHER, FEATHER_SHARE } from './environment/footprints.js';
 import { ERASE_TYPE, placementRanges } from './environment/erase.js';
+import { SCULPT_TYPE, SCULPT_TOOLS, sculptStamp } from './environment/sculpt.js';
 import { mode, modeIs } from './mode-types.js';
 
 /** The navigation state, and the tool a canvas opens on. */
@@ -39,6 +40,12 @@ export const PLANE_TOOL = 'plane';
 
 /** Insert City: buildings, roads and parks, placed from the catalogue's cards. */
 export const CITY_TOOL = 'city';
+
+/**
+ * Sculpt: the ground shaped by brush and by shape, through a group of nested
+ * tools reached from the tile's own flyout - see `js/sculpt.js`.
+ */
+export const SCULPT_TOOL = 'sculpt';
 
 /**
  * The twelve, in the tour's order, each with the name its tile carries, the
@@ -87,6 +94,14 @@ export const CITY_TOOL = 'city';
  * single gesture: shapes are drawn into a region, which is then lifted - see
  * `js/extrude.js`.
  *
+ * `sculpt` marks Sculpt, the one tile that is a group rather than a tool: its
+ * nested tools open in a flyout beside it and the tile shows the last of them
+ * chosen, so a brush is reached from the palette as well as from the dock -
+ * see `js/sculpt.js`. It sits after Extrude, the other tool that changes the
+ * ground's shape rather than what is laid on it, rather than at the foot of
+ * the column: the artwork draws no tile for it, so there is no place in the
+ * art to keep and the order is the one that reads.
+ *
  * `paint` marks Free Paint, the other tool that draws by dragging: it lays
  * `paint` with the `PAINT_BRUSH` rather than a cover with the cover tool's
  * stamp. `erase` marks Erase, which drags the same brush and lays nothing: its
@@ -114,6 +129,7 @@ export const BUILD_TOOLS = Object.freeze([
     { id: 'paint',     label: 'FREE PAINT',      hint: 'Brush a colour onto the ground',              mindsLasso: true,  key: 'KeyI', element: 'paint', heading: 'FREE PAINT', paint: true },
     { id: 'erase',     label: 'ERASE',           hint: 'Take an element away through a stroke',       mindsLasso: true,  key: 'KeyE', element: ERASE_TYPE, heading: 'ERASE', erase: true },
     { id: 'extrude',   label: 'EXTRUDE',         hint: 'Draw a shape and pull it up',                 mindsLasso: true,  key: 'KeyX', element: 'extrude', heading: 'EXTRUDE SHAPE', extrudes: true },
+    { id: SCULPT_TOOL, label: 'SCULPT',          hint: 'Shape the ground with a brush',                mindsLasso: true,  key: 'Digit3', element: SCULPT_TYPE, heading: 'SCULPT TERRAIN', sculpt: true, modes: Object.freeze(SCULPT_TOOLS.map(tool => mode('sculpt', 'terrain', tool.id))) },
     { id: CITY_TOOL,   label: 'INSERT CITY',     hint: 'Place buildings, roads and parks',            mindsLasso: false, key: 'KeyJ', heading: 'INSERT CITY', modes: Object.freeze([mode('insert', 'asset', 'city')]) },
     { id: PLANE_TOOL,  label: 'INSERT PLANE',    hint: 'Choose the plane, and where a flight starts', mindsLasso: false, key: 'Digit1', heading: 'INSERT PLANE', modes: Object.freeze([mode('insert', 'asset', 'flight:plane'), mode('insert', 'config', 'flight:start-point')]) },
     { id: ACCEPT_TOOL, label: 'ACCEPT AND EXIT', hint: 'Leave the builder (Esc)',                     mindsLasso: false },
@@ -174,18 +190,19 @@ export function isPaletteBar(id) {
  * `Escape`, `Enter`, `Space`, `Delete`, `Home`, the arrows and `F2` are not
  * letters and are left out for the same reasons.
  *
- * Twelve letters for fourteen tools, so six of the table's keys have no letter
+ * Twelve letters for fifteen tools, so seven of the table's keys have no letter
  * of their own left in them and are named rather than derived: `Q` for Select,
  * whose `S`, `L` and `C` are all reserved above while `E` went to Erase and `T`
  * to Water; `B` for the band the lasso draws; `K` for Snow, whose `S`, `O` and
- * `W` are reserved and whose `N` went to Sand; `J` for Insert City; and `1` and
- * `2` for Insert Plane and SAVE / LOAD - the two tiles reached once over a
- * session rather than through a stroke, which is why they are the two that took
- * digits.
+ * `W` are reserved and whose `N` went to Sand; `J` for Insert City; and `1`,
+ * `2` and `3` for Insert Plane, SAVE / LOAD and Sculpt - the first two reached
+ * once over a session rather than through a stroke, and Sculpt because by the
+ * time it joined the palette there was no letter of its own left: `S`, `C`, `L`
+ * and `P` are all reserved, `U` went to Mountain and `T` to Water.
  *
- * The other eight digits are in the pool and no tool starts on one. They are the
+ * The other seven digits are in the pool and no tool starts on one. They are the
  * room a key can be moved into on the builder's settings, which otherwise would
- * have fourteen rows stepping over nothing at all.
+ * have fifteen rows stepping over nothing at all.
  */
 export const TOOL_KEY_POOL = Object.freeze([
     'KeyB', 'KeyE', 'KeyG', 'KeyI', 'KeyJ', 'KeyK',
@@ -267,7 +284,7 @@ export const BUILD_TOOL_IDS = Object.freeze(BUILD_TOOLS.map(tool => tool.id));
  * elements away through it. Extrude lifts a region drawn from its shapes, or
  * the selection, in stages - see `js/extrude.js`.
  */
-export const BUILT_TOOLS = Object.freeze([SELECT_TOOL, 'lasso', 'mountain', 'grass', 'sand', 'water', 'snow', 'runway', 'paint', 'erase', 'extrude', CITY_TOOL, PLANE_TOOL, ACCEPT_TOOL, FILES_TOOL]);
+export const BUILT_TOOLS = Object.freeze([SELECT_TOOL, 'lasso', 'mountain', 'grass', 'sand', 'water', 'snow', 'runway', 'paint', 'erase', 'extrude', SCULPT_TOOL, CITY_TOOL, PLANE_TOOL, ACCEPT_TOOL, FILES_TOOL]);
 
 /** True for one of the builder's tools. */
 export function isBuildTool(id) {
@@ -434,14 +451,29 @@ export function isExtrudeTool(id) {
     return buildTool(id)?.extrudes === true;
 }
 
+/** True for Sculpt, the tile whose nested tools shape the ground. */
+export function isSculptTool(id) {
+    return buildTool(id)?.sculpt === true;
+}
+
 /** True for Erase. */
 export function isEraseTool(id) {
     return buildTool(id)?.erase === true;
 }
 
-/** True for a tool that lays what it lays by dragging a stroke: the cover tool, Free Paint and Erase. */
+/**
+ * True for a tool that works by dragging a stroke: the cover tool, Free Paint,
+ * Erase and Sculpt.
+ *
+ * They share every gesture - the press, the samples gathered along the drag,
+ * the trail drawn as it goes and the stamp swept along it when it is let go -
+ * so the one word covers all four. What they do with the stroke is their own:
+ * three of them gather their strokes into a batch, and Sculpt commits each
+ * stroke as a placement of its own, because a second pass over the same ground
+ * moves it again.
+ */
 export function isStrokeTool(id) {
-    return isCoverTool(id) || isPaintTool(id) || isEraseTool(id);
+    return isCoverTool(id) || isPaintTool(id) || isEraseTool(id) || isSculptTool(id);
 }
 
 /** An erase batch's own ranges Erase's panel carries: what it takes, and how much of it. */
@@ -501,10 +533,18 @@ export function paintStamp(brush = {}, unitsPerPixel = 1) {
     };
 }
 
-/** The stamp a stroke tool lays a stroke with, at the scale under the press, or null for a tool that draws no strokes. Erase's brush is the paint brush. */
+/**
+ * The stamp a stroke tool lays a stroke with, at the scale under the press, or
+ * null for a tool that draws no strokes. Erase's brush is the paint brush.
+ *
+ * Sculpt's is read off its own brush and the scale is not used: a landscape
+ * brush is a radius on the ground, so the stamp is the same whatever the
+ * camera is doing - see `sculptStamp`.
+ */
 export function strokeStamp(tool, brush = {}, unitsPerPixel = 1) {
     if (tool?.cover === true) return coverStamp(brush, unitsPerPixel);
     if (tool?.paint === true || tool?.erase === true) return paintStamp(brush, unitsPerPixel);
+    if (tool?.sculpt === true) return sculptStamp(brush);
     return null;
 }
 
@@ -543,7 +583,16 @@ export function toolPlacement(tool, values = {}, drawn = null) {
     return placement;
 }
 
-/** The ranges a tool's pointer draws with, which are its own rather than its element's: the cover tool's stamp, the paint brush - Free Paint's and Erase's - or none. */
+/**
+ * The ranges a tool's pointer draws with, which are its own rather than its
+ * element's: the cover tool's stamp, the paint brush - Free Paint's and
+ * Erase's - or none.
+ *
+ * Sculpt has none, and that is the point of it: its brush is measured in world
+ * units rather than in screen pixels, so it is the stroke's own configuration
+ * and is written into the placement with the tool's figures. A brush left off
+ * here is a brush `toolPlacement` keeps.
+ */
 export function toolBrush(tool) {
     if (tool?.cover === true) return COVER_BRUSH;
     if (tool?.paint === true || tool?.erase === true) return PAINT_BRUSH;

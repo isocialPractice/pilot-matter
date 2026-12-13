@@ -27,6 +27,7 @@ import { PHOTO_KEY } from '../js/photo.js';
 import { MENU_SELECT_KEYS } from '../js/menu.js';
 import { SETTINGS_OPEN_KEYS } from '../js/settings.js';
 import { dropsAtClick } from '../js/build-tools.js';
+import { BRUSH_KEY_SMALLER, BRUSH_KEY_LARGER, BRUSH_STRENGTH_COMBOS, brushKeyStep } from '../js/sculpt.js';
 import { createInputState, applyKeyToInput } from '../js/input-map.js';
 import { CONTROL_REFERENCE_LABEL } from '../js/control-settings.js';
 import {
@@ -235,7 +236,8 @@ test('every key row of the builder list is a key some builder handler reads', ()
 
     const read = new Set([
         ...CANVAS_LEAVE_KEYS, HELP_KEY, PHOTO_KEY, ...REFRAME_KEYS, ...FRAME_KEYS, ...MENU_SELECT_KEYS, ...SETTINGS_OPEN_KEYS,
-        ...ERASE_SELECTION_KEYS, ...Object.values(BUILD_MOVE_KEYS).flat()
+        ...ERASE_SELECTION_KEYS, ...Object.values(BUILD_MOVE_KEYS).flat(),
+        BRUSH_KEY_SMALLER, BRUSH_KEY_LARGER
     ]);
     for (const row of BUILD_HELP_ROWS.filter(row => row.keys)) {
         for (const code of row.keys.flat()) assert.ok(read.has(code), `${code} on the ${row.id} row is read by nothing`);
@@ -244,9 +246,12 @@ test('every key row of the builder list is a key some builder handler reads', ()
     // The history's rows carry whole combinations rather than codes, so they
     // are held to the tables `historyKey` reads them off.
     const combos = Object.fromEntries(BUILD_HELP_ROWS.filter(row => row.combos).map(row => [row.id, row.combos]));
-    assert.deepEqual(combos, { undo: UNDO_COMBOS, redo: REDO_COMBOS, copy: COPY_COMBOS, paste: PASTE_COMBOS },
-        'the list names the combinations the handler reads, and no others');
+    assert.deepEqual(combos, {
+        undo: UNDO_COMBOS, redo: REDO_COMBOS, copy: COPY_COMBOS, paste: PASTE_COMBOS,
+        'sculpt-strength': BRUSH_STRENGTH_COMBOS
+    }, 'the list names the combinations the handler reads, and no others');
     for (const [id, list] of Object.entries(combos)) {
+        if (id === 'sculpt-strength') continue;
         for (const combo of list) {
             const press = { code: combo.code, ctrlKey: combo.ctrl, shiftKey: combo.shift };
             if (id === 'copy' || id === 'paste') {
@@ -260,6 +265,22 @@ test('every key row of the builder list is a key some builder handler reads', ()
             assert.equal(historyKey(press), id, `${combo.code} on the ${id} row is read by nothing`);
         }
     }
+
+    // The brush's two are read by `brushKeyStep`, which takes a whole press the
+    // way `historyKey` does: bare they step the radius, and with `shift` the
+    // strength, which is the `sculpt-strength` row's combinations.
+    assert.deepEqual(rows['sculpt-radius'].keys, [[BRUSH_KEY_SMALLER], [BRUSH_KEY_LARGER]]);
+    assert.deepEqual(brushKeyStep(BRUSH_KEY_SMALLER, {}), { name: 'radius', step: -1 });
+    assert.deepEqual(brushKeyStep(BRUSH_KEY_LARGER, {}), { name: 'radius', step: 1 });
+    assert.deepEqual(rows['sculpt-strength'].combos, BRUSH_STRENGTH_COMBOS);
+    for (const combo of BRUSH_STRENGTH_COMBOS) {
+        assert.deepEqual(brushKeyStep(combo.code, { shiftKey: combo.shift }),
+            { name: 'strength', step: combo.code === BRUSH_KEY_LARGER ? 1 : -1 },
+            `${combo.code} with shift is read by nothing`);
+        assert.equal(historyKey({ code: combo.code, shiftKey: true }), null, 'and never as a step of the history');
+    }
+    assert.equal(brushKeyStep('KeyQ', {}), null, 'and no other key steps the brush');
+    assert.equal(brushKeyStep(BRUSH_KEY_LARGER, { ctrlKey: true }), null, 'nor either of them under another modifier');
 
     // `Delete` takes the selection off the canvas, and nothing else does.
     assert.deepEqual(rows['erase-selection'].keys, [ERASE_SELECTION_KEYS]);
@@ -322,6 +343,12 @@ test('the builder list reads as the input and then what it does', () => {
         'Shift+Drag (Extrude) - Add a Shape to the Region',
         'Alt+Drag (Extrude) - Cut a Shape From the Region',
         'Click (Extrude) - Choose the Top or the Wall to Colour',
+        'Drag (Sculpt) - Sculpt the Ground',
+        'Ctrl+Drag (Sculpt) - Sculpt the Other Way',
+        'Shift+Drag (Sculpt) - Smooth the Ground',
+        '[/] - Resize the Brush',
+        'Shift+[ or Shift+] - Step the Brush Strength',
+        'Press and Hold (Sculpt) - Show the Sculpt Tools',
         'Hold CTRL - Reach Select, and Go Back on the Release',
         'Q - Choose Select',
         'B - Choose Lasso',
@@ -334,6 +361,7 @@ test('the builder list reads as the input and then what it does', () => {
         'I - Choose Free paint',
         'E - Choose Erase',
         'X - Choose Extrude',
+        '3 - Choose Sculpt',
         'J - Choose Insert city',
         '1 - Choose Insert plane',
         '2 - Choose Save / load',

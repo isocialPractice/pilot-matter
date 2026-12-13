@@ -273,7 +273,7 @@ again.
 | Click in Free Paint, with the eye dropper armed | Take the colour of the ground there as the brush's |
 | Drag, or a finger, in Erase | Take away the target under the stroke, from what was laid before it |
 | `Alt` and drag in Erase | Put back what was erased |
-| Hold `Ctrl` on a canvas | Reach Select without leaving the live tool: the panel, the lit tile and the cursor all follow it, the edit in hand is untouched, and the release puts the tool back. Any other key going down ends the hold, so `Ctrl+Z` is still an undo |
+| Hold `Ctrl` on a canvas | Reach Select without leaving the live tool: the panel, the lit tile and the cursor all follow it, the edit in hand is untouched, and the release puts the tool back. Any other key going down ends the hold, so `Ctrl+Z` is still an undo. Not with Sculpt live, where `Ctrl` is the brush's own modifier - move the hold onto another key on the builder's settings to have it there |
 | A tool's own key, with no edit in hand | Make that tool live - `Q` Select, `B` Lasso, `U` Mountain, `G` Grass, `N` Sand, `T` Water, `K` Snow, `R` Runway, `I` Free Paint, `E` Erase, `X` Extrude, `J` Insert City, `1` Insert Plane, `2` SAVE / LOAD - each shown on its tile and movable on the builder's settings |
 | Right click on the selection | Open a popup carrying `DESELECT` |
 | Drag, or a finger, in Extrude | Draw a shape into the region to lift, or within the selection |
@@ -330,6 +330,12 @@ is for in brackets.
 | Shift+Drag (Extrude) | Add a Shape to the Region |
 | Alt+Drag (Extrude) | Cut a Shape From the Region |
 | Click (Extrude) | Choose the Top or the Wall to Colour |
+| Drag (Sculpt) | Sculpt the Ground |
+| Ctrl+Drag (Sculpt) | Sculpt the Other Way |
+| Shift+Drag (Sculpt) | Smooth the Ground |
+| [/] | Resize the Brush |
+| Shift+[ or Shift+] | Step the Brush Strength |
+| Press and Hold (Sculpt) | Show the Sculpt Tools |
 | Hold CTRL | Reach Select, and Go Back on the Release |
 | Q | Choose Select |
 | B | Choose Lasso |
@@ -342,6 +348,7 @@ is for in brackets.
 | I | Choose Free paint |
 | E | Choose Erase |
 | X | Choose Extrude |
+| 3 | Choose Sculpt |
 | J | Choose Insert city |
 | 1 | Choose Insert plane |
 | 2 | Choose Save / load |
