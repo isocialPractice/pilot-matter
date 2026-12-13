@@ -17,41 +17,61 @@ The work queued for the next run, moved here from the roadmap sections
 below. Each item carries a nested `From:` line recording the section it came
 from, so its context survives being archived.
 
-- [ ] **The sculpt tool group**: a SCULPT tile in the palette whose nested
-  tools open in a flyout beside it - from a mark on the tile's corner or a long
-  press, as engines' and paint programs' toolbars do - the tile showing the
-  last tool chosen; and the dock's SCULPT panel leading with the same tools as
-  icon cards in folding groups (Shape, Carve, Weather, Region), so a tool is
-  chosen from either side
-  - A new placement type, `sculpt`, of a tool, its path or region, its brush
-    and its config, replayed in the order placed after the elements the ground
-    is built from and before objects stand on it, so a building stands on the
-    sculpted ground. Every handler of placements learns it, as the skill's
-    placement list says.
-  - Each nested tool has a mark of its own under `assets/builder/`, drawn as the
-    palette's are, and a mode type, `Sculpt terrain<raise>` and the rest.
+- [ ] **Smooth**: the brush averages the ground under it toward its
+  neighbours, taking out ridges and steps without moving its mean height, and
+  `Shift` held reaches it from any other tool
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
-  or tip) and spacing, drawn on the ground as two rings under the pointer - the
-  brush's reach and where its falloff starts - with `[` and `]` resizing it,
-  `Shift+[` and `Shift+]` stepping its strength, `Ctrl` held inverting the tool
-  and `Shift` held smoothing, as engines' landscape tools do, and a pen's
-  pressure scaling the strength where the pointer reports one
-  - The ground is sampled every 80 m, so a brush narrower than that reaches no
-    sample at full strength; the radius is held to at least one sample, and its
-    weight measured against the sampling rather than its own width.
-  - After: The sculpt tool group
+- [ ] **Flatten**: the brush levels the ground to one height - the height
+  under the stroke's first point, or one typed or picked from the ground -
+  blended into the ground round it by the falloff
+  - After: Smooth
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Sculpt rows in the dock**: the brush's rows under the tool cards, then
-  the chosen tool's own, generated from ranges as every panel's are and gated
-  with `when`; and a stroke picked by Select showing the rows it was made with,
-  so stepping one sculpts the ground under it again
-  - After: The sculpt brush
+
+### UI/UX Override - the sculpt group on a canvas
+
+#### Resolve Issues
+
+- [ ] **Group Tile Naming 1**: the SCULPT tile's name on a canvas drops the key
+  that chooses it and the line that says what it does
+  - **Issue**: on a canvas the tile reads `Sculpt: Raise and lower`, titled
+    `Sculpt: Raise and lower - Show the tools in this group`, while every other
+    tile reads its key and its hint - `Extrude (X) - Draw a shape and pull it
+    up`. `drawPalette` writes the key from the builder's settings so a key
+    moved there is a tile that says the key it is on now; the group branch in
+    `syncOverlays` then overwrites that `aria-label` and `title` with a name
+    carrying neither the key nor the tool's `hint`. Sculpt is the one tile that
+    never says `3`, and a key remapped on the builder's settings cannot be seen
+    anywhere on the palette. Read off the running page at 1400 x 900 by
+    `.claude/ui-ux-sculpt-group.mjs`; the rest of the tile - its white rounded
+    mark, its corner wedge, its place after EXTRUDE and its lighting on `3` -
+    all read as declared.
+  - **Goal**: keep the key and the hint when the group tile takes the chosen
+    tool's name - the label the keyed name and the tool (`Sculpt (3): Raise and
+    lower`), the title that and the tile's own hint - and leave `Show the tools
+    in this group` to the corner wedge, which is a `span` inside the button and
+    carries no name of its own today.
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Raise and lower**: the brush lifts the ground it passes over by its
-  strength, and lowers it with `Ctrl` held - the tool the others are measured
-  against
-  - From: Interactive Build Mode `->` Sculpt Environment
+
+#### Found Issues
+
+- [ ] A sculpt stroke left in hand refuses the undo key, and says so only on
+  the dock
+  - **Issue**: every sculpt stroke is left in hand by design, and
+    `historyReady` refuses a step while an edit is pending, so after sculpting
+    `Ctrl+Z` does nothing at all - three presses left three strokes standing
+    and the ground where they were (`.claude/probe-sculpt-undo-outliner.log`).
+    The dock's `UNDO` is dimmed and titled `Accept or cancel the edit first`,
+    which is the only place it is said; the key itself is silent, while
+    `CHEATSHEET.md`, `docs/cheatsheet.html`, `docs/controls/index.html` and the
+    canvas control list all carry `Ctrl+Z` with no caveat. Pressing `ACCEPT`
+    first makes the key walk each stroke back in turn, with the ground going
+    with it, and `Ctrl+Y` brings them forward again, so the history itself is
+    right.
+  - **Goal**: either let `Ctrl+Z` settle the stroke in hand and then take the
+    step, so the key reads as it is documented for the one tool that always
+    leaves an edit in hand, or say on the control list and in the three
+    cheatsheets that an edit in hand is accepted or cancelled first.
+  - From: UI/UX Override - the sculpt group on a canvas
 
 ## Game UI/UX
 
@@ -339,18 +359,16 @@ inbox on 11.21.2026. The section is complete.
 Shaping the ground by brush and by shape, the way a game engine's landscape
 tools do. Every stroke is a placement like the rest - a tool, a path or a
 region, and a brush - replayed in order over the ground, so a sculpted world is
-still a description generated by algorithm and repeated on every tile. The first
-three items build the tool group, its brush and its rows in the dock, and every
-tool after them needs all three; the tools are in the order they are most used.
-Those three and Raise and lower, the tool the others are measured against, were
-queued into `## Current` on 12.08.2026; the rest wait on them.
+still a description generated by algorithm and repeated on every tile. The tool
+group, its brush, its rows in the dock and Raise and lower - the tool the
+others are measured against - were built on 12.13.2026, so every tool after
+them has the three it needs. The rest are in the order they are most used, and
+what bounds a run of them is the gesture each is drawn with: Smooth and
+Flatten, queued into `## Current` on 12.13.2026, are brush tools and need
+nothing the brush does not already do, while Dig and the region tools under it,
+Canyon and the paths, Slope and the lines, and Crater and the clicks each bring
+a gesture of their own with them.
 
-- [ ] **Smooth**: the brush averages the ground under it toward its
-  neighbours, taking out ridges and steps without moving its mean height, and
-  `Shift` held reaches it from any other tool
-- [ ] **Flatten**: the brush levels the ground to one height - the height
-  under the stroke's first point, or one typed or picked from the ground -
-  blended into the ground round it by the falloff
 - [ ] **Dig**: a region dug into a pit of a set depth, with a flat floor and
   walls at a set slope, and the choice to fill it with water to a set level
 - [ ] **Canyon**: a path drawn on the ground carved into a channel - its floor
@@ -799,153 +817,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 493 earlier items in `TODO-archive.md`, newest last.
+> 497 earlier items in `TODO-archive.md`, newest last.
 
-- [x] Two comments about the tool key pool count keys the pool does not hold
-  - **Issue**: `TOOL_KEY_VALUES` in `js/builder-settings.js:169` is commented
-    "`TOOL_KEY_POOL` is the whole of it - 25 keys for 14 tools"; the pool holds
-    22 - twelve letters and ten digits, which the same file's own paragraph
-    above it adds up correctly, and which `CHANGELOG.md` states as
-    twenty-two. And the paragraph over `TOOL_KEY_POOL` in
-    `js/build-tools.js:177` says "four of the table's keys have no letter of
-    their own left in them and are named rather than derived", naming `B`, `J`,
-    `1` and `2`; six are by that test. `SELECT` takes
-    `Q` with no `Q` in its name - `S`, `L` and `C` are reserved, `E` went to
-    Erase and `T` to Water - and `SNOW` takes `K` with `S`, `O` and `W`
-    reserved and `N` gone to Sand, so both were named exactly as the four were.
-  - **Goal**: correct the figure to 22 and the count to six, naming `Q` and `K`
-    beside the four already named. Both comments are what the next reader
-    measures the table against rather than counting it again, which is why they
-    are written out; a figure that disagrees with the array beneath it is worse
-    than no figure.
-  - **Settled**: both figures corrected where they are written.
-    `TOOL_KEY_VALUES` in `js/builder-settings.js` says the pool is 22 keys for
-    14 tools, which is what the paragraph above it adds up and what the
-    changelog had already stated; and the paragraph over `TOOL_KEY_POOL` in
-    `js/build-tools.js` says six of the table's keys have no letter of their
-    own left in them, naming `Q` for Select - whose `S`, `L` and `C` are
-    reserved, with `E` gone to Erase and `T` to Water - and `K` for Snow -
-    whose `S`, `O` and `W` are reserved and whose `N` went to Sand - beside
-    the `B`, `J`, `1` and `2` that were there already. They can be held at all
-    because every figure they state is one `test/tool-keys.test.js` counts out
-    of the pool and the table rather than a number written twice, and six
-    mutants were caught on them: the pool miscounted as 25 keys, the tools
-    that carry one as twelve, the named keys as four, the pool's letters as
-    eleven, the letters missing from it as thirteen, and the spare digits as
-    seven.
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [x] `strokeHolderFor` is the one reader left asking `state.tool` which tool
-  is live
-  - **Issue**: this run moved twenty-five readers from `state.tool` to
-    `liveTool`, on the stated grounds that "a reader left on `state.tool` is a
-    reader that goes on answering with the interrupted tool while Select is
-    live". `strokeHolderFor(state, id = state?.tool)` in `js/build-panel.js:809`
-    is still on the field, while `strokeValues(state, id = liveTool(state))`
-    beside it - the call it makes on the next line - was moved. Nothing fails
-    today: all three live callers pass an id read off `buildModeTool`, so only
-    `test/cover.test.js:484` and `test/paint.test.js:482` reach the default. It
-    is a trap rather than a defect: the next caller that omits the id gets the
-    holder of the tool a hold interrupted, with two sibling defaults in one
-    file disagreeing about which field answers.
-  - **Goal**: default it to `liveTool(state)`, as `strokeValues` does, and say
-    in the docstring that the default is the live tool rather than the field.
-    Both tests that reach the default pass either way - the canvas they run on
-    holds no hold - so the suite is the verification.
-  - **Settled**: `strokeHolderFor(state, id = liveTool(state))` in
-    `js/build-panel.js`, which is the default `strokeValues` on the next line
-    already took, and its docstring says so: with no tool named it is the tool
-    that is live this instant rather than `state.tool`, which is the tool a
-    Select hold interrupted while the hold is down. Nothing changed for the
-    three live callers, which hand an id in; what went is the trap of two
-    defaults in one file disagreeing about which field answers. The suite was
-    the verification, as the goal said it would be - the two tests that reach
-    the default, in `test/cover.test.js` and `test/paint.test.js`, run on a
-    canvas holding no hold and pass either way - and a mutant putting the
-    field back was caught.
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [x] The interrupted tool's own tile does nothing while the hold is down
-  - **Issue**: `chooseBuildTool` refuses a tool already live with
-    `if (state.tool === id || toolSuspended(state)) return false;`
-    (`js/build-mode.js:2416`), and the hold leaves `state.tool` on the tool it
-    interrupted. So with Mountain live and the hold key down - Select lit, the
-    dock headed `SELECTION MODE` - a click on the Mountain tile is refused and
-    nothing happens: no tool change, no release, and `onPaletteClick` has
-    nothing else to do with a `false`. Every other tile works, because its id
-    differs from `state.tool` and `chooseBuildTool` then clears the hold. The
-    pilot does get Mountain back on the release, so nothing is lost; what is
-    wrong is an unlit tile that answers a press with nothing, which reads as a
-    dead button.
-  - **Goal**: decide what a press on the interrupted tool's tile means under a
-    hold and make it do that - letting the hold go is the reading that matches
-    the comment already on `state.selectHold = null` in `chooseBuildTool`, that
-    "a tool chosen outright is the last word on which one is live". Guard it so
-    a press on the tile that is actually live, with no hold, still changes
-    nothing. A test holds the key with Mountain live, presses Mountain's tile,
-    and reads Mountain live with nothing held.
-  - **Settled**: `chooseBuildTool` in `js/build-mode.js` reads a press on the
-    interrupted tool's own tile as the hold let go of, which is what the
-    comment on `state.selectHold = null` beside it already said - a tool
-    chosen outright is the last word on which one is live. It means that and
-    nothing else: the draft the hold was keeping is still in hand, nothing is
-    asked about leaving a tool that is not being left, and the guard is
-    written so a press on the tile that really is live, with nothing held,
-    still changes nothing. The test the goal asked for holds the key with
-    Mountain live, presses Mountain's tile and reads Mountain live with
-    nothing held, and three mutants were caught: the tile refused again, the
-    guard on the tile that really is live going, and the hold left standing
-    after the tile is pressed.
-  - From: UI/UX Override - the two panels the new rows outgrew
-- [x] The builder's control list is 66 px wide on a 320 px window
-  - **Issue**: Below 640 px of width the list moves to the strip right of the
-    palette, pinned between `left: 244px` and `right: 10px`. On a 320 px
-    window that is 66 px, 36 px of it inside its own padding, against a widest
-    row needing 446 px. Measured in Chromium on a canvas opened from
-    `LAKESIDE`: at 320 x 664 and 320 x 560, 55 of 57 rows are wider than the
-    room they are drawn in and all 57 wrap, into 350 lines and 6,370 px of
-    content behind 296 px of window; `CONTROL REFERENCE` needs 166 px of its
-    36 px and is drawn as `CONTRO` over `REFERE`, and `Shift+Right` is cut off
-    at `Shift+R`. At 390 x 844 the rows read but the heading is still cut and
-    the content is 3,166 px. At 1280 x 900 nothing is cut and no row wraps.
-    This is not what `1.0.0-alpha.1.69.1` changed - that version's floor and
-    the palette's `max-height` are both outside every media query and both
-    verified from 1000 px of height down to 560 px - but it is the same fault
-    on the other axis: a list that is open and cannot be read.
-  - **Goal**: Resolve to [control-list-is-66px-wide-on-a-phone.prompt.md](.claude/prompts/control-list-is-66px-wide-on-a-phone.prompt.md)
-  - **Settled**: the prompt's recommended answer - the list is given the
-    window's own margins on a narrow screen and lies over the palette for as
-    long as it is up. `left: 244px` is `left: 10px; right: 10px` with a
-    `z-index` of 130 over the column's 120, and a background of
-    `rgba(0, 0, 0, 0.88)` rather than the half black it is over the world,
-    because what is behind it here is the palette's art and at 0.5 the marks
-    and the chevrons read through the words. The column begins at `top: 68px`
-    instead of 20 - 20 of top, the 38 the collapsed hint line comes to and 10
-    of daylight - so the band the list rests as covers no tile, and it keeps
-    back below itself the same 154 px the desktop rule keeps back, counted
-    from the lower top, which bounds the column 48 px tighter than before. The
-    code review measured what that bound holds: a window short enough to clamp
-    the column ends it where it did, 406 px at 320 x 560, out of a column
-    48 px shorter, and a window tall enough to hold the column inside the
-    bound ends it 48 px lower with its top - 68..476 against 20..428 at
-    320 x 664, the dock following the foot down to 486..654 against 438..654
-    and its fields holding 105 px against 153 px. Both are queued. Covering
-    the column
-    is the whole of what the width costs and there is nowhere else on a phone
-    for a readable list to be: a tap anywhere on an open list puts it away, as
-    `H` does, and a machine with no keyboard opens the canvas with it already
-    collapsed. Three tests in `test/page.test.js` hold it - the narrow block's
-    shape, the list over the column with a tap away from it, and the room a
-    320 px window leaves against the 166 px the heading alone wants - and
-    eight mutants were caught: the list pinned back into the 66 px strip, left
-    at the column's own depth, left at half black; the column back up behind
-    the band and keeping back nothing for it; the list run down to the dock's
-    top edge; the keyboardless start going; and the tap that puts it away
-    going. Read in Chromium at 320 x 664, 320 x 560, 390 x 844 and 1280 x 900:
-    0 of 57 rows are drawn wider than the room they are in against 55 of 57
-    before, the heading reads whole at every size, and the content at 320 px
-    is 1,458 px in 81 lines against 6,370 px in 350. The dock is never behind
-    the list, the tick and the `SAVE / LOAD` bar are clear of the collapsed
-    band, and `H` and a tap each close it and open it again.
-  - From: UI/UX Override - the screens and sizes the last check left open
 - [x] The five items this run archived carry no `- **Settled**:` paragraph
   - **Issue**: every item `## Complete` gained this run - the settings cursor,
     the control list with no height, the two key-pool comments,
@@ -1178,3 +1051,83 @@ how the simulator got here rather than as a list still to be worked.
     338 px that window bounds it to. So a later reader is pointed at the axis
     the room actually came off.
   - From: Code Review Override - the four-across palette's floor and its width
+- [x] **Group Tile Naming**: **The sculpt tool group**: a SCULPT tile in the palette whose nested
+  tools open in a flyout beside it - from a mark on the tile's corner or a long
+  press, as engines' and paint programs' toolbars do - the tile showing the
+  last tool chosen; and the dock's SCULPT panel leading with the same tools as
+  icon cards in folding groups (Shape, Carve, Weather, Region), so a tool is
+  chosen from either side
+  - A new placement type, `sculpt`, of a tool, its path or region, its brush
+    and its config, replayed in the order placed after the elements the ground
+    is built from and before objects stand on it, so a building stands on the
+    sculpted ground. Every handler of placements learns it, as the skill's
+    placement list says.
+  - Each nested tool has a mark of its own under `assets/builder/`, drawn as the
+    palette's are, and a mode type, `Sculpt terrain<raise>` and the rest.
+  - **Settled**: `js/sculpt.js` holds the group's palette side - the marks, the
+    names, the rows of cards and the flyout - and `js/environment/sculpt.js`
+    the tools, their groups and gestures, the brush and what a stroke does to a
+    field, so the terrain pipeline can read it without reading the palette.
+    Twenty-three tools are declared, each with its group, its gesture and a
+    `Sculpt terrain<id>` mode type read off that list rather than restated; one
+    is built, and the flyout and the cards draw only what is built, which is
+    the palette's own rule one level down. The `sculpt` placement type is a
+    tool, a stroke, a brush and the tool's figures: the file writes and reads
+    it, the schema names it, Select picks it by the ground it moved, the
+    gumball holds it flat, the dock steps it, and `buildEnvironment` replays
+    the strokes after every element and before anything stands on the ground,
+    in the order they were drawn.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
+  or tip) and spacing, drawn on the ground as two rings under the pointer - the
+  brush's reach and where its falloff starts - with `[` and `]` resizing it,
+  `Shift+[` and `Shift+]` stepping its strength, `Ctrl` held inverting the tool
+  and `Shift` held smoothing, as engines' landscape tools do, and a pen's
+  pressure scaling the strength where the pointer reports one
+  - The ground is sampled every 80 m, so a brush narrower than that reaches no
+    sample at full strength; the radius is held to at least one sample, and its
+    weight measured against the sampling rather than its own width.
+  - After: The sculpt tool group
+  - **Settled**: the brush is written into the stroke rather than kept beside
+    it, and its radius is in world units rather than in screen pixels - a
+    landscape brush is a size on the ground, and one that changed with the
+    camera could not be read back off a stroke. It is held to one sample of
+    the ground at its lowest, and its falloff band is the outer half of the
+    radius, floored at the sampling's own feather and then held to the half
+    `FEATHER_SHARE` leaves every region - a hold the two rings apply as well,
+    so what is drawn is what is laid. The four profiles live in
+    `js/environment/footprints.js` beside the feather, so the ground a stroke
+    moves, the outline Select traces round it and the lasso that clips it read
+    one weight. `[` and `]` step the radius and `Shift` with them the
+    strength, by the range's own step; `Ctrl` held works the tool the other
+    way and `Shift` held smooths, both read once at the press; and a pen's
+    pressure scales the strength.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Sculpt rows in the dock**: the brush's rows under the tool cards, then
+  the chosen tool's own, generated from ranges as every panel's are and gated
+  with `when`; and a stroke picked by Select showing the rows it was made with,
+  so stepping one sculpts the ground under it again
+  - After: The sculpt brush
+  - **Settled**: the panel leads with the cards in four folding groups, then a
+    `BRUSH` section of the four rows every tool shares, then the chosen tool's
+    own under its name - all generated from declared ranges through
+    `panelRows`, with the gesture put into the context so `SPACING` is gated
+    shut for a tool that has no path to space readings along. A stroke picked
+    by Select shows the same rows through `panelRanges` and `draftHolderFor`,
+    and stepping the radius or the falloff draws the swathe again rather than
+    only the figure beside it, since those two are the region's shape.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Raise and lower**: the brush lifts the ground it passes over by its
+  strength, and lowers it with `Ctrl` held - the tool the others are measured
+  against
+  - **Settled**: one line of arithmetic - a weight, a height and a strength,
+    with nothing read off the ground it is moving - lifting the ground by
+    `HEIGHT` at the middle of the brush and lowering it instead where `Ctrl`
+    was held at the press. `Ctrl` is also the key the hold that reaches Select
+    ships on, and one of the two had to give: the hold stands down with Sculpt
+    live and with no other tool, since a modifier that means two things is the
+    defect `js/reserved-keys.js` exists to prevent and the brush's meaning is
+    the more specific. `Shift` held smooths instead, from any tool, averaging
+    the ground toward its neighbours out of a copy of the heights so the
+    answer does not depend on the order the vertices are walked in.
+  - From: Interactive Build Mode `->` Sculpt Environment
