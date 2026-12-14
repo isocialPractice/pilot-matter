@@ -129,8 +129,14 @@ export const BUILD_HELP_ROWS = Object.freeze([
     },
     { id: 'reframe', label: 'Reframe',           keys: [REFRAME_KEYS] },
     { id: 'frame',   label: 'Frame the Selection', keys: [FRAME_KEYS] },
-    { id: 'undo',    label: 'Undo',               combos: UNDO_COMBOS },
-    { id: 'redo',    label: 'Redo',               combos: REDO_COMBOS },
+    // Both steps name the one thing that silences them, because `historyReady`
+    // refuses a step while an edit is in hand and the key says nothing when it
+    // is refused - the dock's dimmed `UNDO` carries `BAR_EDIT_TITLE` and is the
+    // only other place it is written. Sculpt leaves a stroke in hand at every
+    // press by design, so for that tool the caveat is the ordinary case rather
+    // than an edge of one.
+    { id: 'undo',    label: 'Undo, With No Edit in Hand', combos: UNDO_COMBOS },
+    { id: 'redo',    label: 'Redo, With No Edit in Hand', combos: REDO_COMBOS },
     { id: 'pick',    label: 'Pick a Built Element', click: SELECT_TOOL },
     { id: 'select-add',     label: 'Add to the Selection, or Take It Out', click: SELECT_TOOL, held: 'Shift' },
     { id: 'select-marquee', label: 'Select Within a Marquee', drag: SELECT_TOOL, held: 'Shift' },

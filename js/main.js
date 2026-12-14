@@ -5644,6 +5644,38 @@ class FlightSimulator {
     }
 
     /**
+     * Where each tool's key stands now, or nothing at all while the switch for
+     * them is off: a tile that named a key nothing reads would be worse than a
+     * tile that names none.
+     */
+    paletteToolKeys() {
+        const tools = builderToolKeys(this.builderSettings);
+        return tools.on ? tools.keys : {};
+    }
+
+    /**
+     * What a tile is named: the tool's own name, and the key it is chosen on
+     * after it where there is one - read from the settings rather than from the
+     * declaration, so a key moved there is a tile that says the key it is on
+     * now.
+     *
+     * It is a method rather than a line inside `drawPalette` because the
+     * group's tile is named twice: once here when the column is drawn, and
+     * again by `syncOverlays` every time the chosen tool changes. Written out
+     * twice it was written out differently, and the group was the one tile on
+     * the palette that never said its key.
+     *
+     * `keyed` is the map `drawPalette` already reads for the whole column; a
+     * caller with none of its own reads one here. It is a plain parameter
+     * rather than a default, because `methodBody` in `test/page.test.js` reads
+     * a method's parameters up to the first `)` and a call in a default is one.
+     */
+    toolTileName(id, keyed) {
+        const key = (keyed ?? this.paletteToolKeys())[id];
+        return key == null ? toolName(id) : `${toolName(id)} (${keyLabel(key)})`;
+    }
+
+    /**
      * Draws the palette's tiles: the tools that work, in the order of the
      * twelve, each a button named for its tool. Drawn once, because which tools
      * are built does not change while the page is open; which one is live is
@@ -5653,11 +5685,7 @@ class FlightSimulator {
         const palette = this.overlays.palette;
         palette.replaceChildren();
 
-        // Where each tool's key stands now, or nothing at all while the switch
-        // for them is off: a tile that named a key nothing reads would be worse
-        // than a tile that names none.
-        const tools = builderToolKeys(this.builderSettings);
-        const keyed = tools.on ? tools.keys : {};
+        const keyed = this.paletteToolKeys();
 
         // The chevrons across the head of the column, which fold the tools
         // away and bring them back: the one button on the palette that is not
@@ -5711,6 +5739,12 @@ class FlightSimulator {
                 const corner = document.createElement('span');
                 corner.className = 'tool-flyout';
                 corner.dataset.flyout = tool.id;
+                // What the wedge does, said on the wedge. It is the only part
+                // of the tile that does something other than choose the tool,
+                // and the tile's own name is the tool's - so a pointer resting
+                // on the corner reads the corner rather than reading the tile
+                // again.
+                corner.title = TOOL_FLYOUT_NAME;
                 corner.append(markImage(TOOL_FLYOUT_MARK));
                 tile.append(corner);
                 tile.addEventListener('pointerdown', (event) => this.holdPaletteGroup(event, tool.id));
@@ -5719,20 +5753,24 @@ class FlightSimulator {
                 }
             }
             // The key the tool is chosen on, beside the name, the way the gear
-            // carries its `(O)` - read from the settings rather than from the
-            // declaration, so a key moved there is a tile that says the key it
-            // is on now. A tool with no key, and the switch turned off, leave
-            // the name as it was.
-            const key = keyed[tool.id];
-            const named = key == null ? toolName(tool.id) : `${toolName(tool.id)} (${keyLabel(key)})`;
+            // carries its `(O)`. A tool with no key, and the switch turned off,
+            // leave the name as it was.
+            const named = this.toolTileName(tool.id, keyed);
             tile.setAttribute('aria-label', named);
             tile.title = `${named} - ${tool.hint}`;
             tile.addEventListener('click', (event) => {
-                // A press that landed on the corner wedge opens the group's
-                // flyout rather than choosing the tile, and a press the hold
-                // already answered chooses nothing either.
-                if (event.target.closest('[data-flyout]')) this.onPaletteFlyout(tool.id);
-                else if (!this.tileHeldOpen(tool.id)) this.onPaletteClick(tool.id);
+                // A press the hold already answered chooses nothing and opens
+                // nothing, wherever in the tile it landed - the wedge is a
+                // `span` inside the button, so a press held on the wedge is a
+                // press held on the tile and the flyout it opened must not be
+                // toggled shut by the click behind it. Asked before the branch
+                // rather than inside one, and asked once, since reading the
+                // record clears it. Otherwise a press that landed on the wedge
+                // opens the flyout and one anywhere else chooses the tile.
+                if (!this.tileHeldOpen(tool.id)) {
+                    if (event.target.closest('[data-flyout]')) this.onPaletteFlyout(tool.id);
+                    else this.onPaletteClick(tool.id);
+                }
                 // A tile clicked with the pointer gives the focus back, or the
                 // next Enter would press it again; one reached by the keyboard
                 // keeps it, which is how the keyboard works a row of buttons.
@@ -6418,14 +6456,22 @@ class FlightSimulator {
             // A group's tile shows the tool chosen under it rather than a mark
             // of its own, so the palette says what a press on it would draw
             // with - which is what makes the group read as one tool.
+            // Named for the group and the tool under it, with the key and the
+            // hint every other tile carries - `Sculpt (3): Raise and lower -
+            // Shape the ground with a brush`. The name is built from
+            // `toolTileName`, the same line `drawPalette` names a tile with, so
+            // a key moved on the builder's settings is read here too: written
+            // out separately, this was the one tile on the palette that never
+            // said the key it is on, and the only place a remapped `3` could
+            // have been seen. What the corner wedge does is said on the wedge.
             if (tile.dataset.group === SCULPT_TOOL) {
                 const chosen = buildSculptTool(this.builder);
                 const mark = tile.querySelector('img');
                 const art = sculptTileMark(chosen);
                 if (mark && art && mark.getAttribute('src') !== art) mark.setAttribute('src', art);
-                const named = `${toolName(SCULPT_TOOL)}: ${sculptToolName(chosen)}`;
+                const named = `${this.toolTileName(SCULPT_TOOL)}: ${sculptToolName(chosen)}`;
                 tile.setAttribute('aria-label', named);
-                tile.title = `${named} - ${TOOL_FLYOUT_NAME}`;
+                tile.title = `${named} - ${buildTool(SCULPT_TOOL).hint}`;
             }
         }
         this.syncFlyout(canvas);

@@ -10,7 +10,7 @@ import { GAME_MODES } from '../js/game-modes.js';
 import { reservedKeys, reservedRole } from '../js/reserved-keys.js';
 import { keyLabel } from '../js/key-bindings.js';
 import { createBuildCamera, unitsPerPixel, DEFAULT_FOV } from '../js/build-camera.js';
-import { paintStamp, PAINT_BRUSH } from '../js/build-tools.js';
+import { paintStamp, PAINT_BRUSH, toolKeys } from '../js/build-tools.js';
 import { DEFAULT_SIZE } from '../js/environment/elements.js';
 import { DEFAULT_FEATHER, FEATHER_SHARE } from '../js/environment/footprints.js';
 import { renderApiReference, PAGE } from '../tools/build-api-reference.mjs';
@@ -588,6 +588,49 @@ const MARKDOWN_CARRIES = [
     ['CHEATSHEET.md', cheatsheetDoc, 'reserved key', RESERVED_CODE],
     ['README.md',     readme,        'reserved key', RESERVED_CODE]
 ];
+
+/**
+ * The one row that enumerates every tool and its key rather than taking a row
+ * per tool, the way the generated control list does. It reads as the whole
+ * list, so a tool that joined the palette and was left out of it is a reader
+ * looking a key up where the keys are listed and not finding it - which is
+ * exactly what Sculpt's `3` was for a release, while the control list a few
+ * rows below the same table carried it.
+ *
+ * The keys are read out of the row by their markup and then held to
+ * `toolKeys()`, the keys `BUILD_TOOLS` declares, in the palette's own order -
+ * the names beside them are the documents' own wording and are not pinned. A
+ * label is one character, every key in `TOOL_KEY_POOL` being a letter or a
+ * digit, which is what tells `3` apart from the `SAVE / LOAD` marked up the
+ * same way in the same row.
+ */
+const TOOL_KEY_ROW = "A tool's own key, with no edit in hand";
+
+const LISTS_EVERY_TOOL_KEY = [
+    ['CHEATSHEET.md',        cheatsheetDoc,                       /`([^`]+)`/g],
+    ['docs/cheatsheet.html', sources.get('docs/cheatsheet.html'), /<kbd>([^<]+)<\/kbd>/g]
+];
+
+test('the row that lists every tool key lists every tool the palette gives one', () => {
+    const expected = toolKeys().map(entry => keyLabel(entry.key));
+    assert.ok(expected.length >= 15, 'there are tool keys to hold the row to');
+    assert.ok(expected.includes('3'), 'Sculpt among them, which is the one that was missing');
+
+    for (const [name, source, marked] of LISTS_EVERY_TOOL_KEY) {
+        assert.ok(source, `${name} is not where this test expects to read it`);
+
+        const at = source.indexOf(TOOL_KEY_ROW);
+        assert.notEqual(at, -1, `${name} should carry the row that lists the tool keys`);
+
+        // The row is one line in both documents - a table row in the page, a
+        // pipe table's line in the markdown - so the line is the row.
+        const end = source.indexOf('\n', at);
+        const row = source.slice(at, end === -1 ? undefined : end);
+        const keys = [...row.matchAll(marked)].map(([, key]) => key).filter(key => /^[A-Z0-9]$/.test(key));
+
+        assert.deepEqual(keys, expected, `${name} lists the tool keys as the palette gives them, in its order`);
+    }
+});
 
 test('the documents that are not pages name every reserved key too', () => {
     for (const [name, source, material, labels] of MARKDOWN_CARRIES) {

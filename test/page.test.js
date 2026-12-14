@@ -5371,10 +5371,16 @@ test('each tile carries its tool\'s mark as an image, and its name where a point
     // The key comes from the settings rather than from the declaration, so a
     // key moved there is a tile that says the key it is on now, and a tool
     // with none is named as it always was.
-    assert.match(drawn, /const tools = builderToolKeys\(this\.builderSettings\);\s*const keyed = tools\.on \? tools\.keys : \{\};/,
+    // Both are named through `toolTileName`, and that is the point of it: the
+    // group's tile is named again by `syncOverlays` and was named there with
+    // the key left off, so the one tile that could carry a remapped key was
+    // the one tile that never said it.
+    assert.match(methodBody(mainSource, 'paletteToolKeys'),
+        /const tools = builderToolKeys\(this\.builderSettings\);\s*return tools\.on \? tools\.keys : \{\};/,
         'and nothing at all while the switch for them is off');
-    assert.match(drawn, /const key = keyed\[tool\.id\];/);
-    assert.match(drawn, /const named = key == null \? toolName\(tool\.id\) : `\$\{toolName\(tool\.id\)\} \(\$\{keyLabel\(key\)\}\)`;/);
+    assert.match(drawn, /const keyed = this\.paletteToolKeys\(\);/);
+    assert.match(methodBody(mainSource, 'toolTileName'), /const key = \(keyed \?\? this\.paletteToolKeys\(\)\)\[id\];/);
+    assert.match(drawn, /const named = this\.toolTileName\(tool\.id, keyed\);/);
     assert.match(drawn, /tile\.setAttribute\('aria-label', named\);/);
     assert.match(drawn, /tile\.title = `\$\{named\} - \$\{tool\.hint\}`;/);
     const tiles = drawn.slice(drawn.indexOf('} else {'));
@@ -5680,8 +5686,11 @@ test('a group\'s tile carries the corner that opens its flyout, and answers a lo
     assert.match(draw, /for \(const name of \['pointerup', 'pointercancel', 'pointerleave'\]\) \{\s*tile\.addEventListener\(name, \(\) => this\.letPaletteGroupGo\(\)\);/);
 
     // The corner is a span inside the tile's button, so the press is told
-    // apart by where it landed rather than by a button inside a button.
-    assert.match(draw, /if \(event\.target\.closest\('\[data-flyout\]'\)\) this\.onPaletteFlyout\(tool\.id\);\s*else if \(!this\.tileHeldOpen\(tool\.id\)\) this\.onPaletteClick\(tool\.id\);/);
+    // apart by where it landed rather than by a button inside a button - and
+    // the hold is asked about ahead of that, for the whole tile. Asked only in
+    // the else, a press held on the wedge opened the flyout and the click
+    // behind it toggled the same flyout shut again.
+    assert.match(draw, /if \(!this\.tileHeldOpen\(tool\.id\)\) \{\s*if \(event\.target\.closest\('\[data-flyout\]'\)\) this\.onPaletteFlyout\(tool\.id\);\s*else this\.onPaletteClick\(tool\.id\);\s*\}/);
     assert.doesNotMatch(indexHtml, /<button[^>]*class="tool-flyout"/, 'and the sheet draws it as a span');
 
     // Asked of the tile that was held, and cleared by the asking: a hold that
@@ -5723,7 +5732,23 @@ test('the group\'s tile shows the tool chosen under it, and a card or a flyout t
     const sync = methodBody(mainSource, 'syncOverlays');
     assert.match(sync, /if \(tile\.dataset\.group === SCULPT_TOOL\) \{/);
     assert.match(sync, /const art = sculptTileMark\(chosen\);/);
-    assert.match(sync, /tile\.title = `\$\{named\} - \$\{TOOL_FLYOUT_NAME\}`;/);
+
+    // The group's name is built from the same line every other tile's is, so
+    // the key is in it: named here on its own, the group was the one tile that
+    // never said the key it is on, and a key moved on the builder's settings
+    // could not be read anywhere on the palette.
+    assert.match(sync, /const named = `\$\{this\.toolTileName\(SCULPT_TOOL\)\}: \$\{sculptToolName\(chosen\)\}`;/);
+    assert.match(sync, /tile\.title = `\$\{named\} - \$\{buildTool\(SCULPT_TOOL\)\.hint\}`;/,
+        'and the tile\'s own hint after it, as every other tile carries');
+    assert.match(methodBody(mainSource, 'toolTileName'),
+        /return key == null \? toolName\(id\) : `\$\{toolName\(id\)\} \(\$\{keyLabel\(key\)\}\)`;/);
+    assert.match(methodBody(mainSource, 'drawPalette'), /const named = this\.toolTileName\(tool\.id, keyed\);/,
+        'the one line both are named from');
+
+    // `Show the tools in this group` is the corner wedge's rather than the
+    // tile's, the wedge being the only part of the tile that does something
+    // other than choose the tool.
+    assert.match(methodBody(mainSource, 'drawPalette'), /corner\.title = TOOL_FLYOUT_NAME;/);
 
     const flyout = methodBody(mainSource, 'onFlyoutClick');
     assert.match(flyout, /if \(!chooseSculptTool\(this\.builder, id\)\) return;/);

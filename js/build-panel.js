@@ -52,7 +52,7 @@ import { modeIs } from './mode-types.js';
 import { defaultEnvironmentName, ENVIRONMENT_NAME_LIMIT } from './environment-file.js';
 import { isErase, ERASE_RANGES } from './environment/erase.js';
 import {
-    SCULPT_BRUSH, SCULPT_BRUSH_ROWS, isSculpt, sculptTool, sculptRanges, sculptGesture
+    SCULPT_BRUSH, isSculpt, sculptTool, sculptRanges, sculptGesture
 } from './environment/sculpt.js';
 import { SCULPT_HEADING, sculptGroupCards, sculptPanelRows, sculptToolName } from './sculpt.js';
 
@@ -1220,7 +1220,6 @@ function extrudeContent(state, holder, context, size) {
  * laid and nothing before it.
  */
 function sculptContent(state, holder, context) {
-    const id = buildModeTool(state);
     const chosen = buildSculptTool(state);
     const held = holder ?? { config: sculptValues(state, chosen) };
     const open = buildSculptSection(state);

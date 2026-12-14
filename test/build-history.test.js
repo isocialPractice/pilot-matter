@@ -21,6 +21,7 @@ import {
     BAR_SNAP_TITLES, BAR_STEP_TITLES, BAR_NOTHING_TITLES, BAR_EDIT_TITLE, BAR_CONFIRM_TITLE
 } from '../js/build-panel.js';
 import { SELECT_TOOL } from '../js/build-tools.js';
+import { BUILD_HELP_ROWS } from '../js/controls-help.js';
 
 const SIZE = 16000;
 
@@ -484,6 +485,34 @@ test('a step says what it does, or dimmed, which of the reasons it is dimmed for
     acceptDraft(state);
     requestLeave(state);
     assert.equal(title(DOCK_UNDO.id), BAR_CONFIRM_TITLE, 'a question on the canvas is the third reason');
+});
+
+/**
+ * The key was the one surface that said nothing. The dimmed button carries
+ * `BAR_EDIT_TITLE`, and `Ctrl+Z` under the same refusal does nothing and
+ * reports nothing - so the control list, and the three cheat sheets it is
+ * mirrored into line for line, carried the combination with no caveat on it at
+ * all. Sculpt leaves a stroke in hand at every press by design, which makes the
+ * refusal that tool's ordinary case rather than an edge of one.
+ *
+ * The rows are read here rather than in `controls-help.test.js` because the
+ * claim they are being held to is this file's: that a step really is refused
+ * while an edit is in hand.
+ */
+test('the control list names the refusal the key is silent about', () => {
+    const state = onCanvas();
+    dropMountain(state, [0, 0]);
+    chooseBuildTool(state, 'mountain');
+    dropDraft(state, { x: 2000, z: 2000 }, { size: SIZE });
+    assert.equal(canUndoBuild(state), false, 'the refusal the two rows are written for');
+    assert.equal(canRedoBuild(state), false);
+
+    for (const id of [DOCK_UNDO.id, DOCK_REDO.id]) {
+        const row = BUILD_HELP_ROWS.find(entry => entry.id === id);
+        assert.ok(row, `the builder list should carry a ${id} row`);
+        assert.match(row.label, /, With No Edit in Hand$/,
+            `the ${id} row should name what silences the key, as "${BAR_EDIT_TITLE}" does on the dock`);
+    }
 });
 
 /**

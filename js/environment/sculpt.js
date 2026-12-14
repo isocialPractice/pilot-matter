@@ -23,15 +23,21 @@
  */
 
 import { scalar, choice, resolveConfig, fieldX, fieldZ, DEFAULT_SIZE, DEFAULT_SEGMENTS } from './elements.js';
-import { footprintSampler, isFootprint, featherFor, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
+import { footprintSampler, isFootprint, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
 
 /** The type a sculpt stroke is placed as. Not in the registry, and never applied as an element. */
 export const SCULPT_TYPE = 'sculpt';
 
 /**
  * How the ground is sampled under the bundled field: one vertex every 80
- * units. The brush is measured against it rather than against its own width -
- * see `SCULPT_BRUSH` - so it is read here rather than assumed.
+ * units. It is the floor on the brush's **radius** - see `SCULPT_BRUSH` - and
+ * nothing else about the brush is measured against it: the falloff band is a
+ * share of the radius, because the region vocabulary holds every feather to
+ * half its reach and a band floored at the sampling would be clipped back to
+ * that half the moment the stroke became a region. See `sculptRings`.
+ *
+ * Read here rather than assumed, so a field sampled differently moves the
+ * figure rather than leaving an 80 written somewhere in words.
  */
 export const GROUND_STEP = DEFAULT_SIZE / DEFAULT_SEGMENTS;
 
@@ -69,7 +75,9 @@ export const SCULPT_FULL_SHARE = 1 - FEATHER_SHARE;
  *   on the ground, and a radius that changed with the camera could not be read
  *   back off a stroke at all. It is held to one sample of the ground at its
  *   lowest: narrower than that and the brush reaches no vertex at full
- *   strength, so the stroke it lays is a stroke that does nothing.
+ *   strength, so the stroke it lays is a stroke that does nothing. That is the
+ *   only figure the sampling sets - the falloff band is a share of the radius
+ *   rather than a width in cells, for the reason `sculptRings` gives.
  * - `strength` is how much of the tool's own figure a pass applies, from
  *   nothing to the whole of it. A pen's pressure scales it at the press, where
  *   the pointer reports one.
@@ -224,29 +232,30 @@ export function sculptConfig(placement) {
  * The two rings drawn on the ground under the pointer, in world units: the
  * brush's reach, and where its falloff starts.
  *
- * The band between them is three terms, in this order:
+ * The band between them is the outer `FEATHER_SHARE` of the reach and nothing
+ * else, so the inner ring stands at `SCULPT_FULL_SHARE` of it. That share is
+ * the hold the region vocabulary puts on every region's feather, past which
+ * the region has no point at full weight left at all - `feather` in
+ * `js/environment/footprints.js` applies the same half to the stroke's own
+ * footprint. **Applying it here as well as in the region is the whole point of
+ * this function**: without it the rings a pilot reads would say a 100 unit
+ * brush is all falloff while the stroke it lays is half of it at full strength,
+ * and nothing on screen would say which was true.
  *
- * 1. `SCULPT_FULL_SHARE` of the radius, which is the half the region
- *    vocabulary leaves for a feather.
- * 2. A floor of the sampling's own feather - `featherFor(GROUND_STEP)`, two
- *    cells - because two cells is the least that reads as a slope at the
- *    resolution the ground is sampled at. This is the brush's weight measured
- *    against the sampling rather than against its own width: a brush of 200
- *    units asks for a band of two cells rather than for a hundredth of itself.
- * 3. The hold `FEATHER_SHARE` puts on every region, half its reach, past which
- *    the region has no point at full weight left at all.
- *
- * The third term binds below 320 units, where the floor asks for more band than
- * the region will give. **It is applied here as well as in the region**, which
- * is the whole point of this function: without it the rings a pilot reads would
- * say a 100 unit brush is all falloff while the stroke it lays is half of it at
- * full strength, and nothing on screen would say which was true.
+ * It carries **no floor** of the sampling's own feather - `featherFor`'s two
+ * cells, 160 units - and that is settled rather than overlooked. Such a floor
+ * would be the brush's weight measured against the sampling rather than against
+ * its own width, which reads well and cannot be had: below 320 units it asks
+ * for more band than the reach has to give, and a footprint handed the wider
+ * band is clipped straight back to this half by `feather`, so the rings would
+ * draw one brush while the stroke laid another - which is the one thing this
+ * function exists to prevent. The floor was written here as a `max` whose first
+ * term was the `min`'s own ceiling, so it never widened a band at any radius;
+ * the arithmetic has gone with the claim.
  */
 export function sculptRings(radius = SCULPT_BRUSH.radius.default) {
-    const reach  = Math.max(Number(radius) || GROUND_STEP, GROUND_STEP);
-    const asked  = Math.max(reach * (1 - SCULPT_FULL_SHARE), featherFor(GROUND_STEP));
-    const band   = Math.min(asked, reach * FEATHER_SHARE);
-    return { reach, full: Math.max(reach - band, 0) };
+    const reach = Math.max(Number(radius) || GROUND_STEP, GROUND_STEP);
+    return { reach, full: reach * SCULPT_FULL_SHARE };
 }
 
 /**
@@ -351,8 +360,12 @@ export function pressedStrength(strength, { type = 'mouse', pressure = 0 } = {})
  * drawn inside - is multiplied in, so a stroke clipped at a lasso's edge moves
  * the ground only where it was allowed to.
  *
- * A stroke of a tool that is not built moves nothing, which is the same answer
- * the palette gives a tile that does not work.
+ * A stroke of a tool that is not built moves nothing **of its own**, which is
+ * the same answer the palette gives a tile that does not work. The smoothing is
+ * the exception, and it is the brush's rather than the tool's: `shift` smooths
+ * from any of the group's tools, built or not, so a stroke carrying `smooth`
+ * moves the ground whatever tool it names and only the tool's own arithmetic is
+ * held behind `BUILT_SCULPT_TOOLS`.
  *
  * Returns how many vertices it moved, which is only ever of interest to a test.
  */

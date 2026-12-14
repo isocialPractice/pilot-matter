@@ -180,13 +180,24 @@ test('the two rings are the reach and where the falloff starts, and the stroke i
     assert.equal(SCULPT_FULL_SHARE, 1 - FEATHER_SHARE);
     assert.deepEqual(sculptRings(800), { reach: 800, full: 400 });
     assert.deepEqual(sculptRings(400), { reach: 400, full: 200 });
-    // Below 320 the region's own hold binds: it leaves a feather half the
-    // reach at most, so the band is 40 at the floor rather than the two cells
-    // the sampling asks for - and the rings say so rather than saying the
-    // brush is all falloff.
-    assert.ok(featherFor(GROUND_STEP) > GROUND_STEP * FEATHER_SHARE);
     assert.deepEqual(sculptRings(GROUND_STEP), { reach: GROUND_STEP, full: GROUND_STEP / 2 });
     assert.deepEqual(sculptRings(10), sculptRings(GROUND_STEP), 'and a radius under the floor reads as the floor');
+
+    // The band is `FEATHER_SHARE` of the reach at **every** radius, and there
+    // is no floor of the sampling's own feather anywhere in it. One was written
+    // into the function and could never bind - the `max` holding it was handed
+    // the `min`'s own ceiling as its other term - so the three comments
+    // describing it read as a brush measured against the sampling while the
+    // code measured the radius alone. The two cells it asked for are wider than
+    // the hold below 320 units, which is the whole range the claim was about,
+    // so a floor put back as a live term fails here.
+    assert.ok(featherFor(GROUND_STEP) > GROUND_STEP * FEATHER_SHARE, 'the floor asked for more than the hold gives');
+    for (const radius of [GROUND_STEP, 100, 200, 319, 320, 400, 1000, 4000]) {
+        const { reach, full } = sculptRings(radius);
+        assert.equal(reach, radius, `${radius}: the reach is the radius`);
+        assert.equal(reach - full, reach * FEATHER_SHARE, `${radius}: the band is the region's own half, floored by nothing`);
+        assert.equal(full, reach * SCULPT_FULL_SHARE, `${radius}: so the inner ring is the other half`);
+    }
 
     const stamp = sculptStamp({ radius: 800, falloff: 'linear' });
     assert.deepEqual(stamp, { width: 1600, depth: 1600, corner: 800, feather: 400, profile: 'linear' });
