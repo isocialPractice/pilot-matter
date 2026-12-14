@@ -27,132 +27,63 @@ from, so its context survives being archived.
   - After: Smooth
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the sculpt group on a canvas
+### Code Review Override - the sampling's comment and the wedge's name
 
 #### Resolve Issues
 
-- [ ] **Group Tile Naming 1**: the SCULPT tile's name on a canvas drops the key
-  that chooses it and the line that says what it does
-  - **Issue**: on a canvas the tile reads `Sculpt: Raise and lower`, titled
-    `Sculpt: Raise and lower - Show the tools in this group`, while every other
-    tile reads its key and its hint - `Extrude (X) - Draw a shape and pull it
-    up`. `drawPalette` writes the key from the builder's settings so a key
-    moved there is a tile that says the key it is on now; the group branch in
-    `syncOverlays` then overwrites that `aria-label` and `title` with a name
-    carrying neither the key nor the tool's `hint`. Sculpt is the one tile that
-    never says `3`, and a key remapped on the builder's settings cannot be seen
-    anywhere on the palette. Read off the running page at 1400 x 900 by
-    `.claude/ui-ux-sculpt-group.mjs`; the rest of the tile - its white rounded
-    mark, its corner wedge, its place after EXTRUDE and its lighting on `3` -
-    all read as declared.
-  - **Goal**: keep the key and the hint when the group tile takes the chosen
-    tool's name - the label the keyed name and the tool (`Sculpt (3): Raise and
-    lower`), the title that and the tile's own hint - and leave `Show the tools
-    in this group` to the corner wedge, which is a `span` inside the button and
-    carries no name of its own today.
+- [ ] **Ring Band Floor 2**: the comment that replaced the dead floor says the
+  sampling floors the radius and nothing else, and `sculptSpacing` floors the
+  spacing with it
+  - **Issue**: the docstring on `GROUND_STEP` in `js/environment/sculpt.js:34`
+    now reads "It is the floor on the brush's **radius** - see `SCULPT_BRUSH` -
+    and nothing else about the brush is measured against it". Four functions
+    down in the same file, `sculptSpacing` ends
+    `return Math.max(step, GROUND_STEP);` - the brush's own `spacing`, a row of
+    `SCULPT_BRUSH` beside `radius`, held to one sample of the ground, which its
+    own comment states as "never less than one sample of the ground". So the
+    absolute clause is false of the file it sits in: with the default spacing
+    of a 100 unit brush the step is the sampling's 80 rather than the share
+    asked for, and a reader taking the docstring at its word would not look for
+    that. This is the same shape as the defect the item was queued for - a
+    comment stating something the code does not do - with the claim inverted,
+    and the clause is not needed by the point the comment is making, which is
+    about the falloff band.
+  - **Goal**: say what is measured against the sampling and stop there: the
+    radius is floored at one sample and so is the spacing step, and the falloff
+    band is a share of the radius for the reason `sculptRings` gives. Drop
+    "nothing else about the brush is measured against it" rather than widening
+    it, since an exhaustive claim in that docstring is what has now been wrong
+    twice. Nothing else in the file needs to move, `sculptSpacing` being the
+    behaviour the sentence should have described.
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Ring Band Floor 1**: the brush's band is never measured against the
-  sampling, because the term that would measure it cannot reach the answer
-  - **Issue**: `sculptRings` in `js/environment/sculpt.js` reads
-    `asked = Math.max(reach * (1 - SCULPT_FULL_SHARE), featherFor(GROUND_STEP))`
-    and then `band = Math.min(asked, reach * FEATHER_SHARE)`. `SCULPT_FULL_SHARE`
-    is `1 - FEATHER_SHARE`, so the first term of the `max` *is*
-    `reach * FEATHER_SHARE` and the whole expression is
-    `min(max(a, b), a)`, which is `a` for every `b`. The 160 unit floor of two
-    cells therefore never widens a band at any radius: measured at 80, 100, 200,
-    319, 320, 400, 1000 and 4000 the band is exactly `reach * FEATHER_SHARE`
-    every time (`.claude/code-review-sculpt-rings.log`). The item asked for the
-    brush's "weight measured against the sampling rather than its own width",
-    and what shipped is measured against its own width alone - a 200 unit brush
-    gets a 100 unit band where the floor would have asked for 160.
-  - **Goal**: settle which of the two the brush should have, and make the code
-    and the prose say the same thing. Either the floor is meant to bind, in
-    which case the hold it is clipped by has to give way to it below 320 units
-    and `feather()` has to let the region through at the same width, or the
-    region's hold is absolute and the floor comes out as the dead term it is.
-    Three comments describe it as live and have to follow whichever is chosen:
-    the three-term list on `sculptRings`, which says "the third term binds below
-    320 units"; the `**Settled**` note on the archived item, which says the band
-    is "floored at the sampling's own feather and then held to the half
-    `FEATHER_SHARE` leaves every region"; and the brush's own `radius` comment.
-    The release note has already been corrected in place.
+- [ ] **Group Tile Naming 2**: the wedge's name is a `title` on a `span` with no
+  role, so the group affordance is now in no surface a screen reader reads
+  - **Issue**: `Show the tools in this group` moved off the tile's `title` and
+    onto `corner.title` in `drawPalette` (`js/main.js:5747`). The corner is a
+    `span` with `data-flyout`, no `role`, no `tabindex` and - the Chromium check
+    asserts this deliberately - no `aria-label`, so it is a generic element in
+    the accessibility tree and its `title` is not announced. The tile's own
+    `title` is the description a screen reader reads after the `aria-label`
+    name, and it now ends `- Shape the ground with a brush`, while the tile
+    carries no `aria-haspopup` and no `aria-expanded` (only the fold chevron
+    has one, `js/main.js:6446`). Focus the SCULPT tile on a canvas with a
+    screen reader on: before this run the description said a group could be
+    opened, and now nothing anywhere does. The flyout's tools are still
+    reachable through the dock's group cards, so this costs the affordance
+    rather than the tools. The `**Settled**` paragraph on the archived item
+    says "the tooltip is the whole of what a name on it can be", which is what
+    needs settling: `role="button"` with an `aria-label`, or
+    `aria-haspopup="menu"` and `aria-expanded` on the tile, are both names a
+    wedge can carry.
+  - **Goal**: give the affordance one surface assistive technology reads, and
+    keep the hint the tile just gained. `aria-haspopup="menu"` on the group's
+    tile with `aria-expanded` synced beside the `aria-pressed` already written
+    in `syncOverlays` is the smaller of the two and needs no focus order
+    changed; naming the wedge itself is the other, and means `role="button"`,
+    a `tabindex` and the keyboard press that goes with them. Settle it in
+    Chromium, the accessible name and description being the page's rather than
+    Node's, and leave the pointer behaviour the four presses pinned alone.
   - From: Interactive Build Mode `->` Sculpt Environment
-
-#### Found Issues
-
-- [ ] A sculpt stroke left in hand refuses the undo key, and says so only on
-  the dock
-  - **Issue**: every sculpt stroke is left in hand by design, and
-    `historyReady` refuses a step while an edit is pending, so after sculpting
-    `Ctrl+Z` does nothing at all - three presses left three strokes standing
-    and the ground where they were (`.claude/probe-sculpt-undo-outliner.log`).
-    The dock's `UNDO` is dimmed and titled `Accept or cancel the edit first`,
-    which is the only place it is said; the key itself is silent, while
-    `CHEATSHEET.md`, `docs/cheatsheet.html`, `docs/controls/index.html` and the
-    canvas control list all carry `Ctrl+Z` with no caveat. Pressing `ACCEPT`
-    first makes the key walk each stroke back in turn, with the ground going
-    with it, and `Ctrl+Y` brings them forward again, so the history itself is
-    right.
-  - **Goal**: either let `Ctrl+Z` settle the stroke in hand and then take the
-    step, so the key reads as it is documented for the one tool that always
-    leaves an edit in hand, or say on the control list and in the three
-    cheatsheets that an edit in hand is accepted or cancelled first.
-  - From: UI/UX Override - the sculpt group on a canvas
-- [ ] A press held on the corner wedge opens the flyout and the click behind it
-  shuts it again
-  - **Issue**: the hold is answered on the tile, so a press anywhere in it -
-    the wedge included, since the wedge is a `span` inside the button - starts
-    `holdPaletteGroup` and opens the flyout at `FLYOUT_HOLD_MS`. The click that
-    follows is then routed by where it landed: `event.target.closest('[data-flyout]')`
-    is true for the wedge, so it goes to `onPaletteFlyout`, which toggles - and
-    the flyout the hold just opened is what it toggles off. `tileHeldOpen` is
-    the record that stops exactly this, and only the other branch of the `if`
-    consults it (`js/main.js:5734`). Press and hold the wedge for half a second
-    and let go: the flyout appears and vanishes. A hold on the rest of the tile
-    is right, and so is a tap on the wedge.
-  - **Goal**: ask `tileHeldOpen` in both branches, so a press the hold already
-    answered chooses nothing and opens nothing wherever in the tile it landed.
-    `test/page.test.js` pins that handler's text and has to be rewritten with
-    it; the behaviour itself is a timer and a pointer, so it is settled in
-    Chromium rather than in Node, the way the sibling defect in the same handler
-    was.
-  - From: UI/UX Override - the sculpt group on a canvas
-- [ ] The cheatsheets' list of tool keys still names fourteen, and Sculpt's `3`
-  is not among them
-  - **Issue**: the row "A tool's own key, with no edit in hand" in
-    `CHEATSHEET.md` and `docs/cheatsheet.html` enumerates every tool and its
-    key - `Q` Select through `2` SAVE / LOAD - and reads as the whole list. It
-    was not extended when Sculpt took `3`, so a reader looking Sculpt's key up
-    where the cheatsheet lists them does not find it, while the generated
-    control list a few rows below the same table does carry `3 Choose Sculpt`.
-    Nothing pins the row: the suite is green at 2,810 with the row as it is.
-  - **Goal**: add `3` Sculpt to the row in both files, in the palette's own
-    order, and pin the row against the keys `BUILD_TOOLS` declares so the next
-    tool cannot be left out of it quietly.
-  - From: UI/UX Override - the sculpt group on a canvas
-- [ ] Two names in the sculpt work are written and never read
-  - **Issue**: `js/build-panel.js` imports `SCULPT_BRUSH_ROWS` and uses it
-    nowhere - the rows are split by `sculptPanelRows` in `js/sculpt.js`, which
-    imports it for itself - and `sculptContent` opens with
-    `const id = buildModeTool(state);` and then reads `id` in no line of the
-    function.
-  - **Goal**: drop both.
-  - From: UI/UX Override - the sculpt group on a canvas
-- [ ] `applySculpt`'s own comment says an unbuilt tool moves nothing, and its
-  own test says otherwise
-  - **Issue**: the comment above `applySculpt` in `js/environment/sculpt.js`
-    reads "A stroke of a tool that is not built moves nothing, which is the
-    same answer the palette gives a tile that does not work", while the guard
-    under it is `if (!smoothing && !sculptToolBuilt(...)) return 0` - so a
-    stroke carrying `smooth: true` moves the ground whatever tool it names.
-    `test/sculpt.test.js` asserts that deliberately: "Smoothing is reached from
-    any tool, built or not, since `shift` is the brush's rather than the
-    tool's". The behaviour is the intended one; the sentence a later reader
-    meets is the wrong one.
-  - **Goal**: say both halves in the comment - that an unbuilt tool moves
-    nothing of its own, and that `shift` smooths from any of them, built or
-    not.
-  - From: UI/UX Override - the sculpt group on a canvas
 
 ## Game UI/UX
 
@@ -898,267 +829,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 497 earlier items in `TODO-archive.md`, newest last.
+> 504 earlier items in `TODO-archive.md`, newest last.
 
-- [x] The five items this run archived carry no `- **Settled**:` paragraph
-  - **Issue**: every item `## Complete` gained this run - the settings cursor,
-    the control list with no height, the two key-pool comments,
-    `strokeHolderFor` and the interrupted tool's tile - holds `**Issue**`,
-    `**Goal**` and `- From:` and nothing else, where the five above them in the
-    same section carry a nested `- **Settled**:` paragraph before their
-    `- From:` line, 5 of 5, as does the last item in `TODO-archive.md`. So the
-    section now reads half with an account of the work and half without, and
-    the half without is the newer half - a reader who goes to `## Complete` to
-    find out what was done about the cursor the pointer pulled back is told
-    only what was wrong with it. This is the third time: the 11-26-26 review
-    queued it as *the two items archived with no account of their own*,
-    11-27-26 settled it, and `TODO-archive.md:7775` is the 12-01-26 recurrence,
-    which had to be settled from a backup that had already been overwritten.
-    Five at once is the longest run of it so far, and the material to write
-    them from is all still here - the `1.0.0-alpha.1.69.1` entry in
-    `CHANGELOG.md`, `.claude/verify-69-1.log` and `.claude/mutate-69-1.log` -
-    which it will not be in a few runs' time.
-  - **Goal**: add a nested `- **Settled**:` paragraph to each of the five,
-    before its `- From:` line, saying what the work came to and what held it:
-    the pointer record in `js/menu.js` that tells a crossing from a row sliding
-    under a resting hand; the `max(120px, ...)` floor on `#build-help` with the
-    `max-height` and `overflow-y` on `#build-palette` that keep that floor
-    free; `chooseBuildTool` reading a press on the interrupted tool's tile as
-    the hold let go of; `strokeHolderFor` defaulting to `liveTool` rather than
-    the field; and the two counts corrected to 22 keys and six named keys.
-    Leave every `**Issue**` and `**Goal**` exactly as written and every box
-    checked - the items are done and it is only their record that is missing,
-    so none of them is reopened, restated or renamed. `TODO.md` is the only
-    file involved, so no version update applies.
-  - **Settled**: each of the five carries a `- **Settled**:` paragraph before
-    its `- From:` line, written from the `1.0.0-alpha.1.69.1` entry in
-    `CHANGELOG.md`, `.claude/verify-69-1.log` and `.claude/mutate-69-1.log`
-    while they were still here to be written from: the pointer record in
-    `js/menu.js` and the `mousemove` beside the `mouseenter`; the
-    `max(120px, ...)` floor on `#build-help` with the `max-height` and
-    `overflow-y` on `#build-palette` that keep it free; the two counts put
-    right at 22 keys and six named keys, with `Q` and `K` named beside the
-    four; `strokeHolderFor` defaulting to `liveTool`; and `chooseBuildTool`
-    reading a press on the interrupted tool's tile as the hold let go of. Each
-    names the mutants that caught it, and the five add up to the thirteen the
-    changelog reports. Every `**Issue**` and `**Goal**` is as it was written
-    and every box is still checked - the items were done and it was only their
-    record that was missing - so `## Complete` reads 10 of 10 with an account
-    of the work rather than 5 of 10. No version update applies: `TODO.md` is
-    the only file this item touched.
-  - From: UI/UX Override - the screens and sizes the last check left open
-- [x] The tick is below the palette's fold at 320 x 560
-  - **Issue**: To keep the collapsed hint band off the tiles,
-    `1.0.0-alpha.1.69.2` moved the narrow palette down to `top: 68px` and
-    counted its `max-height` from that lower top, so its foot lands where it
-    did. The column is therefore 48 px shorter, and 320 x 560 is short enough
-    for it to scroll. Read in Chromium on a canvas opened from `LAKESIDE`,
-    the list collapsed, the same page before and after the change: at
-    320 x 664 and 390 x 844 the column is 408 px either way and holds every
-    tile whole, but at 320 x 560 it goes from 386 px to 338 px behind 404 px
-    of content, and the plane, the tick and the `SAVE / LOAD` bar all drop
-    below the fold where before only the bar was. Nothing is unreachable -
-    the column scrolls, and all seventeen tiles pass an actionability trial
-    with the pointer landing on each - but the way out of a canvas now needs
-    a scroll on the shortest window the page is drawn for, and the tick is
-    the control the narrow and the base rules are both written around: "so
-    the way out and the `SAVE / LOAD` bar under it stay reachable however
-    short the window is". The three tests the change added pin its CSS
-    values; none of them pin how much of the column a short window leaves, so
-    the arithmetic changed under nobody's eye.
-  - **Goal**: Resolve to [the-way-out-is-below-the-fold-at-320x560.prompt.md](.claude/prompts/the-way-out-is-below-the-fold-at-320x560.prompt.md)
-  - **Settled**: the row came back out of the grid rather than out of the
-    column's top, so the band keeps the clearance it was given and the tick
-    comes back above the fold. The narrow palette is four tiles across with an
-    8 px gap rather than three with 10 px, so the thirteen tools and the tick
-    are four rows rather than five and the column is 332 px of content rather
-    than 404. At 320 x 560 it stands at 336 px inside a 338 px bound and does
-    not scroll at all: every tile is whole for the first time, the
-    `SAVE / LOAD` bar included, where before the change only the bar was below
-    the fold and after it the plane and the tick were as well. The prompt's
-    own recommendation, a column started at `top: 34px` so the hint band lies
-    over the white chevron band instead, was measured and refused - it leaves
-    12 px of the chevrons that fold the palette away and 8 px of the gear that
-    opens the builder's settings, at every narrow size and in both of the
-    list's states, so it buys the row by taking the fold and the settings off
-    a phone altogether. The width pays for it instead: the column is 264 px
-    rather than 208, so a 320 px window keeps a 36 px strip of canvas beside
-    it rather than 92 px, and the chevrons this keeps reachable fold the whole
-    column away for a pilot who wants the canvas back.
-  - From: UI/UX Override - the row the collapsed band took off the column
-- [x] The dock is 48 px shorter at 320 x 664
-  - **Issue**: the other half of the same arithmetic, at the size the item
-    above leaves alone. `1.0.0-alpha.1.69.2` moved the narrow palette to
-    `top: 68px` and cut its `max-height` by the same 48 px on the premise
-    that the column's foot would then land where it did. A clamped column
-    does end at `100vh - 154px` wherever its top is, so that premise holds at
-    320 x 560 - but a column standing inside its bound ends 48 px lower with
-    its top, and `--build-palette-bottom` is the column's measured
-    `getBoundingClientRect().bottom` (`js/main.js:6190`), which
-    `#build-dock { top: max(60vh, calc(var(--build-palette-bottom, 0px) + 10px)) }`
-    follows down. Read in Chromium on a canvas opened from `LAKESIDE`, the
-    same page with the two properties as they stand and put back -
-    `.claude/code-review-dock-room.log`: at 320 x 664 the column runs 68..476
-    against 20..428 and the dock 486..654 against 438..654, so the panel is
-    168 px rather than 216 and its scrolling fields 105 px rather than 153,
-    which is 31 % of the field area gone from the one panel every tool's
-    settings are read in. At 390 x 844 the dock's own 60vh already sits below
-    the foot and nothing moves; at 320 x 560 the column is clamped and the
-    dock is unmoved there too, which is why the item above sees only the
-    column. Nothing is unreachable - the fields scroll - so what is at stake
-    is the room, not the reach.
-  - **Goal**: settle it with the item above, in the same run and across the
-    same three rules: what the collapsed band is allowed to cover decides the
-    column's top, and the column's top is what the dock follows, so a choice
-    made for 560 px of height has to be read at 664 as well. The prompt that
-    item names now carries the dock's readings at all three sizes and the
-    before and after of each. Whatever is chosen, pin the consequence rather
-    than the CSS values: no test in `test/page.test.js` reads what the narrow
-    rules leave the dock, which is how 48 px of it went without being
-    noticed.
-  - **Settled**: the same change, read at the size this item is about. The
-    column's foot comes up from 476 to 404 because its content is a row
-    shorter, so the dock under it runs 414..654 rather than 486..654: 240 px
-    rather than 168, and 177 px of scrolling fields rather than 105 - more
-    than the 216 px and the 153 px it held before the band was given a row at
-    all. At 320 x 560 the dock is 136 px against 134, and at 390 x 844 its own
-    `60vh` is already below the foot, so nothing moves there. Nothing was
-    taken off the reservation at the column's foot: the 154 px is kept as it
-    was, and the comment now says what it actually reserves on a narrow
-    screen, which is the dock's room rather than a control list that lies over
-    this column rather than below it. The consequence is pinned rather than
-    the CSS values - a test derives the column's own height from the tiles,
-    the gap, the two bands, the padding and the border, asks whether it fits
-    the bound a 560 px window puts on it, and reads what is left under it for
-    the dock against what the dock held at each of the three sizes before.
-  - From: UI/UX Override - the row the collapsed band took off the column
-- [x] The narrow column stands whole from 558 px of height up, and three files
-  call 560 the floor
-  - **Issue**: `1.0.0-alpha.1.69.3` brings the column to 336 px against the
-    `calc(100vh - 68px - 120px - 34px)` bound, so it stands whole from 558 px
-    of window height and is clamped below that. Counted off the sheet at
-    320 x 460 - the 34 px band, four 52 px rows, the 8 px gaps between them,
-    the 34 px `SAVE / LOAD` bar and 16 px of foot padding, 332 px of content
-    behind a 238 px bound - the fourth row starts 222 px in and the fold is at
-    234, so the plane tile and the tick are cut and the bar is wholly below
-    it. That fault was there before `1.0.0-alpha.1.69.2` as well, so nothing
-    regressed. What is new is the premise: `index.html:2368`,
-    `docs/terrain.html:217` and `test/page.test.js:4876` each call 320 x 560
-    "the shortest window the page is drawn for", while the same stylesheet
-    220 lines further down carries
-    `@media (max-width: 640px) and (max-height: 479px)` under a comment
-    calling 320 x 460 "the shortest screen a phone gives" and "the shortest
-    screen of all" (`index.html:2588`, `index.html:2646`). Both sentences
-    cannot name the floor, and the one a later reader meets first is in the
-    rule they would be editing.
-  - **Goal**: settle which height is the floor and say the same thing
-    everywhere one is named. If it is 460, the column needs an answer there -
-    the grid is already four across, so the room comes from somewhere else -
-    and `SHORTEST` in the new test follows it. If it is 560, the three
-    sentences say so of the builder rather than of the page, and the
-    `max-height: 479px` block's own words are what they are measured against.
-  - **Settled**: 460 is the page's floor and 560 is this column's own, so the
-    three sentences now say what 560 is rather than what it is not. The page
-    is drawn down to 320 x 460 - what a 568 px phone leaves under Safari's own
-    bars - which the `max-height: 540px` and `max-height: 479px` blocks are
-    written against and which `CHEATSHEET.md`, `docs/cheatsheet.html` and
-    `docs/controls/index.html` each name in the same words; 560 is the
-    shortest window the column stands whole on, and 558 px of height is where
-    that starts. `index.html` says in the same breath what 460 leaves the
-    column - 238 px holding the band, three rows and twelve pixels of the
-    fourth, with the plane, the tick and the `SAVE / LOAD` bar reached by
-    scrolling rather than cut off the screen - and why the room to bring 558
-    down to 460 is not in this grid: the tiles are already at the 52 px a
-    fingertip wants, a fifth column runs the width off a 320 px window, and
-    the 98 px left to find would have to come out of the 154 px kept back
-    below, which is the dock's. The scroll that answers 460 is the base rule's
-    own, and was already held by `an open control list is never an empty bar,
-    and the palette scrolls to leave it room`. `SHORTEST` stays 560 in the
-    test, with its comment now saying which of the two floors it is.
-  - From: Code Review Override - the four-across palette's floor and its width
-- [x] Nothing reads what the column's width leaves of a 320 px window
-  - **Issue**: the change bought its row with width - the column is 264 px
-    rather than 208, leaving a 36 px strip of canvas on a 320 px window - and
-    the test it added pins only the height. Measured by mutation,
-    `.claude/code-review-four-across.log`: at
-    `grid-template-columns: repeat(5, 52px)` the derived height is still
-    336 px, so `the narrow column stands whole on the shortest window` passes,
-    while the column comes to 324 px inside the 300 px its `left: 20px` leaves
-    of a 320 px window. The only thing that fails is the literal
-    `repeat(4, 52px)` two other tests match - which is the kind of check that
-    passed through `1.0.0-alpha.1.69.2` while the column lost a row, and a run
-    widening the grid on purpose would bring those literals up to date as this
-    one did.
-  - **Goal**: give the width the consequence check the height has, in the same
-    test: derive the column's own width from the columns, the gap, the padding
-    and the border, read `left` off the base rule, and assert the two fit the
-    320 px window the narrow rules are written for, with whatever strip of
-    canvas beside it the rule means to keep.
-  - **Settled**: the derived test asks both axes now, and says so in its name -
-    `the narrow column stands whole on the shortest window, inside the
-    narrowest, and leaves the dock its room`. The width comes off the sheet the
-    way the height does - the column count, the track each column is given, the
-    gap, the padding either flank and the border - `left` is read off the base
-    rule, and the two are held to leaving a 320 px window the 36 px strip of
-    canvas the rule says it keeps there. The `padding: 0 14px 16px` shorthand is
-    read out in full rather than off its end, so the foot and the flanks are
-    separate readings. A mutation run of 6, `.claude/mutate-69-4.log`, caught
-    all 6, and 4 are mutants no earlier run had: five tiles across - the one the
-    review found the derived check missing - the tile grown back to the 60 px
-    the wide sheet draws it at with its height left alone, the column pushed
-    40 px in from the left edge, and 24 px of padding either flank. The last
-    three move no derived height at all, and of the six the derived check is the
-    only test in the file that rejects three - the left offset, the flank
-    padding and the foot padding grown past what the bound holds.
-  - From: Code Review Override - the four-across palette's floor and its width
-- [x] The gap's assertion message says the 8 px buys a column, and it buys a
-  row
-  - **Issue**: `test/page.test.js:4798` reads `gap: 8px` with "and closer
-    together, which is what makes the fourth column fit". Four columns fit
-    across at the 10 px gap too: 4 x 52 + 3 x 10 + 28 + 4 is 270 px inside the
-    300 px a 320 px window leaves. What the 8 px buys is height - at 10 px the
-    column derives to 346 px against the 338 px a 560 px window bounds it to,
-    which is the assertion that actually rejects that mutant,
-    `.claude/code-review-four-across.log`. A later reader is told the gap is a
-    width decision and would look for the room on the wrong axis.
-  - **Goal**: say in that message what the gap does, which is keep the four
-    rows inside the bound a 560 px window puts on the column.
-  - **Settled**: the message now reads "and closer together, which is what
-    keeps the four rows inside the bound a 560px window puts on the column -
-    the fourth column fits across at the 10px gap as well, and the fourth row
-    does not fit down". Both halves are measured rather than asserted: at the
-    10 px gap the column is 270 px wide inside the 300 px its `left: 20px`
-    leaves of a 320 px window, and derives to 346 px of height against the
-    338 px that window bounds it to. So a later reader is pointed at the axis
-    the room actually came off.
-  - From: Code Review Override - the four-across palette's floor and its width
-- [x] **Group Tile Naming**: **The sculpt tool group**: a SCULPT tile in the palette whose nested
-  tools open in a flyout beside it - from a mark on the tile's corner or a long
-  press, as engines' and paint programs' toolbars do - the tile showing the
-  last tool chosen; and the dock's SCULPT panel leading with the same tools as
-  icon cards in folding groups (Shape, Carve, Weather, Region), so a tool is
-  chosen from either side
-  - A new placement type, `sculpt`, of a tool, its path or region, its brush
-    and its config, replayed in the order placed after the elements the ground
-    is built from and before objects stand on it, so a building stands on the
-    sculpted ground. Every handler of placements learns it, as the skill's
-    placement list says.
-  - Each nested tool has a mark of its own under `assets/builder/`, drawn as the
-    palette's are, and a mode type, `Sculpt terrain<raise>` and the rest.
-  - **Settled**: `js/sculpt.js` holds the group's palette side - the marks, the
-    names, the rows of cards and the flyout - and `js/environment/sculpt.js`
-    the tools, their groups and gestures, the brush and what a stroke does to a
-    field, so the terrain pipeline can read it without reading the palette.
-    Twenty-three tools are declared, each with its group, its gesture and a
-    `Sculpt terrain<id>` mode type read off that list rather than restated; one
-    is built, and the flyout and the cards draw only what is built, which is
-    the palette's own rule one level down. The `sculpt` placement type is a
-    tool, a stroke, a brush and the tool's figures: the file writes and reads
-    it, the schema names it, Select picks it by the ground it moved, the
-    gumball holds it flat, the dock steps it, and `buildEnvironment` replays
-    the strokes after every element and before anything stands on the ground,
-    in the order they were drawn.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Ring Band Floor**: **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
   or tip) and spacing, drawn on the ground as two rings under the pointer - the
   brush's reach and where its falloff starts - with `[` and `]` resizing it,
@@ -1174,9 +846,11 @@ how the simulator got here rather than as a list still to be worked.
     landscape brush is a size on the ground, and one that changed with the
     camera could not be read back off a stroke. It is held to one sample of
     the ground at its lowest, and its falloff band is the outer half of the
-    radius, floored at the sampling's own feather and then held to the half
-    `FEATHER_SHARE` leaves every region - a hold the two rings apply as well,
-    so what is drawn is what is laid. The four profiles live in
+    radius - the half `FEATHER_SHARE` leaves every region, past which a region
+    has no point at full weight left at all - a hold the two rings apply as
+    well, so what is drawn is what is laid. The band carries no floor of the
+    sampling's own feather; see **Ring Band Floor 1**, which settled that one
+    cannot be had. The four profiles live in
     `js/environment/footprints.js` beside the feather, so the ground a stroke
     moves, the outline Select traces round it and the lasso that clips it read
     one weight. `[` and `]` step the radius and `Shift` with them the
@@ -1212,3 +886,201 @@ how the simulator got here rather than as a list still to be worked.
     the ground toward its neighbours out of a copy of the heights so the
     answer does not depend on the order the vertices are walked in.
   - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Group Tile Naming 1**: the SCULPT tile's name on a canvas drops the key
+  that chooses it and the line that says what it does
+  - **Issue**: on a canvas the tile reads `Sculpt: Raise and lower`, titled
+    `Sculpt: Raise and lower - Show the tools in this group`, while every other
+    tile reads its key and its hint - `Extrude (X) - Draw a shape and pull it
+    up`. `drawPalette` writes the key from the builder's settings so a key
+    moved there is a tile that says the key it is on now; the group branch in
+    `syncOverlays` then overwrites that `aria-label` and `title` with a name
+    carrying neither the key nor the tool's `hint`. Sculpt is the one tile that
+    never says `3`, and a key remapped on the builder's settings cannot be seen
+    anywhere on the palette. Read off the running page at 1400 x 900 by
+    `.claude/ui-ux-sculpt-group.mjs`; the rest of the tile - its white rounded
+    mark, its corner wedge, its place after EXTRUDE and its lighting on `3` -
+    all read as declared.
+  - **Goal**: keep the key and the hint when the group tile takes the chosen
+    tool's name - the label the keyed name and the tool (`Sculpt (3): Raise and
+    lower`), the title that and the tile's own hint - and leave `Show the tools
+    in this group` to the corner wedge, which is a `span` inside the button and
+    carries no name of its own today.
+  - **Settled**: both names are built from one method, `toolTileName`, which
+    reads the key out of the builder's settings the way `drawPalette` always
+    did - so the tile reads `Sculpt (3): Raise and lower` on its label and
+    `Sculpt (3): Raise and lower - Shape the ground with a brush` on its title,
+    the hint being what every other tile carries after its name. It was named
+    twice before, and the second naming, in `syncOverlays`, wrote the key off
+    it. `Show the tools in this group` is the corner wedge's own `title` now;
+    the wedge is a `span` whose mark is decorative and whose button carries an
+    `aria-label` of its own, so the tooltip is the whole of what a name on it
+    can be, and that is said where it is set. Read off the running page at
+    1400 x 900: `Sculpt (3)` as it ships, and `Sculpt (4)` after the key was
+    stepped on the builder's settings - the reading the old name could not give
+    at all (`.claude/verify-70-1.log`). `toolTileName` takes `keyed` as a plain
+    parameter rather than a default, because `methodBody` in
+    `test/page.test.js` reads a signature up to the first `)` and a call in a
+    default is one.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Ring Band Floor 1**: the brush's band is never measured against the
+  sampling, because the term that would measure it cannot reach the answer
+  - **Issue**: `sculptRings` in `js/environment/sculpt.js` reads
+    `asked = Math.max(reach * (1 - SCULPT_FULL_SHARE), featherFor(GROUND_STEP))`
+    and then `band = Math.min(asked, reach * FEATHER_SHARE)`. `SCULPT_FULL_SHARE`
+    is `1 - FEATHER_SHARE`, so the first term of the `max` *is*
+    `reach * FEATHER_SHARE` and the whole expression is
+    `min(max(a, b), a)`, which is `a` for every `b`. The 160 unit floor of two
+    cells therefore never widens a band at any radius: measured at 80, 100, 200,
+    319, 320, 400, 1000 and 4000 the band is exactly `reach * FEATHER_SHARE`
+    every time (`.claude/code-review-sculpt-rings.log`). The item asked for the
+    brush's "weight measured against the sampling rather than its own width",
+    and what shipped is measured against its own width alone - a 200 unit brush
+    gets a 100 unit band where the floor would have asked for 160.
+  - **Goal**: settle which of the two the brush should have, and make the code
+    and the prose say the same thing. Either the floor is meant to bind, in
+    which case the hold it is clipped by has to give way to it below 320 units
+    and `feather()` has to let the region through at the same width, or the
+    region's hold is absolute and the floor comes out as the dead term it is.
+    Three comments describe it as live and have to follow whichever is chosen:
+    the three-term list on `sculptRings`, which says "the third term binds below
+    320 units"; the `**Settled**` note on the archived item, which says the band
+    is "floored at the sampling's own feather and then held to the half
+    `FEATHER_SHARE` leaves every region"; and the brush's own `radius` comment.
+    The release note has already been corrected in place.
+  - **Settled**: the region's hold is absolute and the floor has come out.
+    `feather` holds every footprint's feather to half its reach, for a reason
+    its own comment gives at length - past that the region has no point at full
+    weight and every reader of a weight of 1 fails silently - and `sculptRings`
+    writes the stroke's feather into a footprint that `feather` then reads. So
+    a band floored at two cells could not survive becoming a region below 320
+    units: the rings would draw one brush while the stroke laid another, which
+    is the one thing applying the hold in both places exists to prevent. The
+    function is now `full: reach * SCULPT_FULL_SHARE` and nothing else, the
+    `featherFor` import with it. The three comments follow: `sculptRings` says
+    what the band is and why no floor can be had, `GROUND_STEP` says it floors
+    the radius and nothing else about the brush, and the `radius` row says the
+    same in a clause. The `**Settled**` note on the archived **Ring Band
+    Floor** is corrected in place; the roadmap item's own wording above it is
+    left as the record of what was asked. `test/sculpt.test.js` measures the
+    band at eight radii, and the mutation run makes the point of the item: a
+    floor that binds is caught, and the floor exactly as it was written is
+    missed, because a term that cannot change an answer cannot be tested
+    (`.claude/mutate-70-1.log`).
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] A sculpt stroke left in hand refuses the undo key, and says so only on
+  the dock
+  - **Issue**: every sculpt stroke is left in hand by design, and
+    `historyReady` refuses a step while an edit is pending, so after sculpting
+    `Ctrl+Z` does nothing at all - three presses left three strokes standing
+    and the ground where they were (`.claude/probe-sculpt-undo-outliner.log`).
+    The dock's `UNDO` is dimmed and titled `Accept or cancel the edit first`,
+    which is the only place it is said; the key itself is silent, while
+    `CHEATSHEET.md`, `docs/cheatsheet.html`, `docs/controls/index.html` and the
+    canvas control list all carry `Ctrl+Z` with no caveat. Pressing `ACCEPT`
+    first makes the key walk each stroke back in turn, with the ground going
+    with it, and `Ctrl+Y` brings them forward again, so the history itself is
+    right.
+  - **Goal**: either let `Ctrl+Z` settle the stroke in hand and then take the
+    step, so the key reads as it is documented for the one tool that always
+    leaves an edit in hand, or say on the control list and in the three
+    cheatsheets that an edit in hand is accepted or cancelled first.
+  - **Settled**: documented rather than changed. `historyReady` refuses a step
+    while an edit is in hand because the draft is not the world, and going back
+    under one would drop work settled neither way - that holds for every tool,
+    not only for Sculpt, and `ACCEPT` then `Ctrl+Z` already walks each stroke
+    back with the ground. What was wrong was that four surfaces said the key
+    was unconditional while a fifth, the dimmed `UNDO`, carried the caveat
+    alone. The control list's two rows read `Undo, With No Edit in Hand` and
+    `Redo, With No Edit in Hand` now, and `CHEATSHEET.md`,
+    `docs/cheatsheet.html` and `docs/controls/index.html` carry them line for
+    line as the mirroring test already holds them to. The rows are pinned in
+    `test/build-history.test.js`, beside the state that proves the refusal,
+    rather than against a string on its own.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [x] A press held on the corner wedge opens the flyout and the click behind it
+  shuts it again
+  - **Issue**: the hold is answered on the tile, so a press anywhere in it -
+    the wedge included, since the wedge is a `span` inside the button - starts
+    `holdPaletteGroup` and opens the flyout at `FLYOUT_HOLD_MS`. The click that
+    follows is then routed by where it landed: `event.target.closest('[data-flyout]')`
+    is true for the wedge, so it goes to `onPaletteFlyout`, which toggles - and
+    the flyout the hold just opened is what it toggles off. `tileHeldOpen` is
+    the record that stops exactly this, and only the other branch of the `if`
+    consults it (`js/main.js:5734`). Press and hold the wedge for half a second
+    and let go: the flyout appears and vanishes. A hold on the rest of the tile
+    is right, and so is a tap on the wedge.
+  - **Goal**: ask `tileHeldOpen` in both branches, so a press the hold already
+    answered chooses nothing and opens nothing wherever in the tile it landed.
+    `test/page.test.js` pins that handler's text and has to be rewritten with
+    it; the behaviour itself is a timer and a pointer, so it is settled in
+    Chromium rather than in Node, the way the sibling defect in the same handler
+    was.
+  - **Settled**: `tileHeldOpen` is asked once, for the whole tile, ahead of the
+    branch instead of inside one half of it - so a press the hold already
+    answered chooses nothing and opens nothing wherever in the tile it landed,
+    the wedge being a `span` inside that button. Asking once matters as much as
+    asking first: reading the record clears it, so a second reading would
+    answer false. Settled in Chromium rather than in Node, the way the sibling
+    defect in the same handler was: a 700 ms press on the wedge now leaves the
+    flyout drawn beside the tile, and a 700 ms press on the tile body, a tap on
+    the wedge either way and a tap on the tile body are all unchanged
+    (`.claude/verify-70-1.log`). `test/page.test.js` pins the new shape, and
+    the mutation run puts the one-branch form back and is caught.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [x] The cheatsheets' list of tool keys still names fourteen, and Sculpt's `3`
+  is not among them
+  - **Issue**: the row "A tool's own key, with no edit in hand" in
+    `CHEATSHEET.md` and `docs/cheatsheet.html` enumerates every tool and its
+    key - `Q` Select through `2` SAVE / LOAD - and reads as the whole list. It
+    was not extended when Sculpt took `3`, so a reader looking Sculpt's key up
+    where the cheatsheet lists them does not find it, while the generated
+    control list a few rows below the same table does carry `3 Choose Sculpt`.
+    Nothing pins the row: the suite is green at 2,810 with the row as it is.
+  - **Goal**: add `3` Sculpt to the row in both files, in the palette's own
+    order, and pin the row against the keys `BUILD_TOOLS` declares so the next
+    tool cannot be left out of it quietly.
+  - **Settled**: `` `3` Sculpt `` goes in after `` `X` Extrude `` in both files,
+    which is the palette's own order. The row is pinned in `test/site.test.js`:
+    the keys are read out of it by their markup - a backtick span in the
+    markdown, a `<kbd>` on the page - kept to the single characters that tell a
+    key apart from the `SAVE / LOAD` marked up the same way beside it, and
+    compared with `toolKeys()` in order. The names beside the keys are each
+    document's own wording and are deliberately not held. Three mutants are
+    caught: the key taken out of either file, and the row left in the palette's
+    order but out of step with it.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [x] Two names in the sculpt work are written and never read
+  - **Issue**: `js/build-panel.js` imports `SCULPT_BRUSH_ROWS` and uses it
+    nowhere - the rows are split by `sculptPanelRows` in `js/sculpt.js`, which
+    imports it for itself - and `sculptContent` opens with
+    `const id = buildModeTool(state);` and then reads `id` in no line of the
+    function.
+  - **Goal**: drop both.
+  - **Settled**: both dropped. `SCULPT_BRUSH_ROWS` leaves the import list in
+    `js/build-panel.js` - `sculptPanelRows` in `js/sculpt.js` splits the rows
+    and imports it for itself - and `sculptContent` no longer opens by reading
+    the live tool into a name no line of it used. Nothing else changed, and the
+    panel's own tests are unmoved.
+  - From: UI/UX Override - the sculpt group on a canvas
+- [x] `applySculpt`'s own comment says an unbuilt tool moves nothing, and its
+  own test says otherwise
+  - **Issue**: the comment above `applySculpt` in `js/environment/sculpt.js`
+    reads "A stroke of a tool that is not built moves nothing, which is the
+    same answer the palette gives a tile that does not work", while the guard
+    under it is `if (!smoothing && !sculptToolBuilt(...)) return 0` - so a
+    stroke carrying `smooth: true` moves the ground whatever tool it names.
+    `test/sculpt.test.js` asserts that deliberately: "Smoothing is reached from
+    any tool, built or not, since `shift` is the brush's rather than the
+    tool's". The behaviour is the intended one; the sentence a later reader
+    meets is the wrong one.
+  - **Goal**: say both halves in the comment - that an unbuilt tool moves
+    nothing of its own, and that `shift` smooths from any of them, built or
+    not.
+  - **Settled**: the comment says both halves. An unbuilt tool moves nothing
+    **of its own**, and the smoothing is the exception because it is the
+    brush's rather than the tool's - `shift` smooths from any of the group's
+    tools, built or not, so a stroke carrying `smooth` moves the ground
+    whatever tool it names and only the tool's own arithmetic sits behind
+    `BUILT_SCULPT_TOOLS`. The behaviour is untouched; it was the sentence that
+    was wrong.
+  - From: UI/UX Override - the sculpt group on a canvas

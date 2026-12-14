@@ -5,7 +5,96 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 54 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 55 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.70.1] - 2026-12-14
+
+Seven faults in the sculpt group, found the day after it shipped by the review
+and the GUI test. Six are the group's own and one is the key every tool shares:
+the history's combination is refused while an edit is in hand, Sculpt leaves
+one in hand at every press, and the only surface that said so was a dimmed
+button on the dock.
+
+### Fixed
+
+- **A press held on the corner wedge leaves its flyout open.** The hold is
+  answered on the tile, and the wedge is a `span` inside that button, so a
+  press held anywhere in the tile opened the flyout at 400 ms - and the click
+  that followed was then routed by where it had landed. On the wedge that is
+  `onPaletteFlyout`, which toggles, so the flyout the hold had just opened was
+  what it shut. The record a hold leaves is asked about for the whole tile now,
+  ahead of the branch rather than inside one half of it, and asked once, since
+  reading it clears it. A hold on the rest of the tile, a tap on the wedge and
+  a tap on the tile body are unchanged.
+- **The group's tile says the key it is on, and the corner wedge says what it
+  does.** Every tile is named `<tool> (<key>)` from the builder's settings, so
+  a key moved there is a tile that says the key it is on now - and then the
+  group's tile was named a second time, by the sync that gives it the chosen
+  tool's mark, as `Sculpt: Raise and lower` with no key in it and the wedge's
+  own words where the tile's hint goes. Sculpt was the one tile that never said
+  its `3`, and a remapped `3` could not be read anywhere on the palette. Both
+  names come from one method now: `Sculpt (3): Raise and lower`, with
+  `Shape the ground with a brush` after it in the title as every other tile
+  carries its hint, and `Show the tools in this group` left to the wedge, which
+  carried no name of its own.
+- **`Ctrl+Z` and `Ctrl+Y` are documented as the keys they are.** A step is
+  refused while an edit is in hand - the draft is not the world, so going back
+  under one would drop work that has been settled neither way - and the key
+  under that refusal does nothing and reports nothing. Sculpt leaves a stroke
+  in hand at every press by design, which makes the refusal that tool's
+  ordinary case: three presses walk nothing back. The control list and the
+  three documents it is mirrored into say
+  `Undo, With No Edit in Hand` now, which is what the dock's dimmed `UNDO` has
+  always said in its own words. `ACCEPT` and then the key walks each stroke
+  back with the ground, as it always has.
+- **The falloff band carries no floor, and the comments that said it did say
+  what the band is.** `sculptRings` asked for the wider of the region's half
+  and the sampling's own two cells, and then held that to the region's half -
+  a `max` handed the `min`'s own ceiling, so the floor could not widen a band
+  at any radius. Measured at 80, 100, 200, 319, 320, 400, 1000 and 4000 the
+  band was the region's half every time. It is settled as the half: a floor
+  below 320 units asks for more band than the reach has to give, and a
+  footprint handed the wider band is clipped straight back by `feather`, so the
+  rings would draw one brush while the stroke laid another - which is the one
+  thing those rings exist to prevent. The dead arithmetic has gone with the
+  claim, and the three comments describing a brush measured against the
+  sampling now say that the sampling floors the radius and nothing else.
+- **The one row that lists every tool key lists Sculpt's `3`.**
+  `CHEATSHEET.md` and its page enumerate the tools and their keys in a single
+  row, which reads as the whole list; it was not extended when Sculpt took `3`,
+  so a reader looking that key up where the keys are listed did not find it
+  while the generated control list a few rows below carried it. The row is held
+  to the keys `BUILD_TOOLS` declares, in the palette's order, so the next tool
+  cannot be left out of it quietly.
+- **`applySculpt`'s comment says both halves of what its guard does.** It read
+  that a stroke of an unbuilt tool moves nothing, while the guard under it lets
+  a stroke carrying `smooth` through whatever tool it names - which is the
+  intended behaviour, `Shift` being the brush's modifier rather than the
+  tool's, and what the test beside it asserts.
+- **Two names written and never read.** `js/build-panel.js` imported
+  `SCULPT_BRUSH_ROWS` and used it nowhere - `sculptPanelRows` splits the rows
+  and imports it for itself - and `sculptContent` opened by reading the live
+  tool into a name no line of it used.
+
+Held in Node by 2,812 tests, two of them new: the two history rows held to the
+refusal that silences the key, in `test/build-history.test.js` where that
+refusal is already proved, and the row listing every tool key, read out of both
+documents by its markup and compared with `toolKeys()`, in `test/site.test.js`.
+The band measured at eight radii against the region's own half went into the
+rings test `test/sculpt.test.js` already carried, which is why the count moved
+by two rather than by three. A mutation run of 10 mutants caught 9. The tenth is the
+ring band's floor put back exactly as it was written, and it is in the run to
+be missed: a term that cannot change an answer cannot be caught by a test, and
+that is the whole of what the item said.
+
+Settled in Chromium in one check on a canvas opened from BLANK CANVAS at
+1400 x 900: the group's tile read as `Sculpt (3): Raise and lower` on both its
+label and its title, and as `Sculpt (4)` after its key was stepped on the
+builder's settings and back; the wedge a `span` carrying
+`Show the tools in this group`; a 700 ms press on the wedge leaving the flyout
+drawn beside the tile, with a 700 ms press on the tile body, a tap on the wedge
+either way and a tap on the body all unchanged; and the control list's two
+history rows as the canvas draws them.
 
 ## [1.0.0-alpha.1.70.0] - 2026-12-13
 
@@ -6725,34 +6814,3 @@ spread over the panel, the list, the tilt reading and what `js/aircraft.js` does
 with the three lists it now holds. The browser was driven over the whole of it
 as well - the panel's five lists, a rebind, a refusal, the restore row, and the
 stored answer for the list surviving a reload.
-
-## [1.0.0-alpha.1.24.10] - 2026-10-14
-
-`1.0.0-alpha.1.24.9` corrected the suite count a derivation comment measured
-against, and closed its own account of that correction on an appositive that
-merged two constructions. The claim inside it was right and every number in it
-was right; the clause naming what the pair catches could not be read, and it
-renamed the pair on the way past.
-
-### Changed
-
-- **The release note's account of what the pair catches parses, and calls the
-  pair one thing.** The entry's first sentence ended "the one test that made the
-  difference is the pair of fixtures standing directly below the sentence - the
-  tests that writing the capture out is what fails", an appositive running "the
-  tests that writing the capture out fails" together with "writing the capture
-  out is what fails them", which leaves `fails` with nothing to take. The
-  appositive is gone and a relative clause carries the same claim: "the pair of
-  fixtures that writing the capture out fails, standing directly below the
-  sentence".
-  That settles the vocabulary with it. The block was called "the one test" and
-  the two halves "the tests" inside a single sentence - the one whose point is
-  that a single test moved the count - while the rest of the entry says
-  "fixture" throughout, as it does four sentences on in "fails the tightened
-  fixture only". "The one test" stays on the block, which is the single
-  `test()` at `test/page.test.js:791` holding both fixtures, and "fixtures"
-  stays on the two halves inside it. Every number is where it was: 1247, 1248,
-  and the mutation results each read as the entry already stated them.
-
-The suite is green at 1248, unchanged - the finding was in a release note, and a
-release note does not run.
