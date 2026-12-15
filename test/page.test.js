@@ -5765,6 +5765,36 @@ test('the group\'s tile shows the tool chosen under it, and a card or a flyout t
     assert.match(methodBody(mainSource, 'onPaletteClick'), /closeSculptFlyout\(this\.builder\);/);
 });
 
+test('the group says it has a popup, and says whether the popup is open', () => {
+    // The wedge is a `span` with no role, so nothing it carries is announced:
+    // `Show the tools in this group` is a pointer's hint and the tile's own
+    // description is the tool's hint, which left the group affordance in no
+    // surface assistive technology reads. The tile carries it instead.
+    const draw = methodBody(mainSource, 'drawPalette');
+    assert.match(draw, /tile\.setAttribute\('aria-haspopup', 'menu'\);/,
+        'the tile a screen reader lands on is what says a group opens from it');
+    assert.doesNotMatch(draw, /corner\.setAttribute\('role'/, 'and the wedge takes no role of its own');
+    // The tab stop itself, which a role does not make and `tabindex` does.
+    // The comment beside the popup says the group can be heard without one,
+    // so what the wedge must not take is pinned rather than left to the role:
+    // read out of the page's accessibility tree, the wedge reaches a `generic`
+    // node that is unnamed and unfocusable, and the palette's tab order holds
+    // the tiles and nothing else.
+    assert.doesNotMatch(draw, /corner\.(setAttribute\('tabindex'|tabIndex\s*=)/,
+        'and no tab stop, or the wedge becomes a second stop with nothing to announce');
+    assert.doesNotMatch(draw, /corner\.setAttribute\('aria-label'/,
+        'and no name, since the tile is what says the group opens from it');
+
+    // Kept beside the `aria-pressed` every tile carries, on the two terms the
+    // flyout is drawn on - so a flyout left open and the tools then folded away
+    // reads as shut, which is what the screen shows.
+    const sync = methodBody(mainSource, 'syncOverlays');
+    assert.match(sync, /tile\.setAttribute\('aria-expanded', String\(sculptFlyoutOpen\(this\.builder\) && !folded\)\);/);
+    assert.match(methodBody(mainSource, 'syncFlyout'),
+        /sculptFlyoutOpen\(this\.builder\)\s*&& !paletteFolded\(this\.paletteState\)/,
+        'the same two terms, so the announcement and the drawing cannot disagree');
+});
+
 test('the brush draws its two rings on the ground, and the brackets step it', () => {
     const overlay = methodBody(mainSource, 'drawBuildOverlay');
     assert.match(overlay, /if \(isSculptTool\(live\)\) \{\s*const ground = this\.pickCanvasPoint\(pointer\.x, pointer\.y\);\s*for \(const loop of brushRingLoops\(ground, sculptRings\(brush\.radius\)\)\) \{/,
