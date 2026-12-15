@@ -5736,6 +5736,15 @@ class FlightSimulator {
             // finds, the hold is the half a finger finds.
             if (tool.id === SCULPT_TOOL) {
                 tile.dataset.group = tool.id;
+                // The affordance, on the one surface assistive technology
+                // reads: the wedge is a `span` with no role, so its `title` is
+                // never announced, and the tile's own description is the
+                // tool's hint. A tile that says it has a popup is read as
+                // `menu pop-up button`, with `aria-expanded` kept beside the
+                // `aria-pressed` in `syncOverlays` saying whether the flyout
+                // is drawn - so the group can be heard to be a group, and
+                // heard to be open, without a tab stop on the wedge.
+                tile.setAttribute('aria-haspopup', 'menu');
                 const corner = document.createElement('span');
                 corner.className = 'tool-flyout';
                 corner.dataset.flyout = tool.id;
@@ -6472,6 +6481,12 @@ class FlightSimulator {
                 const named = `${this.toolTileName(SCULPT_TOOL)}: ${sculptToolName(chosen)}`;
                 tile.setAttribute('aria-label', named);
                 tile.title = `${named} - ${buildTool(SCULPT_TOOL).hint}`;
+                // Whether the group is open, said where the popup was declared
+                // in `drawPalette`. The same two terms the flyout is drawn on,
+                // so what is announced is what is on the screen rather than
+                // what the session is holding: a flyout left open and the
+                // tools then folded away is shut as far as both are concerned.
+                tile.setAttribute('aria-expanded', String(sculptFlyoutOpen(this.builder) && !folded));
             }
         }
         this.syncFlyout(canvas);

@@ -30,11 +30,13 @@ export const SCULPT_TYPE = 'sculpt';
 
 /**
  * How the ground is sampled under the bundled field: one vertex every 80
- * units. It is the floor on the brush's **radius** - see `SCULPT_BRUSH` - and
- * nothing else about the brush is measured against it: the falloff band is a
- * share of the radius, because the region vocabulary holds every feather to
- * half its reach and a band floored at the sampling would be clipped back to
- * that half the moment the stroke became a region. See `sculptRings`.
+ * units. Two rows of `SCULPT_BRUSH` are floored at it - the **radius**, under
+ * which the brush reaches no vertex at full strength, and the step
+ * `sculptSpacing` walks a path in, under which a reading costs a ray cast and
+ * moves the stroke's region by less than a vertex. The falloff band is not: it
+ * is a share of the radius, because the region vocabulary holds every feather
+ * to half its reach and a band floored at the sampling would be clipped back
+ * to that half the moment the stroke became a region. See `sculptRings`.
  *
  * Read here rather than assumed, so a field sampled differently moves the
  * figure rather than leaving an 80 written somewhere in words.
@@ -75,9 +77,10 @@ export const SCULPT_FULL_SHARE = 1 - FEATHER_SHARE;
  *   on the ground, and a radius that changed with the camera could not be read
  *   back off a stroke at all. It is held to one sample of the ground at its
  *   lowest: narrower than that and the brush reaches no vertex at full
- *   strength, so the stroke it lays is a stroke that does nothing. That is the
- *   only figure the sampling sets - the falloff band is a share of the radius
- *   rather than a width in cells, for the reason `sculptRings` gives.
+ *   strength, so the stroke it lays is a stroke that does nothing. The falloff
+ *   band carries no such floor - it is a share of the radius rather than a
+ *   width in cells, for the reason `sculptRings` gives - while `spacing` is
+ *   floored at the sampling as the radius is, by `sculptSpacing`.
  * - `strength` is how much of the tool's own figure a pass applies, from
  *   nothing to the whole of it. A pen's pressure scales it at the press, where
  *   the pointer reports one.

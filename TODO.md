@@ -27,64 +27,6 @@ from, so its context survives being archived.
   - After: Smooth
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### Code Review Override - the sampling's comment and the wedge's name
-
-#### Resolve Issues
-
-- [ ] **Ring Band Floor 2**: the comment that replaced the dead floor says the
-  sampling floors the radius and nothing else, and `sculptSpacing` floors the
-  spacing with it
-  - **Issue**: the docstring on `GROUND_STEP` in `js/environment/sculpt.js:34`
-    now reads "It is the floor on the brush's **radius** - see `SCULPT_BRUSH` -
-    and nothing else about the brush is measured against it". Four functions
-    down in the same file, `sculptSpacing` ends
-    `return Math.max(step, GROUND_STEP);` - the brush's own `spacing`, a row of
-    `SCULPT_BRUSH` beside `radius`, held to one sample of the ground, which its
-    own comment states as "never less than one sample of the ground". So the
-    absolute clause is false of the file it sits in: with the default spacing
-    of a 100 unit brush the step is the sampling's 80 rather than the share
-    asked for, and a reader taking the docstring at its word would not look for
-    that. This is the same shape as the defect the item was queued for - a
-    comment stating something the code does not do - with the claim inverted,
-    and the clause is not needed by the point the comment is making, which is
-    about the falloff band.
-  - **Goal**: say what is measured against the sampling and stop there: the
-    radius is floored at one sample and so is the spacing step, and the falloff
-    band is a share of the radius for the reason `sculptRings` gives. Drop
-    "nothing else about the brush is measured against it" rather than widening
-    it, since an exhaustive claim in that docstring is what has now been wrong
-    twice. Nothing else in the file needs to move, `sculptSpacing` being the
-    behaviour the sentence should have described.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Group Tile Naming 2**: the wedge's name is a `title` on a `span` with no
-  role, so the group affordance is now in no surface a screen reader reads
-  - **Issue**: `Show the tools in this group` moved off the tile's `title` and
-    onto `corner.title` in `drawPalette` (`js/main.js:5747`). The corner is a
-    `span` with `data-flyout`, no `role`, no `tabindex` and - the Chromium check
-    asserts this deliberately - no `aria-label`, so it is a generic element in
-    the accessibility tree and its `title` is not announced. The tile's own
-    `title` is the description a screen reader reads after the `aria-label`
-    name, and it now ends `- Shape the ground with a brush`, while the tile
-    carries no `aria-haspopup` and no `aria-expanded` (only the fold chevron
-    has one, `js/main.js:6446`). Focus the SCULPT tile on a canvas with a
-    screen reader on: before this run the description said a group could be
-    opened, and now nothing anywhere does. The flyout's tools are still
-    reachable through the dock's group cards, so this costs the affordance
-    rather than the tools. The `**Settled**` paragraph on the archived item
-    says "the tooltip is the whole of what a name on it can be", which is what
-    needs settling: `role="button"` with an `aria-label`, or
-    `aria-haspopup="menu"` and `aria-expanded` on the tile, are both names a
-    wedge can carry.
-  - **Goal**: give the affordance one surface assistive technology reads, and
-    keep the hint the tile just gained. `aria-haspopup="menu"` on the group's
-    tile with `aria-expanded` synced beside the `aria-pressed` already written
-    in `syncOverlays` is the smaller of the two and needs no focus order
-    changed; naming the wedge itself is the other, and means `role="button"`,
-    a `tabindex` and the keyboard press that goes with them. Settle it in
-    Chromium, the accessible name and description being the page's rather than
-    Node's, and leave the pointer behaviour the four presses pinned alone.
-  - From: Interactive Build Mode `->` Sculpt Environment
-
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -446,6 +388,17 @@ a gesture of their own with them.
   elsewhere, turned, or mirrored across a line, as engines' region tools do
   - After: Duplicate, copy and paste, under Editor Workflow, whose keys it
     shares
+- [ ] **The flyout is the menu its tile says it is**: `#build-flyout` is a
+  `role="group"` of toggle buttons, while the tile that opens it carries
+  `aria-haspopup="menu"` from 12.15.2026 - so a reader told a menu opens finds
+  a group. Make the flyout a menu in full: `role="menu"`, `menuitemradio`
+  tools in place of the pressed buttons, arrow keys and `Home`/`End` walking
+  it, `Escape` shutting it back to the tile, and the focus moved into it when
+  it opens and returned when it closes
+  - The tile's half is done and is what this is measured against; nothing
+    about the pointer presses or the dock's group cards changes. Settle it in
+    Chromium from the page's own accessibility tree, as the tile's half was
+    (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
 
 ### Starter Worlds
 
@@ -829,49 +782,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 504 earlier items in `TODO-archive.md`, newest last.
+> 506 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Ring Band Floor**: **The sculpt brush**: radius, strength, falloff (smooth, linear, sphere
-  or tip) and spacing, drawn on the ground as two rings under the pointer - the
-  brush's reach and where its falloff starts - with `[` and `]` resizing it,
-  `Shift+[` and `Shift+]` stepping its strength, `Ctrl` held inverting the tool
-  and `Shift` held smoothing, as engines' landscape tools do, and a pen's
-  pressure scaling the strength where the pointer reports one
-  - The ground is sampled every 80 m, so a brush narrower than that reaches no
-    sample at full strength; the radius is held to at least one sample, and its
-    weight measured against the sampling rather than its own width.
-  - After: The sculpt tool group
-  - **Settled**: the brush is written into the stroke rather than kept beside
-    it, and its radius is in world units rather than in screen pixels - a
-    landscape brush is a size on the ground, and one that changed with the
-    camera could not be read back off a stroke. It is held to one sample of
-    the ground at its lowest, and its falloff band is the outer half of the
-    radius - the half `FEATHER_SHARE` leaves every region, past which a region
-    has no point at full weight left at all - a hold the two rings apply as
-    well, so what is drawn is what is laid. The band carries no floor of the
-    sampling's own feather; see **Ring Band Floor 1**, which settled that one
-    cannot be had. The four profiles live in
-    `js/environment/footprints.js` beside the feather, so the ground a stroke
-    moves, the outline Select traces round it and the lasso that clips it read
-    one weight. `[` and `]` step the radius and `Shift` with them the
-    strength, by the range's own step; `Ctrl` held works the tool the other
-    way and `Shift` held smooths, both read once at the press; and a pen's
-    pressure scales the strength.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Sculpt rows in the dock**: the brush's rows under the tool cards, then
-  the chosen tool's own, generated from ranges as every panel's are and gated
-  with `when`; and a stroke picked by Select showing the rows it was made with,
-  so stepping one sculpts the ground under it again
-  - After: The sculpt brush
-  - **Settled**: the panel leads with the cards in four folding groups, then a
-    `BRUSH` section of the four rows every tool shares, then the chosen tool's
-    own under its name - all generated from declared ranges through
-    `panelRows`, with the gesture put into the context so `SPACING` is gated
-    shut for a tool that has no path to space readings along. A stroke picked
-    by Select shows the same rows through `panelRanges` and `draftHolderFor`,
-    and stepping the radius or the falloff draws the swathe again rather than
-    only the figure beside it, since those two are the region's shape.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Raise and lower**: the brush lifts the ground it passes over by its
   strength, and lowers it with `Ctrl` held - the tool the others are measured
   against
@@ -1084,3 +996,91 @@ how the simulator got here rather than as a list still to be worked.
     `BUILT_SCULPT_TOOLS`. The behaviour is untouched; it was the sentence that
     was wrong.
   - From: UI/UX Override - the sculpt group on a canvas
+- [x] **Ring Band Floor 2**: the comment that replaced the dead floor says the
+  sampling floors the radius and nothing else, and `sculptSpacing` floors the
+  spacing with it
+  - **Issue**: the docstring on `GROUND_STEP` in `js/environment/sculpt.js:34`
+    now reads "It is the floor on the brush's **radius** - see `SCULPT_BRUSH` -
+    and nothing else about the brush is measured against it". Four functions
+    down in the same file, `sculptSpacing` ends
+    `return Math.max(step, GROUND_STEP);` - the brush's own `spacing`, a row of
+    `SCULPT_BRUSH` beside `radius`, held to one sample of the ground, which its
+    own comment states as "never less than one sample of the ground". So the
+    absolute clause is false of the file it sits in: with the default spacing
+    of a 100 unit brush the step is the sampling's 80 rather than the share
+    asked for, and a reader taking the docstring at its word would not look for
+    that. This is the same shape as the defect the item was queued for - a
+    comment stating something the code does not do - with the claim inverted,
+    and the clause is not needed by the point the comment is making, which is
+    about the falloff band.
+  - **Goal**: say what is measured against the sampling and stop there: the
+    radius is floored at one sample and so is the spacing step, and the falloff
+    band is a share of the radius for the reason `sculptRings` gives. Drop
+    "nothing else about the brush is measured against it" rather than widening
+    it, since an exhaustive claim in that docstring is what has now been wrong
+    twice. Nothing else in the file needs to move, `sculptSpacing` being the
+    behaviour the sentence should have described.
+  - **Settled**: the docstring names both floors and claims nothing beyond
+    them. `GROUND_STEP` now reads that two rows of `SCULPT_BRUSH` are floored
+    at the sampling - the radius, under which the brush reaches no vertex at
+    full strength, and the step `sculptSpacing` walks a path in - and that the
+    falloff band is not, with the reason `sculptRings` gives. No arithmetic
+    moved: `sculptSpacing` was already the behaviour the sentence should have
+    described. **One line beyond the item was changed, deliberately.** The
+    `radius` row of `SCULPT_BRUSH` ended "That is the only figure the sampling
+    sets", which is the same exhaustive claim in the same file, false in the
+    same way, and the archived **Ring Band Floor**'s own settle note records
+    the two as a pair; leaving it would have queued this item a third time.
+    The 1.0.0-alpha.1.70.1 release note carried the clause as well and is
+    corrected in place, as 1.70.1 corrected 1.70.0's. `test/sculpt.test.js`
+    measures both floors and reads both sentences out of the module's source,
+    a comment being reachable no other way, and the mutation run puts each
+    wrong wording back by hand (`.claude/mutate-70-2.log`).
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Group Tile Naming 2**: the wedge's name is a `title` on a `span` with no
+  role, so the group affordance is now in no surface a screen reader reads
+  - **Issue**: `Show the tools in this group` moved off the tile's `title` and
+    onto `corner.title` in `drawPalette` (`js/main.js:5747`). The corner is a
+    `span` with `data-flyout`, no `role`, no `tabindex` and - the Chromium check
+    asserts this deliberately - no `aria-label`, so it is a generic element in
+    the accessibility tree and its `title` is not announced. The tile's own
+    `title` is the description a screen reader reads after the `aria-label`
+    name, and it now ends `- Shape the ground with a brush`, while the tile
+    carries no `aria-haspopup` and no `aria-expanded` (only the fold chevron
+    has one, `js/main.js:6446`). Focus the SCULPT tile on a canvas with a
+    screen reader on: before this run the description said a group could be
+    opened, and now nothing anywhere does. The flyout's tools are still
+    reachable through the dock's group cards, so this costs the affordance
+    rather than the tools. The `**Settled**` paragraph on the archived item
+    says "the tooltip is the whole of what a name on it can be", which is what
+    needs settling: `role="button"` with an `aria-label`, or
+    `aria-haspopup="menu"` and `aria-expanded` on the tile, are both names a
+    wedge can carry.
+  - **Goal**: give the affordance one surface assistive technology reads, and
+    keep the hint the tile just gained. `aria-haspopup="menu"` on the group's
+    tile with `aria-expanded` synced beside the `aria-pressed` already written
+    in `syncOverlays` is the smaller of the two and needs no focus order
+    changed; naming the wedge itself is the other, and means `role="button"`,
+    a `tabindex` and the keyboard press that goes with them. Settle it in
+    Chromium, the accessible name and description being the page's rather than
+    Node's, and leave the pointer behaviour the four presses pinned alone.
+  - **Settled**: the smaller of the two, as the goal ranked them.
+    `drawPalette` writes `aria-haspopup="menu"` on the group's tile, and
+    `syncOverlays` writes `aria-expanded` beside the `aria-pressed` it already
+    writes - on `sculptFlyoutOpen(this.builder) && !folded`, the same two terms
+    `syncFlyout` draws the flyout on, so a flyout left open and the tools then
+    folded away is announced shut rather than open behind a hidden column. The
+    wedge is untouched: still a `span`, no role, no `tabindex`, no
+    `aria-label`, keeping the pointer hint it gained in 1.70.1, so the four
+    presses pinned in `test/page.test.js` are unchanged. The Chromium check
+    read the tree itself over CDP rather than the attributes
+    (`.claude/ui-ux-verify-70-2.log`): the tile is a `button` named
+    `Sculpt (3): Raise and lower` with `hasPopup: menu`, and the wedge's words
+    reach only an unnamed `generic` node - which confirms the item's premise
+    rather than assuming it. **What was not taken**: the flyout stays
+    `role="group"`, so a reader told "menu" finds a group of toggle buttons.
+    Making it a true `role="menu"` means `menuitemradio` children, arrow-key
+    navigation and the loss of `aria-pressed` on each tool, which is the
+    larger change the goal set aside and is worth queueing on its own merits
+    rather than smuggling in here.
+  - From: Interactive Build Mode `->` Sculpt Environment
