@@ -43,6 +43,15 @@ import { footprintWeight, FEATHER_PROFILES, FEATHER_SHARE, featherProfile, feath
 import { placementReach } from '../js/build-select.js';
 import { gumballKind, GUMBALL_FLAT } from '../js/gumball.js';
 import { readEnvironmentDocument, environmentDocument, placementTypes, ENVIRONMENT_FORMAT, ENVIRONMENT_VERSION } from '../js/environment-file.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * The module read as text, for the comments that say which of the brush's
+ * figures the sampling floors. What a comment claims is not reachable from the
+ * exports, and that claim has been wrong twice.
+ */
+const sculptSource = readFileSync(fileURLToPath(new URL('../js/environment/sculpt.js', import.meta.url)), 'utf8');
 
 /** A canvas opened the way the builder opens one, with Sculpt live. */
 function onCanvas(tool = SCULPT_TOOL) {
@@ -174,6 +183,27 @@ test('SPACING is gated on the gesture, since a click has no path to space readin
     assert.equal(sculptSpacing({ radius: 800, spacing: 0.25 }), 200);
     assert.equal(sculptSpacing({ radius: 160, spacing: 0.05 }), GROUND_STEP, 'never less than a sample of the ground');
     assert.equal(sculptSpacing({ radius: 800 }), 200, 'the declaration fills in for a brush that names none');
+});
+
+test('the sampling floors two of the brush\'s rows, and both comments about it name both', () => {
+    // The radius and the spacing step, measured: a brush under a sample reads
+    // as a sample, and a step under one is walked a sample at a time.
+    assert.equal(sculptConfig({ tool: 'raise', config: { radius: 1 } }).radius, GROUND_STEP);
+    assert.equal(sculptSpacing({ radius: GROUND_STEP, spacing: 0.25 }), GROUND_STEP);
+    assert.equal(sculptSpacing({ radius: 100, spacing: 0.25 }), GROUND_STEP, 'the default spacing of a 100 unit brush');
+    const narrow = sculptRings(GROUND_STEP);
+    assert.ok(narrow.reach - narrow.full < GROUND_STEP,
+        'while the band is a share of the radius and may be narrower than a sample, being floored by nothing');
+
+    // An exhaustive claim in those comments has now been wrong twice - first
+    // that the band was floored at the sampling, then that the radius was the
+    // only figure that was. Both sentences name the two rows that are floored
+    // and claim nothing about the rest of the brush.
+    assert.doesNotMatch(sculptSource, /nothing else about the brush is measured against it/,
+        'the first wording, which `sculptSpacing` contradicts further down');
+    assert.doesNotMatch(sculptSource, /only figure the sampling sets/, 'and the same claim in the `radius` row');
+    const docstring = sculptSource.slice(0, sculptSource.indexOf('export const GROUND_STEP'));
+    assert.match(docstring, /sculptSpacing/, 'the step is named where the figure is declared');
 });
 
 test('the two rings are the reach and where the falloff starts, and the stroke is laid between them', () => {
