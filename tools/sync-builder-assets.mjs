@@ -105,6 +105,8 @@ export const BUILDER_DRAWN = Object.freeze([
     'builder-settings.svg',
     'sculpt.svg',
     'sculpt-raise.svg',
+    'sculpt-smooth.svg',
+    'sculpt-flatten.svg',
     'tool-flyout.svg'
 ]);
 

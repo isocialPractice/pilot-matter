@@ -24,7 +24,7 @@ import {
     buildModeDrawing, buildModeTool, draftPending, buildDraft, builtPlacements,
     buildSculptTool, buildSculptSection, sculptValues,
     pickedIndex, worldPlacements, selectionLive, buildLassoTool, lassoValues, strokeValues, buildRunwayTemplate,
-    brushIsDefault, eyeDropperArmed, buildExtrudeTool, extrudeValues, extrudeStage, extrudeReady, extrudeSurface,
+    brushIsDefault, eyeDropperArmed, levelPickArmed, buildExtrudeTool, extrudeValues, extrudeStage, extrudeReady, extrudeSurface,
     saveName, fileStatus, buildStartPoint, buildPlane, buildCityPrefab, buildCitySection,
     assetLibrary, assetStep, chosenLibraryAsset, starterWorlds, chosenStarterWorld,
     canUndoBuild, canRedoBuild, buildSnap, placementSelectable, confirmOpen, editPending, selectHeld, liveTool,
@@ -52,9 +52,9 @@ import { modeIs } from './mode-types.js';
 import { defaultEnvironmentName, ENVIRONMENT_NAME_LIMIT } from './environment-file.js';
 import { isErase, ERASE_RANGES } from './environment/erase.js';
 import {
-    SCULPT_BRUSH, isSculpt, sculptTool, sculptRanges, sculptGesture
+    SCULPT_BRUSH, FLATTEN_TOOL, isSculpt, sculptTool, sculptRanges, sculptGesture
 } from './environment/sculpt.js';
-import { SCULPT_HEADING, sculptGroupCards, sculptPanelRows, sculptToolName } from './sculpt.js';
+import { SCULPT_HEADING, sculptGroupCards, sculptPanelRows, sculptToolName, levelPickAction } from './sculpt.js';
 
 /** The palette's lasso tile, whose panel is its own ten tools rather than an element's ranges. */
 const LASSO_TOOL = 'lasso';
@@ -1238,6 +1238,12 @@ function sculptContent(state, holder, context) {
         sections.push(dockSection(SCULPT_TOOL_SECTION, DOCK_SCULPT, sculptToolName(chosen).toUpperCase(), own, held, ctx));
     }
 
+    // Flatten's level taken off the ground, offered whichever row its level
+    // comes from: picking is how a pilot gets to the figure, so an answer shown
+    // only once the figure was chosen would be an answer nobody could reach.
+    const actions = chosen === FLATTEN_TOOL ? [levelPickAction(levelPickArmed(state))] : [];
+    if (draftPending(state)) actions.push(DOCK_ACCEPT, DOCK_CANCEL);
+
     return {
         kind: DOCK_SCULPT,
         heading: SCULPT_HEADING,
@@ -1245,7 +1251,7 @@ function sculptContent(state, holder, context) {
         holder: held,
         rows: [],
         nudges: [],
-        actions: draftPending(state) ? [DOCK_ACCEPT, DOCK_CANCEL] : [],
+        actions,
         sections
     };
 }

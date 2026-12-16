@@ -112,7 +112,9 @@ test('the copy step\'s list and the repository agree', () => {
 });
 
 test('a mark drawn here rather than copied is tracked, named by the code, and never on the copy\'s list', () => {
-    assert.deepEqual(BUILDER_DRAWN, ['builder-settings.svg', 'sculpt.svg', 'sculpt-raise.svg', 'tool-flyout.svg']);
+    assert.deepEqual(BUILDER_DRAWN, [
+        'builder-settings.svg', 'sculpt.svg', 'sculpt-raise.svg', 'sculpt-smooth.svg', 'sculpt-flatten.svg', 'tool-flyout.svg'
+    ]);
     for (const name of BUILDER_DRAWN) {
         assert.ok(tracked.has(`${TARGET}/${name}`), `${name} is tracked`);
         assert.ok(!(name in BUILDER_ASSETS), `${name} is not on the list a sync would copy over it`);

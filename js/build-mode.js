@@ -44,8 +44,8 @@ import {
 import { isPlaneId } from './planes.js';
 import { isErase, eraseConfig } from './environment/erase.js';
 import {
-    SCULPT_TYPE, SCULPT_GROUPS, DEFAULT_SCULPT_TOOL, isSculpt, sculptTool, sculptToolBuilt, sculptRanges,
-    sculptConfig, sculptStroke, reshapeSculpt, pressedStrength
+    SCULPT_TYPE, SCULPT_GROUPS, DEFAULT_SCULPT_TOOL, FLATTEN_TOOL, isSculpt, sculptTool, sculptToolBuilt,
+    sculptRanges, sculptConfig, sculptStroke, reshapeSculpt, pressedStrength
 } from './environment/sculpt.js';
 import {
     footprintWeight, isFootprint, combineFootprints, placeFootprint, addToPlaced
@@ -231,9 +231,10 @@ export function createBuildState() {
         // the plane are, so they are the session's rather than placements, and
         // kept and saved with it.
         conditions: {},
-        // While an eye dropper is armed, what it fills: true for Free Paint's
-        // brush, or the name of the colour an extrusion's surface is painted;
-        // the next click on the ground takes the colour there for it.
+        // While a picker is armed, what it fills: true for Free Paint's brush,
+        // the name of the colour an extrusion's surface is painted, or
+        // `LEVEL_PICK` for the height Flatten levels to; the next click on the
+        // ground takes what is there for it.
         dropper: false,
         // Where the popup a right click on the selection opens stands, as the
         // screen point it was opened at, and null while it is shut.
@@ -1838,21 +1839,48 @@ export function brushIsDefault(state) {
 
 // --- The eye dropper ------------------------------------------------------------
 
-/** True where an eye dropper can be armed: Free Paint, and an extrusion at its surfaces. */
-function dropperOffered(state) {
-    return isPaintTool(buildModeTool(state)) || (extrudeStage(state) === EXTRUDE_SURFACES && extrudeDraft(state));
+/**
+ * What an armed picker fills when what it takes off the ground is a height
+ * rather than a colour: Flatten's level.
+ *
+ * It shares `state.dropper` with the two colour pickers, and that is the point
+ * rather than a saving. The slot already means "a picker is armed and this is
+ * what it fills", and everything built on that meaning - the cell cursor, the
+ * brush rings standing down, Escape putting it down before it asks about
+ * leaving, every reset that clears it when a canvas opens or a tool changes -
+ * is about the arming and not about colour. A second flag beside it would have
+ * to be taught each of those again, and the first one forgotten is a picker
+ * left armed on a canvas that has gone.
+ */
+export const LEVEL_PICK = 'level';
+
+/** True where Flatten's level can be picked off the ground: the tool live on a canvas, and built. */
+function levelPickOffered(state) {
+    return isSculptTool(buildModeTool(state)) && state?.sculptTool === FLATTEN_TOOL && sculptToolBuilt(FLATTEN_TOOL);
 }
 
-/** True while an eye dropper is armed, so a click on the ground takes a colour rather than doing what the tool does. */
+/** True where a picker can be armed: Free Paint, an extrusion at its surfaces, and Flatten's level. */
+function dropperOffered(state) {
+    return isPaintTool(buildModeTool(state))
+        || (extrudeStage(state) === EXTRUDE_SURFACES && extrudeDraft(state))
+        || levelPickOffered(state);
+}
+
+/** True while a picker is armed, so a click on the ground takes what is there rather than doing what the tool does. */
 export function eyeDropperArmed(state) {
     return Boolean(state?.dropper) && dropperOffered(state) && !confirmOpen(state);
 }
 
+/** True while the armed picker is Flatten's, which takes a height rather than a colour. */
+export function levelPickArmed(state) {
+    return eyeDropperArmed(state) && state.dropper === LEVEL_PICK;
+}
+
 /**
- * An eye dropper pressed: armed, or with it armed, put down again. Free
- * Paint's fills the brush; an extrusion's surfaces' fills the colour `name`
- * - `topColor` or `wallColor`, the row it was pressed on. Refused anywhere
- * else. Returns whether it is armed.
+ * A picker pressed: armed, or with it armed, put down again. Free Paint's
+ * fills the brush; an extrusion's surfaces' fills the colour `name` -
+ * `topColor` or `wallColor`, the row it was pressed on; Flatten's fills its
+ * level. Refused anywhere else. Returns whether it is armed.
  */
 export function toggleEyeDropper(state, name = null) {
     if (!dropperOffered(state) || confirmOpen(state)) return false;
@@ -1860,13 +1888,13 @@ export function toggleEyeDropper(state, name = null) {
         state.dropper = false;
         return false;
     }
-    state.dropper = isPaintTool(buildModeTool(state))
-        ? true
-        : Object.values(EXTRUDE_SURFACES_DECLARED).includes(name) ? name : 'topColor';
+    if (isPaintTool(buildModeTool(state))) state.dropper = true;
+    else if (levelPickOffered(state)) state.dropper = LEVEL_PICK;
+    else state.dropper = Object.values(EXTRUDE_SURFACES_DECLARED).includes(name) ? name : 'topColor';
     return true;
 }
 
-/** Puts the eye dropper down without taking anything. Returns true when it was armed. */
+/** Puts the picker down without taking anything. Returns true when it was armed. */
 export function dropEyeDropper(state) {
     const armed = eyeDropperArmed(state);
     if (state) state.dropper = false;
@@ -1879,15 +1907,43 @@ export function dropEyeDropper(state) {
  * is - or the extrusion's surface's, and the dropper put down. Refused while
  * it is not armed and for anything that is not a colour. Returns true when
  * the colour was taken.
+ *
+ * Refused as well while the armed picker is Flatten's, which fills a height:
+ * the slot holds a name there as a surface's does, and writing a colour into it
+ * would put three numbers where a level belongs.
  */
 export function takeEyeDropperColor(state, rgb) {
-    if (!eyeDropperArmed(state)) return false;
+    if (!eyeDropperArmed(state) || levelPickArmed(state)) return false;
     if (!Array.isArray(rgb) || rgb.length !== 3 || !rgb.every(Number.isFinite)) return false;
     const fills = state.dropper;
     const color = rgb.map(channel => Math.min(Math.max(channel, 0), 1));
     state.dropper = false;
     if (typeof fills === 'string') reviseDraft(state, { config: { [fills]: color } });
     else setStrokeValues(state, { color });
+    return true;
+}
+
+/**
+ * Flatten's picker's click: `height`, the ground's own height under it, made
+ * the level Flatten flattens to - held to the row's bounds and to the whole
+ * unit it steps in, as a figure typed into the row is - and the picker put
+ * down. Refused while Flatten's picker is not the armed one, and for anything
+ * that is not a number.
+ *
+ * It writes the row that says where the level comes from as well, so a height
+ * picked is a height used: the figure's row is drawn dead while `levelFrom`
+ * reads `stroke`, and a pick that filled it and left it dead would read as a
+ * picker that took nothing. Returns true when the height was taken.
+ */
+export function takeLevelPick(state, height) {
+    if (!levelPickArmed(state)) return false;
+    const range = sculptRanges('flatten').level;
+    const given = Number(height);
+    if (range == null || !Number.isFinite(given)) return false;
+
+    const level = Math.round(Math.min(Math.max(given, range.low), range.high));
+    state.dropper = false;
+    setSculptValues(state, { levelFrom: 'figure', level });
     return true;
 }
 
@@ -3125,12 +3181,18 @@ export function buildSculptTool(state) {
  * Chooses one of the group's tools, from the flyout or from a card on the
  * dock, and shuts the flyout behind it. Refused for a tool that is not built.
  * Returns true when it changed.
+ *
+ * Any armed picker is put down with it, the way choosing a palette tool puts
+ * one down. Only Flatten offers one, so leaving it armed would be invisible
+ * from every other tool and armed again the moment Flatten was chosen back -
+ * which is a click that picks a level where the pilot meant to draw a stroke.
  */
 export function chooseSculptTool(state, id) {
     if (!buildModeDrawing(state) || confirmOpen(state) || !sculptToolBuilt(id)) return false;
     const shut = closeSculptFlyout(state);
     if (state.sculptTool === id) return shut;
     state.sculptTool = id;
+    state.dropper = false;
     return true;
 }
 

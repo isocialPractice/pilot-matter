@@ -25,6 +25,7 @@ import {
     drawIntoSelection, selectionLive, strokeValues, setStrokeValues, layStroke,
     buildRunwayTemplate, chooseRunwayTemplate, insertTemplate,
     resetBrush, eyeDropperArmed, toggleEyeDropper, dropEyeDropper, takeEyeDropperColor,
+    levelPickArmed, takeLevelPick, LEVEL_PICK,
     openDeselectPopup, deselectPopup, closeDeselectPopup,
     buildExtrudeTool, chooseExtrudeTool, extrudeValues, setExtrudeValues, extrudeStage, extrudeDrawing, extrudeRegion,
     drawExtrudeShape, pressExtrudeStage, extrudeSurface, chooseExtrudeSurface, backFromSurfaces,
@@ -55,7 +56,7 @@ import {
 import { sculptRings } from './environment/sculpt.js';
 import {
     sculptToolName, sculptFlyoutTools, sculptTileMark, brushKeyStep, stepSculptBrush,
-    TOOL_FLYOUT_MARK, TOOL_FLYOUT_NAME, FLYOUT_HOLD_MS
+    LEVEL_PICK_ACTION, TOOL_FLYOUT_MARK, TOOL_FLYOUT_NAME, FLYOUT_HOLD_MS
 } from './sculpt.js';
 import { placeTemplate, groupStrips, groupLots, groupReach, keepStripOnCanvas, arrivalHeading } from './templates.js';
 import {
@@ -4739,19 +4740,26 @@ class FlightSimulator {
     }
 
     /**
-     * A click with the eye dropper armed: the colour of the ground under it
-     * taken as the brush's - and the batch in hand's, drawn again with it -
-     * and the dropper put down. A click over the sky takes nothing and leaves
-     * it armed.
+     * A click with a picker armed: what is under it taken off the ground - the
+     * colour for Free Paint's and an extrusion's surface's, the height for
+     * Flatten's level - written onto the brush and onto whatever is in hand,
+     * and the picker put down. A click over the sky takes nothing and leaves it
+     * armed.
+     *
+     * Flatten's takes the height the pick already carries rather than asking
+     * the terrain again: a ground pick is solved cell by cell against the
+     * canvas's own grid and answers the point it met, height and all, so the
+     * figure is the ground the pointer was over to the unit.
      */
     dropperAt(e) {
         const point = this.pickCanvasPoint(e.clientX, e.clientY);
-        const rgb = point ? this.terrain.getGroundColorAt(point.x, point.z) : null;
-        if (rgb == null) return;
+        const level = levelPickArmed(this.builder);
+        const rgb = point && !level ? this.terrain.getGroundColorAt(point.x, point.z) : null;
+        if (point == null || (!level && rgb == null)) return;
 
         e.preventDefault();
         const pending = draftPending(this.builder);
-        if (!takeEyeDropperColor(this.builder, rgb)) return;
+        if (!(level ? takeLevelPick(this.builder, point.y) : takeEyeDropperColor(this.builder, rgb))) return;
         this.strokeHolder = null;
         this.draftHolder = null;
         if (pending) this.redrawCanvas();
@@ -5054,6 +5062,16 @@ class FlightSimulator {
             if (!backFromSurfaces(this.builder)) return;
             this.draftHolder = null;
             this.redrawCanvas();
+            this.renderer.domElement.style.cursor = this.canvasCursor();
+            this.syncOverlays();
+            return;
+        }
+
+        // Flatten's `PICK LEVEL`: the picker armed, or put down again. The
+        // same answer the eye dropper's button gives, as an action, because a
+        // level has no colour row to sit a dropper beside.
+        if (id === LEVEL_PICK_ACTION) {
+            toggleEyeDropper(this.builder, LEVEL_PICK);
             this.renderer.domElement.style.cursor = this.canvasCursor();
             this.syncOverlays();
             return;

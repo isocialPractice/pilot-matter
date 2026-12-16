@@ -5870,16 +5870,33 @@ test('a colour chosen on the dock is written through the row\'s holder and carri
         'so a surface\'s dropper fills the colour of the row it is on');
 });
 
-test('a click with the eye dropper armed takes the ground\'s colour, and Escape puts it down first', () => {
+test('a click with a picker armed takes the ground\'s colour or its height, and Escape puts it down first', () => {
     const dropper = methodBody(mainSource, 'dropperAt');
-    assert.match(dropper, /const rgb = point \? this\.terrain\.getGroundColorAt\(point\.x, point\.z\) : null;\s*if \(rgb == null\) return;/,
-        'over the sky nothing is taken and it stays armed');
-    assert.match(dropper, /if \(!takeEyeDropperColor\(this\.builder, rgb\)\) return;\s*this\.strokeHolder = null;\s*this\.draftHolder = null;\s*if \(pending\) this\.redrawCanvas\(\);/,
-        'the panel made again with the colour - the brush\'s, or the extrusion\'s - and what is in hand drawn again in it');
+    assert.match(dropper, /const level = levelPickArmed\(this\.builder\);/, 'which of the two pickers is armed');
+    assert.match(dropper, /const rgb = point && !level \? this\.terrain\.getGroundColorAt\(point\.x, point\.z\) : null;\s*if \(point == null \|\| \(!level && rgb == null\)\) return;/,
+        'over the sky nothing is taken and it stays armed, and a level pick asks the terrain for no colour at all');
+    assert.match(dropper, /if \(!\(level \? takeLevelPick\(this\.builder, point\.y\) : takeEyeDropperColor\(this\.builder, rgb\)\)\) return;\s*this\.strokeHolder = null;\s*this\.draftHolder = null;\s*if \(pending\) this\.redrawCanvas\(\);/,
+        'the panel made again with what was taken - a colour, or the height the pick already carries - and what is in hand drawn again in it');
     assert.match(methodBody(mainSource, 'onBuilderKey'),
         /if \(isCanvasLeaveKey\(e\.code\) && dropEyeDropper\(this\.builder\)\) \{/);
     const key = methodBody(mainSource, 'onBuilderKey');
     assert.ok(key.indexOf('dropEyeDropper') < key.indexOf('leavesBuilder(this.builder, e.code)'), 'before leaving is asked about');
+});
+
+/**
+ * Flatten's level picked off the ground is armed from an answer on the dock
+ * rather than from a dropper on a row, since a stepped row has nowhere to sit
+ * one. What it arms is the eye dropper's own slot - one slot says which picker
+ * is armed - so the cell cursor, the brush rings standing down and Escape
+ * putting it down all follow with nothing added for them, and the only thing
+ * the dock does is press it.
+ */
+test('Flatten\'s level is picked from an answer on the dock, armed through the one picker slot', () => {
+    const action = methodBody(mainSource, 'onDockAction');
+    assert.match(action, /if \(id === LEVEL_PICK_ACTION\) \{\s*toggleEyeDropper\(this\.builder, LEVEL_PICK\);\s*this\.renderer\.domElement\.style\.cursor = this\.canvasCursor\(\);\s*this\.syncOverlays\(\);/,
+        'armed or put down again, with the cursor and the overlays brought up to it');
+    assert.ok(action.indexOf('LEVEL_PICK_ACTION') < action.indexOf('if (id === DOCK_ACCEPT.id)'),
+        'and answered before the two that settle a stroke, which it is not one of');
 });
 
 test('a slider is not blurred under the pointer dragging it', () => {

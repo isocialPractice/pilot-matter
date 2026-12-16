@@ -116,6 +116,26 @@ export function sculptTileMark(chosen = DEFAULT_SCULPT_TOOL, built = BUILT_SCULP
     return sculptToolBuilt(chosen, built) ? sculptToolArt(chosen) : sculptToolArt(DEFAULT_SCULPT_TOOL);
 }
 
+// --- Picking Flatten's level off the ground ---------------------------------------
+
+/** The id the dock's answer that picks Flatten's level off the ground goes by. */
+export const LEVEL_PICK_ACTION = 'sculpt-level-pick';
+
+/**
+ * That answer as the dock draws it, saying which of its two states it is in:
+ * offering to pick, or armed and waiting for the click that picks.
+ *
+ * An answer rather than a dropper on the row, which is how Free Paint and an
+ * extrusion's surfaces arm theirs. Those two arm a colour, and a colour row is
+ * drawn with a swatch and a hex field that a small button sits beside; a level
+ * is a figure in a stepped row, which has nowhere to put one. Extrude's stage
+ * button already reads its own state back in its label, so an answer that says
+ * `PICKING` while it waits is the shape the dock has for this.
+ */
+export function levelPickAction(armed = false) {
+    return { id: LEVEL_PICK_ACTION, label: armed === true ? 'PICKING\u2026' : 'PICK LEVEL' };
+}
+
 // --- The two keys that resize the brush -------------------------------------------
 
 /**

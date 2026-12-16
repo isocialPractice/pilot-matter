@@ -16,7 +16,7 @@ import {
 } from '../js/environment/footprinted.js';
 import {
     footprintWeight, footprintBounds, footprintSampler, isFootprint, combineFootprints, placeFootprint,
-    moveFootprint, addToPlaced, PLACED_KIND, COMBINE_KIND
+    moveFootprint, addToPlaced, framePoint, PLACED_KIND, COMBINE_KIND
 } from '../js/environment/footprints.js';
 import {
     BUILD_TOOLS, buildTool, isCoverTool, isBuiltTool, isChoosableTool, COVER_BRUSH, COVER_STAMP,
@@ -273,6 +273,39 @@ test('a frame turns its region the way a box is turned, which only a shape with 
 
     const box = { kind: 'rect', x: 1000, z: 500, width: 2000, depth: 10, angle: Math.PI / 2, corner: 0, feather: 0 };
     assert.equal(footprintWeight(box, 1000, 1400), 1, 'the way a box with the same angle turns');
+});
+
+/**
+ * A frame reads a canvas point back into its region's own coordinates, and
+ * `framePoint` is the way out again - which is what a caller wanting one of the
+ * region's own points on the canvas needs, the ground being sampled there. The
+ * two have to be exact inverses, since one of them says where a sculpt stroke
+ * begins and the other says what the stroke covers.
+ */
+test('a point of a region\'s frame is put back on the canvas, the way a canvas point is read into it', () => {
+    const placed = placeFootprint({ kind: 'stroke', points: LINE, stamp: STAMP });
+    for (const frame of [placed, { ...placed, x: 500, z: -700 }, { ...placed, angle: Math.PI / 2 },
+        { ...placed, scaleX: 2 }, { ...placed, angle: 0.6, scaleZ: 1.7, x: -900, z: 1200 }]) {
+        for (const point of frame.of.points) {
+            const [x, z] = framePoint(frame, point);
+            // Back in again through the weight the frame reads at that canvas
+            // point: a point of the stroke's own line weighs 1 wherever the
+            // frame stands it, which is the inverse holding.
+            assert.equal(footprintWeight(frame, x, z), 1, `${point} stands at ${x},${z}`);
+        }
+    }
+
+    // The four corners of a placed square are read through it, so the square a
+    // turned region reaches is the square round its turned box.
+    const turned = { ...placed, angle: Math.PI / 2 };
+    const square = footprintBounds(turned);
+    const corners = [[square.minX, square.minZ], [square.maxX, square.maxZ]];
+    for (const [x, z] of corners) assert.ok(Number.isFinite(x) && Number.isFinite(z));
+
+    assert.equal(framePoint(placed, null), null);
+    assert.equal(framePoint(placed, [0, 'north']), null, 'a point that is no pair of numbers is no point');
+    assert.equal(framePoint({ kind: 'stroke', points: LINE, stamp: STAMP }, [0, 0]), null, 'and a region in no frame has none to read');
+    assert.equal(framePoint({ ...placed, scaleX: 0 }, [0, 0]), null, 'as has a frame that flattens it to nothing');
 });
 
 test('a frame over a seam carries on across it', () => {

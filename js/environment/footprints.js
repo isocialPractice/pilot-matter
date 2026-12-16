@@ -161,6 +161,27 @@ function intoFrame(frame, x, z) {
 }
 
 /**
+ * A point of a region's own frame put back on the canvas: stretched, turned
+ * and moved, which is the way back from the reading `footprintWeight` takes.
+ * Null for anything that is not a region set down in a frame, and for a point
+ * that is not a pair of finite numbers.
+ *
+ * Exported because a region's points are its own and a caller that wants one
+ * on the canvas - which is where the ground is sampled - cannot work the frame
+ * out from the outside without restating this arithmetic. `footprintBounds`
+ * reads it for the four corners of a placed square, so there is one statement
+ * of it rather than two that can drift apart.
+ */
+export function framePoint(placed, point) {
+    const frame = frameOf(placed);
+    const u = Number(point?.[0]), v = Number(point?.[1]);
+    if (frame == null || !Number.isFinite(u) || !Number.isFinite(v)) return null;
+
+    const [dx, dz] = unrotate(u * frame.scaleX, v * frame.scaleZ, -frame.angle);
+    return [frame.x + dx, frame.z + dz];
+}
+
+/**
  * How wide the band a region's weight falls across is, in world units, when
  * nothing says otherwise.
  *
@@ -923,14 +944,11 @@ function extent(footprint) {
             // The square its region reaches in its own frame, feather and all,
             // with its four corners set down as the frame sets them down - so
             // turned, the square round it is the square round its turned box.
-            const frame = frameOf(footprint);
-            const inner = frame && footprintBounds(footprint.of);
+            const inner = footprintBounds(footprint.of);
             if (inner == null) return null;
             const corners = [[inner.minX, inner.minZ], [inner.maxX, inner.minZ], [inner.maxX, inner.maxZ], [inner.minX, inner.maxZ]]
-                .map(([u, v]) => {
-                    const [dx, dz] = unrotate(u * frame.scaleX, v * frame.scaleZ, -frame.angle);
-                    return [frame.x + dx, frame.z + dz];
-                });
+                .map(corner => framePoint(footprint, corner));
+            if (corners.some(corner => corner == null)) return null;
             return pointsBox(corners);
         }
         default:
