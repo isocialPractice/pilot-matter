@@ -12,14 +12,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SCULPT_TYPE, SCULPT_TOOLS, SCULPT_TOOL_IDS, SCULPT_GROUPS, SCULPT_GESTURES, SCULPT_BRUSH, SCULPT_BRUSH_ROWS,
-    SCULPT_FALLOFFS, SCULPT_FULL_SHARE, BUILT_SCULPT_TOOLS, DEFAULT_SCULPT_TOOL, GROUND_STEP,
+    SCULPT_FALLOFFS, SCULPT_FULL_SHARE, BUILT_SCULPT_TOOLS, DEFAULT_SCULPT_TOOL, FLATTEN_TOOL, FLATTEN_LEVELS,
+    GROUND_STEP,
     sculptTool, isSculptToolId, sculptToolBuilt, sculptGesture, sculptRanges, sculptConfig, isSculpt,
-    sculptRings, sculptStamp, sculptSpacing, sculptStroke, sculptPoints, reshapeSculpt, pressedStrength, applySculpt
+    sculptRings, sculptStamp, sculptSpacing, sculptStroke, sculptPoints, sculptFirstPoint, reshapeSculpt,
+    pressedStrength, flattenLevel, applySculpt
 } from '../js/environment/sculpt.js';
 import {
     SCULPT_HEADING, sculptToolArt, sculptToolName, sculptFlyoutTools, sculptGroupCards, sculptTileMark,
     sculptPanelRows, brushKeyStep, stepSculptBrush, BRUSH_KEY_SMALLER, BRUSH_KEY_LARGER, TOOL_FLYOUT_MARK,
-    FLYOUT_HOLD_MS
+    FLYOUT_HOLD_MS, LEVEL_PICK_ACTION, levelPickAction
 } from '../js/sculpt.js';
 import {
     SCULPT_TOOL, BUILD_TOOLS, BUILT_TOOLS, isSculptTool, isStrokeTool, toolBrush, strokeStamp, buildTool, toolModes
@@ -31,7 +33,8 @@ import {
     sculptValues, setSculptValues, laySculptStroke, layStroke, sculptBrushLive, strokeValues, setStrokeValues,
     buildDraft, acceptDraft, cancelDraft, builtPlacements, committedPlacements, buildSelection, drawIntoSelection,
     selectPlacement, pickedIndex, reviseDraft, canUndoBuild, undoBuild,
-    holdSelect, selectHeld, releaseSelect
+    holdSelect, selectHeld, releaseSelect,
+    eyeDropperArmed, levelPickArmed, toggleEyeDropper, dropEyeDropper, takeEyeDropperColor, takeLevelPick, LEVEL_PICK
 } from '../js/build-mode.js';
 import {
     dockContent, DOCK_SCULPT, sculptSection, SCULPT_BRUSH_SECTION, SCULPT_TOOL_SECTION,
@@ -39,7 +42,9 @@ import {
 } from '../js/build-panel.js';
 import { buildEnvironment, getEnvironment } from '../js/environment/presets.js';
 import { createField, applyBase, fieldX, fieldZ } from '../js/environment/elements.js';
-import { footprintWeight, FEATHER_PROFILES, FEATHER_SHARE, featherProfile, featherFor } from '../js/environment/footprints.js';
+import {
+    footprintWeight, placeFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE, featherProfile, featherFor
+} from '../js/environment/footprints.js';
 import { placementReach } from '../js/build-select.js';
 import { gumballKind, GUMBALL_FLAT } from '../js/gumball.js';
 import { readEnvironmentDocument, environmentDocument, placementTypes, ENVIRONMENT_FORMAT, ENVIRONMENT_VERSION } from '../js/environment-file.js';
@@ -124,13 +129,16 @@ test('every tool declares its group, its gesture and a mode type, and only the b
 });
 
 // A card that does nothing is a card that does nothing with a picture on it.
-test('today the group offers Raise and lower alone, and the rest are declared and undrawn', () => {
-    assert.deepEqual(BUILT_SCULPT_TOOLS, ['raise']);
+test('today the group offers the three shaping tools, and the rest are declared and undrawn', () => {
+    assert.deepEqual(BUILT_SCULPT_TOOLS, ['raise', 'smooth', 'flatten']);
     assert.equal(DEFAULT_SCULPT_TOOL, 'raise');
+    assert.equal(FLATTEN_TOOL, 'flatten');
     assert.equal(sculptToolBuilt('raise'), true);
+    assert.equal(sculptToolBuilt('smooth'), true);
+    assert.equal(sculptToolBuilt('flatten'), true);
     assert.equal(sculptToolBuilt('dunes'), false);
     assert.equal(sculptToolBuilt('hammer'), false);
-    assert.deepEqual(sculptFlyoutTools().map(tool => tool.id), ['raise']);
+    assert.deepEqual(sculptFlyoutTools().map(tool => tool.id), ['raise', 'smooth', 'flatten']);
     assert.deepEqual(sculptGroupCards().map(group => group.id), ['shape'], 'a group with nothing built is left out');
     // Handed a wider list, the flyout and the cards draw it - which is what
     // lets a tool be tried before it joins the shipped list.
@@ -401,6 +409,222 @@ test('smoothing averages the ground as it stood, so the answer leans no way', ()
     assert.ok(middle >= 0);
 });
 
+// --- Smooth ---------------------------------------------------------------------------
+
+/**
+ * Smooth is the one tool whose arithmetic was built before the tool was: it is
+ * the pass `Shift` reaches from every other tool, now under a card of its own.
+ * So the test that matters is that the two are one pass and not two that happen
+ * to be named alike - a ridge taken out by the tool comes out the shape a ridge
+ * taken out by the modifier does, to the bit.
+ */
+test('Smooth is the pass Shift reaches, under a card of its own', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'smooth' };
+    const step = field => {
+        for (let i = 0; i < field.count; i++) {
+            if (fieldX(field, i) - field.originX > 0) field.height[i] = 400;
+        }
+        return field;
+    };
+    const stroke = (tool, extra) => ({
+        type: SCULPT_TYPE, tool, config: { ...config, ...extra }, footprint: sculptStroke([[0, 0]], config)
+    });
+
+    const byTool = step(flatField());
+    const byShift = step(flatField());
+    assert.ok(applySculpt(byTool, stroke('smooth')) > 0, 'the tool smooths with no modifier held');
+    applySculpt(byShift, stroke('raise', { height: 300, smooth: true }));
+    for (let i = 0; i < byTool.count; i++) {
+        assert.equal(byTool.height[i], byShift.height[i], `vertex ${i} came out the same ground either way`);
+    }
+
+    // And the tool declares no figure of its own, which is the whole tool: what
+    // it does is said by the brush's radius, strength, falloff and spacing.
+    assert.deepEqual(Object.keys(sculptRanges('smooth')), SCULPT_BRUSH_ROWS);
+    assert.deepEqual(Object.keys(sculptPanelRows('smooth').own), []);
+    assert.equal(sculptGesture('smooth'), 'brush');
+});
+
+test('Smooth takes out a step without moving the mean, and ctrl does not turn it into a raise', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'smooth' };
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) {
+        if (fieldX(field, i) - field.originX > 0) field.height[i] = 400;
+    }
+    const before = field.height.reduce((sum, height) => sum + height, 0);
+    const across = () => heightAt(field, GROUND_STEP, 0) - heightAt(field, -GROUND_STEP, 0);
+    const was = across();
+
+    applySculpt(field, { type: SCULPT_TYPE, tool: 'smooth', config: { ...config, invert: true }, footprint: sculptStroke([[0, 0]], config) });
+    assert.ok(across() < was, 'the step is taken out, whatever ctrl was doing');
+    const after = field.height.reduce((sum, height) => sum + height, 0);
+    assert.ok(Math.abs(after - before) / before < 1e-5, `and the mean height stays where it was: ${before} to ${after}`);
+});
+
+// --- Flatten --------------------------------------------------------------------------
+
+test('Flatten\'s rows are the brush, where its level comes from, and the figure behind that', () => {
+    assert.deepEqual(FLATTEN_LEVELS, ['stroke', 'figure']);
+    assert.deepEqual(Object.keys(sculptRanges(FLATTEN_TOOL)), [...SCULPT_BRUSH_ROWS, 'levelFrom', 'level']);
+    assert.deepEqual(Object.keys(sculptPanelRows(FLATTEN_TOOL).own), ['levelFrom', 'level']);
+    assert.equal(sculptRanges(FLATTEN_TOOL).levelFrom.default, 'stroke', 'the gesture\'s own answer, needing no row read');
+    assert.deepEqual(sculptRanges(FLATTEN_TOOL).level.when, { levelFrom: 'figure' },
+        'and the figure is drawn dead until it is the one being used');
+
+    // The extrusion element's `level` is the one other range in the project
+    // that is a height the ground is levelled to, so the two take the same
+    // figures - see the comment on the declaration.
+    const level = sculptRanges(FLATTEN_TOOL).level;
+    assert.equal(level.low, -2000);
+    assert.equal(level.high, 4000);
+    assert.equal(level.default, 0);
+});
+
+test('Flatten levels the ground to one height, blended into the ground round it by the falloff', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'linear', levelFrom: 'figure', level: 100 };
+    const field = flatField();
+    field.height.fill(500);
+
+    assert.ok(applySculpt(field, { type: SCULPT_TYPE, tool: FLATTEN_TOOL, config, footprint: sculptStroke([[0, 0]], config) }) > 0);
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '100.00', 'the level itself under the middle of the brush');
+    assert.equal(heightAt(field, 800, 0).toFixed(2), '100.00', 'whole to the inner ring');
+    assert.equal(heightAt(field, 4000, 0).toFixed(2), '500.00', 'and nothing beyond the reach');
+
+    // Across the falloff band the ground is taken part of the way, which is
+    // what sits the patch in the ground rather than on it.
+    const band = heightAt(field, 1200, 0);
+    assert.ok(band > 100 && band < 500, `part way at the middle of the band: ${band}`);
+});
+
+test('a pass at half strength goes half the way, and a pass over levelled ground moves nothing', () => {
+    const config = { radius: 1600, strength: 0.5, falloff: 'smooth', levelFrom: 'figure', level: 0 };
+    const stroke = () => ({ type: SCULPT_TYPE, tool: FLATTEN_TOOL, config, footprint: sculptStroke([[0, 0]], config) });
+    const field = flatField();
+    field.height.fill(400);
+
+    applySculpt(field, stroke());
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '200.00', 'half the remaining way, as an approach rather than a cut');
+    applySculpt(field, stroke());
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '100.00', 'and half of what is left on the pass after');
+
+    const settled = flatField();
+    applySculpt(settled, stroke());
+    assert.equal(heightAt(settled, 0, 0).toFixed(2), '0.00', 'ground already at the level is not moved off it');
+});
+
+/**
+ * The level with nothing typed is the ground under the point the stroke began
+ * at, read off the field as it stands. Read on the field rather than written
+ * into the placement because every tile of the endless world has different
+ * ground under the same canvas coordinate - the reason the elements settle
+ * theirs per tile through `footprintSettles`.
+ */
+test('the level is the ground under the stroke\'s first point, or the figure on its own row', () => {
+    const config = { radius: 800, strength: 1, falloff: 'smooth' };
+    const field = flatField();
+    // A step in the ground: 400 west of the middle of the canvas, 0 east of it.
+    for (let i = 0; i < field.count; i++) {
+        if (fieldX(field, i) - field.originX < 0) field.height[i] = 400;
+    }
+
+    const from = (points, extra) => ({
+        type: SCULPT_TYPE, tool: FLATTEN_TOOL, config: { ...config, ...extra },
+        footprint: sculptStroke(points, config)
+    });
+    assert.equal(flattenLevel(field, from([[-800, 0], [-400, 0]])), 400, 'begun on the high side');
+    assert.equal(flattenLevel(field, from([[800, 0], [400, 0]])), 0, 'and on the low side');
+    assert.equal(flattenLevel(field, from([[-800, 0]], { levelFrom: 'figure', level: 250 })), 250,
+        'the figure where the row says the figure');
+    assert.equal(flattenLevel(field, from([[-800, 0]], { levelFrom: 'figure' })), 0, 'which fills in from its declaration');
+    assert.equal(flattenLevel(field, { type: SCULPT_TYPE, tool: FLATTEN_TOOL, config, footprint: null }), 0,
+        'and a stroke that cannot say where it began levels to the figure rather than to nothing');
+
+    // The stroke drawn: the ground under it is the high side's, both sides of
+    // the step, because the stroke began there.
+    const levelled = flatField();
+    for (let i = 0; i < levelled.count; i++) {
+        if (fieldX(levelled, i) - levelled.originX < 0) levelled.height[i] = 400;
+    }
+    applySculpt(levelled, from([[-400, 0], [0, 0], [400, 0]]));
+    assert.equal(heightAt(levelled, 0, 0).toFixed(2), '400.00', 'the low side lifted to the level the stroke began at');
+});
+
+/**
+ * Read in the canvas's frame, as every footprinted placement is. The canvas is
+ * one tile of an endless grid and every tile of it stands at an origin of its
+ * own, so a level read at the field's own coordinate rather than at the
+ * canvas's would be the ground a canvas width away - or, past the field's edge,
+ * sea level.
+ */
+test('the level is read in the canvas frame, so each tile levels to its own ground', () => {
+    const config = { radius: 800, strength: 1, falloff: 'smooth' };
+    const away = createField({ size: 16000, segments: 200, originX: 16000, originZ: -16000 });
+    away.height.fill(0);
+    // Ground standing 500 east of the middle of this tile's own canvas.
+    for (let i = 0; i < away.count; i++) {
+        if (fieldX(away, i) - away.originX > 0) away.height[i] = 500;
+    }
+
+    const begun = at => ({ type: SCULPT_TYPE, tool: FLATTEN_TOOL, config, footprint: sculptStroke([[at, 0]], config) });
+    assert.equal(flattenLevel(away, begun(800)), 500, 'the canvas point, which is the field point less the tile\'s origin');
+    assert.equal(flattenLevel(away, begun(-800)), 0);
+});
+
+/**
+ * A stroke the gumball has moved, turned or stretched answers where it begins
+ * **now**: its points are its frame's own and never move, so the first point
+ * has to be taken out of the frame before the ground under it can be read.
+ */
+test('a stroke set down in a frame says where it begins now, not where it was drawn', () => {
+    const config = { radius: 800, strength: 1, falloff: 'smooth' };
+    const drawn = sculptStroke([[0, 0], [400, 0]], config);
+    assert.deepEqual(sculptFirstPoint(drawn), [0, 0], 'drawn on the canvas, the first point is already the canvas\'s');
+
+    const placed = placeFootprint(drawn);
+    assert.deepEqual(placed.of.points, [[-200, 0], [200, 0]], 'the frame holds the points about its own middle');
+    assert.deepEqual(sculptFirstPoint(placed), [0, 0], 'a frame nothing has moved stands the stroke where it stood');
+
+    const moved = { ...placed, x: placed.x + 1000, z: placed.z - 600 };
+    assert.deepEqual(sculptFirstPoint(moved), [1000, -600]);
+
+    const turned = { ...placed, angle: Math.PI / 2 };
+    const [x, z] = sculptFirstPoint(turned);
+    assert.equal(Math.round(x), 200);
+    assert.equal(Math.round(z), -200);
+
+    const stretched = { ...placed, scaleX: 2 };
+    assert.deepEqual(sculptFirstPoint(stretched), [-200, 0], 'a swathe stretched about its middle moves its ends');
+
+    assert.equal(sculptFirstPoint(null), null);
+    assert.equal(sculptFirstPoint({ kind: 'rect', x: 0, z: 0, width: 10, depth: 10 }), null, 'and a region that is no stroke has no first point');
+});
+
+test('ctrl is nothing to Flatten, there being no other way to level ground to a height', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'smooth', levelFrom: 'figure', level: 100 };
+    const stroke = extra => ({
+        type: SCULPT_TYPE, tool: FLATTEN_TOOL, config: { ...config, ...extra }, footprint: sculptStroke([[0, 0]], config)
+    });
+    const plain = flatField();
+    const held = flatField();
+    plain.height.fill(500);
+    held.height.fill(500);
+
+    applySculpt(plain, stroke());
+    applySculpt(held, stroke({ invert: true }));
+    for (let i = 0; i < plain.count; i++) assert.equal(plain.height[i], held.height[i], `vertex ${i}`);
+});
+
+test('a tool said to be built before its pass is written lays a stroke that moves nothing', () => {
+    const config = { radius: 800, strength: 1, falloff: 'smooth', height: 300 };
+    const stroke = { type: SCULPT_TYPE, tool: 'dunes', config, footprint: sculptStroke([[0, 0]], config) };
+    const field = flatField();
+    // Handed a list that says Dunes works, which nothing has written a pass
+    // for: the region is weighed, the ground is left where it was, and the
+    // world is still drawn rather than thrown out half way through.
+    assert.ok(applySculpt(field, stroke, [...BUILT_SCULPT_TOOLS, 'dunes']) > 0, 'the region still reaches ground');
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '0.00', 'and none of it moved');
+});
+
 test('every stroke of a world is replayed, in the order it was drawn', () => {
     const config = { radius: 800, strength: 1, falloff: 'smooth', height: 300 };
     const at = (x, z) => ({ type: SCULPT_TYPE, tool: 'raise', config, footprint: sculptStroke([[x, z]], config) });
@@ -487,7 +711,7 @@ test('the panel leads with the tools as cards, then the brush, then the tool\'s 
     const [cards, brush, own] = dock.sections;
     assert.equal(cards.folds, true);
     assert.equal(cards.open, true);
-    assert.deepEqual(cards.shapes.flatMap(row => row.tools.map(tool => tool.id)), ['raise']);
+    assert.deepEqual(cards.shapes.flatMap(row => row.tools.map(tool => tool.id)), ['raise', 'smooth', 'flatten']);
     assert.equal(cards.shapes[0].tools[0].live, true, 'the chosen tool lit');
     assert.equal(cards.shapes[0].tools[0].art, 'assets/builder/sculpt-raise.svg');
 
@@ -642,6 +866,129 @@ test('the brush is only stepped where there is a brush to step', () => {
     assert.equal(sculptBrushLive(state), false);
     assert.equal(setSculptValues(state, { radius: 800 }), false, 'and its rows are refused for another live tool');
     assert.equal(sculptBrushLive(createBuildState()), false, 'off a canvas, nothing is');
+});
+
+// --- Picking Flatten's level off the ground -------------------------------------------
+
+/** A canvas with one of the group's tools chosen, which is how the flyout chooses it. */
+function onSculpt(tool) {
+    const state = onCanvas();
+    assert.equal(chooseSculptTool(state, tool), true, `${tool} is a tool the flyout offers`);
+    return state;
+}
+
+test('the dock offers to pick a level for Flatten alone, and says so while it waits', () => {
+    const raise = onCanvas();
+    assert.deepEqual(dockContent(raise, { size: 16000 }).actions, [], 'nothing to pick for a tool with no level');
+
+    const state = onSculpt(FLATTEN_TOOL);
+    assert.deepEqual(dockContent(state, { size: 16000 }).actions, [levelPickAction(false)]);
+    assert.deepEqual(levelPickAction(false), { id: LEVEL_PICK_ACTION, label: 'PICK LEVEL' });
+    assert.deepEqual(levelPickAction(true), { id: LEVEL_PICK_ACTION, label: 'PICKING…' });
+
+    // Offered whichever row the level comes from, which is the claim on the
+    // answer where `sculptContent` builds it: picking is how a pilot reaches
+    // the figure, so an answer held back until the figure was chosen would be
+    // an answer nobody could reach.
+    setSculptValues(state, { levelFrom: 'figure' });
+    assert.equal(sculptValues(state).levelFrom, 'figure');
+    assert.deepEqual(dockContent(state, { size: 16000 }).actions, [levelPickAction(false)],
+        'offered with the figure in use as well as with the stroke');
+    setSculptValues(state, { levelFrom: 'stroke' });
+
+    assert.equal(toggleEyeDropper(state, LEVEL_PICK), true);
+    assert.deepEqual(dockContent(state, { size: 16000 }).actions, [levelPickAction(true)], 'armed, the answer says it is waiting');
+
+    // And with a stroke in hand the two that settle it come after it, so the
+    // level can still be picked for the stroke just laid.
+    assert.equal(laySculptStroke(state, [[0, 0], [400, 0]], { size: 16000 }), true);
+    assert.deepEqual(dockContent(state, { size: 16000 }).actions.map(action => action.id),
+        [LEVEL_PICK_ACTION, 'accept', 'cancel']);
+});
+
+test('the picker is armed only where there is a level to pick, and Escape puts it down', () => {
+    const state = onSculpt(FLATTEN_TOOL);
+    assert.equal(eyeDropperArmed(state), false);
+    assert.equal(levelPickArmed(state), false);
+
+    assert.equal(toggleEyeDropper(state, LEVEL_PICK), true);
+    assert.equal(levelPickArmed(state), true, 'and it is the level\'s picker rather than a colour\'s');
+    assert.equal(toggleEyeDropper(state, LEVEL_PICK), false, 'pressed again it is put down');
+    assert.equal(levelPickArmed(state), false);
+
+    assert.equal(toggleEyeDropper(state, LEVEL_PICK), true);
+    assert.equal(dropEyeDropper(state), true, 'Escape puts it down without taking anything');
+    assert.equal(levelPickArmed(state), false);
+
+    // Nowhere else: another of the group's tools, another palette tool, and
+    // off a canvas each offer no level to pick.
+    const smooth = onSculpt('smooth');
+    assert.equal(toggleEyeDropper(smooth, LEVEL_PICK), false);
+    const mountain = onCanvas();
+    chooseBuildTool(mountain, 'mountain');
+    assert.equal(toggleEyeDropper(mountain, LEVEL_PICK), false);
+    assert.equal(toggleEyeDropper(createBuildState(), LEVEL_PICK), false);
+
+    // A tool chosen beside Flatten puts it down rather than parking it: armed
+    // and left, it would be armed again the moment Flatten was chosen back.
+    const left = onSculpt(FLATTEN_TOOL);
+    toggleEyeDropper(left, LEVEL_PICK);
+    assert.equal(chooseSculptTool(left, 'raise'), true);
+    assert.equal(levelPickArmed(left), false);
+    assert.equal(eyeDropperArmed(left), false);
+    assert.equal(chooseSculptTool(left, FLATTEN_TOOL), true);
+    assert.equal(levelPickArmed(left), false, 'and back at Flatten it is still down');
+});
+
+/**
+ * The pick writes the row that says where the level comes from as well as the
+ * figure. The figure's row is drawn dead while that one reads `stroke`, so a
+ * pick that filled it and left it dead would read as a picker that took
+ * nothing at all.
+ */
+test('a level picked off the ground fills the figure and the row that uses it', () => {
+    const state = onSculpt(FLATTEN_TOOL);
+    assert.equal(sculptValues(state).levelFrom, 'stroke');
+
+    toggleEyeDropper(state, LEVEL_PICK);
+    assert.equal(takeLevelPick(state, 362.4), true);
+    assert.equal(sculptValues(state).level, 362, 'held to the whole unit the row steps in');
+    assert.equal(sculptValues(state).levelFrom, 'figure', 'and the row that uses it switched to it');
+    assert.equal(levelPickArmed(state), false, 'the picker is put down by the pick');
+
+    // Held to the row's bounds, as a figure typed into it is.
+    toggleEyeDropper(state, LEVEL_PICK);
+    assert.equal(takeLevelPick(state, 99999), true);
+    assert.equal(sculptValues(state).level, 4000);
+    toggleEyeDropper(state, LEVEL_PICK);
+    assert.equal(takeLevelPick(state, -99999), true);
+    assert.equal(sculptValues(state).level, -2000);
+
+    // Refused while nothing is armed, and for a height that is no number.
+    assert.equal(takeLevelPick(state, 100), false, 'nothing armed, nothing taken');
+    toggleEyeDropper(state, LEVEL_PICK);
+    assert.equal(takeLevelPick(state, 'high'), false);
+    assert.equal(levelPickArmed(state), true, 'and it stays armed for the click that lands on ground');
+});
+
+test('a level picked reaches the stroke in hand, as a colour picked reaches the batch in hand', () => {
+    const state = onSculpt(FLATTEN_TOOL);
+    assert.equal(laySculptStroke(state, [[0, 0], [400, 0]], { size: 16000 }), true);
+    assert.equal(buildDraft(state).config.levelFrom, 'stroke');
+
+    toggleEyeDropper(state, LEVEL_PICK);
+    assert.equal(takeLevelPick(state, 250), true);
+    assert.equal(buildDraft(state).config.levelFrom, 'figure');
+    assert.equal(buildDraft(state).config.level, 250, 'the stroke just laid flattens to the level picked for it');
+});
+
+test('a colour is refused while the level\'s picker is the armed one', () => {
+    const state = onSculpt(FLATTEN_TOOL);
+    toggleEyeDropper(state, LEVEL_PICK);
+    assert.equal(takeEyeDropperColor(state, [0.2, 0.3, 0.4]), false,
+        'the slot holds a name as a surface\'s does, and three numbers are not a level');
+    assert.equal(levelPickArmed(state), true, 'and it is still waiting for a height');
+    assert.deepEqual(sculptValues(state).level, sculptRanges(FLATTEN_TOOL).level.default);
 });
 
 // --- The file ---------------------------------------------------------------------------
