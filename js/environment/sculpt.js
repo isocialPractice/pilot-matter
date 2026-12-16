@@ -22,8 +22,8 @@
  * what a stroke does to the ground can be unit tested in Node.
  */
 
-import { scalar, choice, resolveConfig, fieldX, fieldZ, DEFAULT_SIZE, DEFAULT_SEGMENTS } from './elements.js';
-import { footprintSampler, isFootprint, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
+import { scalar, choice, resolveConfig, fieldX, fieldZ, sampleHeight, wrapOffset, DEFAULT_SIZE, DEFAULT_SEGMENTS } from './elements.js';
+import { footprintSampler, isFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
 
 /** The type a sculpt stroke is placed as. Not in the registry, and never applied as an element. */
 export const SCULPT_TYPE = 'sculpt';
@@ -125,6 +125,26 @@ export const SCULPT_GROUPS = Object.freeze([
 export const SCULPT_GESTURES = Object.freeze(['brush', 'path', 'region', 'click', 'line', 'pick']);
 
 /**
+ * Where Flatten takes the one height it levels to: the ground under the
+ * stroke's first point, or the figure on its own row.
+ *
+ * `stroke` is the default because it is the gesture's own answer - the pilot
+ * points at the ground they want kept and drags away from it, which is how
+ * every engine's flatten tool opens - and because it needs nothing read off a
+ * panel to work. `figure` is the row below it, filled by typing a height or by
+ * picking one off the ground, and the two are one field rather than two so a
+ * height picked can be read and stepped afterwards.
+ *
+ * The ground under the first point is read **as the stroke is drawn onto the
+ * field**, tile by tile, rather than once and written into the placement. Every
+ * tile of the endless world has different ground under the same canvas
+ * coordinate - which is what `footprintSettles` exists for among the elements -
+ * so a level carried from the canvas would flatten one tile to its own ground
+ * and the eight around it to ground they do not have.
+ */
+export const FLATTEN_LEVELS = Object.freeze(['stroke', 'figure']);
+
+/**
  * Every tool the group offers, in the order the roadmap works them, each with
  * the name its card carries, the group it folds under, the gesture it is drawn
  * with, and the ranges of its own that follow the brush's on the panel.
@@ -143,8 +163,23 @@ export const SCULPT_TOOLS = Object.freeze([
             height: Object.freeze(scalar(10, 2000, 200, { slider: true }))
         })
     },
+    // Smooth declares nothing of its own, and that is the whole tool rather
+    // than a tool with its figures left out: what it does is average the ground
+    // toward its neighbours, which the brush's own radius, strength, falloff
+    // and spacing already say everything about. It is the arithmetic `Shift`
+    // reaches from any other tool, under a card of its own.
     { id: 'smooth',    label: 'SMOOTH',          group: 'shape',   gesture: 'brush'  },
-    { id: 'flatten',   label: 'FLATTEN',         group: 'shape',   gesture: 'brush'  },
+    {
+        id: 'flatten', label: 'FLATTEN', group: 'shape', gesture: 'brush',
+        ranges: Object.freeze({
+            levelFrom: Object.freeze(choice(FLATTEN_LEVELS, 'stroke')),
+            // The height the ground is levelled to, in world units. The bounds
+            // are the extrusion element's own `level` - the one other range in
+            // the project that is a height the ground is levelled to - so a
+            // figure that can be typed into one can be typed into the other.
+            level: Object.freeze(scalar(-2000, 4000, 0, { slider: true, when: { levelFrom: 'figure' } }))
+        })
+    },
     { id: 'slope',     label: 'SLOPE',           group: 'shape',   gesture: 'line'   },
     { id: 'terrace',   label: 'TERRACE',         group: 'shape',   gesture: 'brush'  },
     { id: 'pinch',     label: 'PINCH AND SHARPEN', group: 'shape', gesture: 'brush'  },
@@ -171,11 +206,18 @@ export const SCULPT_TOOLS = Object.freeze([
 export const DEFAULT_SCULPT_TOOL = 'raise';
 
 /**
+ * Flatten, by its id - the one tool so far whose panel is reached from outside
+ * the group: the dock offers to pick its level off the ground, and the session
+ * arms a picker for it. Named here so neither restates the string.
+ */
+export const FLATTEN_TOOL = 'flatten';
+
+/**
  * The tools that work today. A tool joins this list in the commit that makes
  * it work, exactly as a palette tool joins `BUILT_TOOLS`, so the flyout and
  * the dock never offer a card that does nothing.
  */
-export const BUILT_SCULPT_TOOLS = Object.freeze(['raise']);
+export const BUILT_SCULPT_TOOLS = Object.freeze(['raise', 'smooth', 'flatten']);
 
 export const SCULPT_TOOL_IDS = Object.freeze(SCULPT_TOOLS.map(tool => tool.id));
 
@@ -338,6 +380,24 @@ export function sculptPoints(footprint) {
     return stroke?.kind === 'stroke' && Array.isArray(stroke.points) ? stroke.points : null;
 }
 
+/**
+ * Where a stroke was begun, in the canvas's frame: its first point taken out of
+ * whatever frame it was set down in, so a stroke the gumball has moved, turned
+ * or stretched answers where it begins **now** rather than where it was drawn.
+ * Null for a footprint carrying no stroke, and for one whose points are empty.
+ *
+ * The first point rather than the middle of the frame, because that is the
+ * point a pilot aimed at: a flatten stroke opens where the pointer went down
+ * and drags away from it, and the middle of the swathe is wherever the drag
+ * happened to end up.
+ */
+export function sculptFirstPoint(footprint) {
+    const points = sculptPoints(footprint);
+    const first = points?.[0];
+    if (!Array.isArray(first) || !Number.isFinite(first[0]) || !Number.isFinite(first[1])) return null;
+    return footprint?.kind === 'placed' ? framePoint(footprint, first) : [first[0], first[1]];
+}
+
 // --- What a stroke does to the ground ---------------------------------------------
 
 /**
@@ -351,6 +411,41 @@ export function pressedStrength(strength, { type = 'mouse', pressure = 0 } = {})
     if (type !== 'pen') return held;
     const reported = Number(pressure);
     return held * (Number.isFinite(reported) && reported > 0 ? Math.min(reported, 1) : 1);
+}
+
+/**
+ * The one height a Flatten stroke levels the ground to on this field: the
+ * figure on its own row, or the ground under the stroke's first point - read
+ * from the field as it stands, before the stroke has moved any of it.
+ *
+ * Sampled between the vertices rather than at the nearest one, so the level is
+ * the ground the pointer was actually over: at the default sampling a vertex is
+ * 80 units away, which on a hillside is a reading tens of units out from where
+ * the pilot aimed.
+ *
+ * Falls back to the figure where there is no first point to read - a stroke
+ * whose footprint carries none - so a stroke that cannot say where it began
+ * still levels to something declared rather than to nothing.
+ *
+ * Read at the repeat of the canvas the point falls on, as the region itself is.
+ * The gumball wraps the frame's middle back onto the canvas and leaves the
+ * frame's own points where they are, so a stroke as wide as the canvas carried
+ * over a seam has a first point past the edge - ground the field has none of,
+ * which `sampleHeight` answers 0 for. The region is still weighed there, one
+ * repeat over, so the level is read one repeat over too; otherwise such a
+ * stroke levels the ground it reaches to sea level rather than to the ground
+ * it begins on.
+ */
+export function flattenLevel(field, placement) {
+    const config = sculptConfig(placement);
+    const figure = Number(config.level) || 0;
+    if (config.levelFrom === 'figure') return figure;
+
+    const first = sculptFirstPoint(placement?.footprint);
+    if (first == null) return figure;
+    const x = wrapOffset(first[0], field.size);
+    const z = wrapOffset(first[1], field.size);
+    return sampleHeight(field, x + field.originX, z + field.originZ);
 }
 
 /**
@@ -369,6 +464,12 @@ export function pressedStrength(strength, { type = 'mouse', pressure = 0 } = {})
  * from any of the group's tools, built or not, so a stroke carrying `smooth`
  * moves the ground whatever tool it names and only the tool's own arithmetic is
  * held behind `BUILT_SCULPT_TOOLS`.
+ *
+ * What a built tool does with the weights is read off `SCULPT_PASSES` rather
+ * than asked for by name, so a tool built later adds a line to that table
+ * instead of a branch here - and a tool put on `BUILT_SCULPT_TOOLS` before its
+ * pass is written lays a stroke that moves nothing, rather than stopping the
+ * world being drawn.
  *
  * Returns how many vertices it moved, which is only ever of interest to a test.
  */
@@ -394,10 +495,30 @@ export function applySculpt(field, placement, built = BUILT_SCULPT_TOOLS) {
     if (moved === 0) return 0;
 
     if (smoothing) smoothGround(field, weights, config.strength);
-    else raiseGround(field, weights, config);
+    else SCULPT_PASSES[placement.tool]?.(field, weights, config, placement);
 
     return moved;
 }
+
+/**
+ * What each built tool does to the ground its region reaches, by its id: the
+ * field, the region's weight at every vertex of it, the stroke's configuration
+ * filled in, and the stroke itself for a tool that has to read something off
+ * its shape.
+ *
+ * One line a tool, declared beside the arithmetic rather than branched on in
+ * `applySculpt`, which is how a tool built later arrives: `SCULPT_TOOLS`
+ * declares its rows, `BUILT_SCULPT_TOOLS` says it works, and this says what it
+ * does. A tool on neither list reaches nothing here.
+ */
+const SCULPT_PASSES = Object.freeze({
+    raise: raiseGround,
+    // Smooth is the pass `Shift` reaches from every other tool, under its own
+    // card: one arithmetic, so a ridge taken out by the tool and a ridge taken
+    // out by the modifier come out the same shape.
+    smooth: (field, weights, config) => smoothGround(field, weights, config.strength),
+    flatten: flattenGround
+});
 
 /**
  * Raise and lower: the ground lifted by the tool's height at the middle of the
@@ -451,5 +572,36 @@ function smoothGround(field, weights, strength) {
         if (count === 0) continue;
 
         field.height[i] = was[i] + (total / count - was[i]) * held * weight;
+    }
+}
+
+/**
+ * Flatten: the ground levelled to one height, blended into the ground round it
+ * by the brush's falloff.
+ *
+ * The level is `flattenLevel`'s - the ground under the stroke's first point, or
+ * the figure typed or picked into its own row - and the weight is what makes
+ * the patch sit in the ground rather than on it: at full weight the vertex is
+ * taken the whole way to the level, and across the falloff band it is taken
+ * part of the way, which is the same easing a raised vertex gets.
+ *
+ * Read vertex by vertex off the ground as it is, so a second pass over ground
+ * already levelled moves nothing and a pass at half strength takes the ground
+ * half the remaining way - an approach, as every engine's flatten is, rather
+ * than a cut.
+ *
+ * `invert` is nothing here. There is no other way to level ground to a height,
+ * so `Ctrl` held with Flatten live draws the stroke it would have drawn anyway,
+ * and sharpening what smoothing softens is Pinch and sharpen's job rather than
+ * a modifier's.
+ */
+function flattenGround(field, weights, config, placement) {
+    const held = Math.min(Math.max(Number(config.strength) || 0, 0), 1);
+    if (held <= 0) return;
+
+    const level = flattenLevel(field, placement);
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight > 0) field.height[i] += (level - field.height[i]) * held * weight;
     }
 }

@@ -5,7 +5,95 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 56 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 57 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.71.0] - 2026-12-16
+
+The two brush tools the sculpt group was left wanting: Smooth, which averages
+the ground toward its neighbours, and Flatten, which levels it to one height.
+Neither brings a gesture of its own, so the brush drawn on 12.13 is the whole
+of how they are worked.
+
+### Added
+
+- **Smooth, as a tool of its own.** The averaging pass `Shift` has reached from
+  every tool since the group was built now has a card in the flyout and on the
+  dock, so a ridge raised a pass too far is taken out without holding a key -
+  and it is literally the same pass rather than a second one written to match,
+  which a test holds by smoothing one field with the tool and another with the
+  modifier and comparing every vertex of the two. It declares no figure of its
+  own: what it does is said by the brush's radius, strength, falloff and
+  spacing, so its panel is the brush and nothing under it. `Ctrl` is nothing to
+  it, there being no inverse of an average - sharpening is Pinch and sharpen's
+  job, which is declared and not yet built.
+- **Flatten, levelling the ground to one height.** A stroke takes the ground
+  under it to a level, blended into the ground round it by the brush's falloff
+  and approached by the strength: at half strength a pass takes the ground half
+  the remaining way, so the patch sits in the ground rather than being cut into
+  it. Its two rows are `LEVEL FROM` and `LEVEL`. At `STROKE`, the default, the
+  level is the ground under the point the stroke began at - the point the pilot
+  aimed at, read as the stroke is drawn onto each tile rather than written into
+  the placement, because every tile of the endless world has different ground
+  under the same canvas coordinate and a level carried from the canvas would
+  flatten the eight tiles around it to ground they do not have. At `FIGURE` it
+  is the row below, which takes a height typed into it, held to the extrusion
+  element's own `-2000` to `4000` - the one other range in the project that is
+  a height the ground is levelled to.
+- **`PICK LEVEL`, which takes that height off the ground.** The dock's answer
+  arms the eye dropper's own slot, so the cell cursor, the brush rings standing
+  down and `Esc` putting it down all follow with nothing written for them; the
+  next click fills `LEVEL` with the ground under it and switches `LEVEL FROM`
+  to the figure, since a pick that filled a row drawn dead would read as a
+  picker that took nothing. The answer reads `PICKING` while it waits, as
+  Extrude's one button reads its stage. A colour is refused while it is armed,
+  and choosing another of the group's tools puts it down rather than parking it
+  armed for the next time Flatten is reached.
+
+### Changed
+
+- **`applySculpt` reads what a tool does off a table rather than off a
+  branch.** `SCULPT_PASSES` is one line a built tool, so the next one adds a
+  line beside its arithmetic instead of an `else if` in the apply, and a tool
+  put on `BUILT_SCULPT_TOOLS` before its pass is written lays a stroke that
+  moves nothing rather than stopping the world being drawn. Before this the
+  apply had one branch for the smoothing and everything else fell through to
+  Raise and lower, which would have made Smooth a raise with no `HEIGHT` to
+  raise by.
+- **A region's frame reads both ways.** `framePoint` puts one of a region's
+  own points back on the canvas - stretched, turned and moved - which is the
+  way out of the frame `footprintWeight` reads into, and is what lets a sculpt
+  stroke say where it begins after the gumball has moved it.
+  `footprintBounds` reads its four corners through it rather than restating
+  the arithmetic.
+- **Flatten's level is read at the repeat of the canvas its stroke begins on.**
+  The gumball wraps a frame's middle back onto the canvas and leaves the
+  frame's own points where they are, so a stroke as wide as the canvas carried
+  over a seam has a first point past the edge - ground a field has none of and
+  answers 0 for, while the region it levels is still weighed there one repeat
+  over. Read at the edge it had gone past, such a stroke levelled every vertex
+  it reached to sea level instead of to the ground it begins on.
+
+Held in Node by 2,832 tests, 18 of them new: the pass table and the two tools'
+arithmetic, the level read from the stroke's first point and from the figure,
+the first point taken out of a frame moved, turned and stretched, the level
+read in the canvas frame so each tile levels to its own ground and at the
+repeat a stroke carried over a seam begins on, and the picker armed, refused,
+taken and put down, in `test/sculpt.test.js`; the frame's two
+directions held to being inverses in `test/cover.test.js`; and the click that
+takes a colour or a height and the dock's answer that arms the picker, in
+`test/page.test.js`. A mutation run of 22 mutants caught 22
+(`.claude/mutate-71-0.log`).
+
+Settled in Chromium in one check of 50 readings: the three cards in the flyout
+and in `SHAPE` with a mark each, Smooth's panel the brush alone, a ridge raised
+and then smoothed - its shoulder down 27 units, its foot up 29, its flat crest
+left where it was, which is what one pass of an average does and why the crest
+is the wrong place to measure it - Flatten's `LEVEL` drawn dead until `LEVEL
+FROM` reads `FIGURE`, a stroke begun on a bump carrying that height across the
+low ground beside it, a stroke levelling to 700 within a unit of the figure
+typed, and `PICK LEVEL` arming with a cell cursor and no rings drawn, taking
+450 off a ridge into the row and switching the row that uses it
+(`.claude/ui-ux-verify-71-0.log`).
 
 ## [1.0.0-alpha.1.70.2] - 2026-12-15
 
@@ -6663,78 +6751,3 @@ reporting itself accurately rather than behaving differently.
   `Enter` and `NumpadEnter`, in that order. Nothing was failing and nothing
   would have; the four keys the completed item asked for assertions about were
   getting none.
-
-## [1.0.0-alpha.1.26.0] - 2026-10-16
-
-`1.0.0-alpha.1.25.0` gave the pilot every key, and gave away eight the game was
-already reading. The panel refused a key another row held and nothing else, so a
-control surface could be bound onto `P` and one press then rolled the aircraft
-and paused the flight - taken with nothing said, which is the part that made it
-a defect rather than a choice. A row refuses those keys now and says what each
-one already does.
-
-### Added
-
-- **A reserved-key guard, in a new `js/reserved-keys.js`.** `rebind` checked the
-  ten bindings in the map, which is every key the panel knows about and not every
-  key the game reads: `Tab`, `P`, `H`, `M`, `O`, `L`, `F2` and `C` are read by
-  listeners of their own, and were invisible to the refusal. Two listeners read
-  one press and neither knows of the other, so the guard belongs where the
-  binding is accepted rather than in either handler, and `rebind` now returns a
-  `reserved` result naming what the key is already doing.
-- **The eight keys are imported from the modules that work them**, not written
-  out again. A second copy of `'KeyP'` is how such a list comes to disagree with
-  `js/pause.js`, and it disagrees silently, which is the failure the guard is
-  about. The list is built on first use rather than at module load:
-  `js/controls-help.js` reads `js/key-bindings.js` for its key labels and
-  `js/key-bindings.js` reads the guard, so the three are a cycle, and a top-level
-  list naming `HELP_KEY` dies on `Cannot access 'HELP_KEY' before
-  initialization` whenever `js/controls-help.js` is entered first - which the
-  suite does.
-- **`CAMERA_CYCLE_KEY` in `js/camera-math.js`**, beside the mode names it
-  cycles. `C` was the one key of the eight with no constant to import - a literal
-  inside the camera's own `keydown` listener - and a list built from constants
-  cannot see a key that is not one, which is why the first reading of the problem
-  counted seven. `js/camera.js` reads the constant now, and cannot be the one
-  that holds it because it pulls in a renderer and the guard may not.
-
-### Changed
-
-- **A refused row says what has the key, whichever list holds it.** `P IS PAUSE`
-  and `TAB IS INSTRUMENTS` are written the way `W IS PITCH UP` already was, so a
-  pilot reads one sentence in both cases and the row keeps waiting either way.
-  The two refusals are one rule read against two lists: a row holds the key or
-  the game holds it, and it does not matter which of the two meanings came first.
-- **A stored map putting a control on one of those keys is read past**, on the
-  same grounds a stored map putting one key on two controls already was. A pilot
-  who had already bound `ROLL RIGHT` to `P` has that collision written down, and
-  reading it back unchanged would hand them the pausing aircraft on every load of
-  the version that refuses to let them build it.
-- **The menu keys are the map's, and three places said they were not.**
-  `Enter` and `NumpadEnter` are `MENU_SELECT_KEYS` and are on no binding, so the
-  map takes both - including the `Enter` that armed the row. The other nine menu
-  keys are refused because a row holds them, which is because they are the keys
-  the aircraft is flown with, and not because they walk a menu. Reserving them
-  was the alternative and was not taken: `W` has to stay bindable for the axis
-  settings that read it as both a cursor key and a pitch key, so reserving the
-  rest would have bought a half-rule for two keys a pilot may want. What keeps
-  `RESTORE DEFAULT KEYS` reachable from any map is the capture listener reading
-  the menu's own codes ahead of the flight, which is true whatever the map says.
-- **`test/key-bindings.test.js` asserts what `rebind` returns for each menu key.**
-  The test named "the keys that walk the panel are not the map's to move" asserted
-  nothing about the map: its loop left `yawLeft` on `['NumpadEnter']` and the two
-  assertions after it compared `MENU_UP_KEYS` and `MENU_SELECT_KEYS` against
-  written-out lists, so it passed identically with the loop deleted - and it
-  answered the question wrongly for the review that went looking. It is renamed
-  for what it holds, and `MENU_DOWN_KEYS` is now asserted rather than spread into
-  the loop and forgotten.
-- **Three keys can never be bound, and three comments called it two.**
-  `BINDING_CANCEL_KEYS` is `Escape` and `BINDING_CLEAR_KEYS` is `Delete` and
-  `Backspace`, so three keys can be on no row - `bindArmedKey` hands `Backspace`
-  to `clearBinding`, which refuses every row but `RESET FLIGHT`. `js/main.js`,
-  `test/control-settings.test.js` and `js/key-bindings.js` wrote the count as
-  two, the last of them naming `Backspace` in the next sentence, so a reader
-  gathering the reserved keys from the prose rather than the constants missed
-  one. All three say three now, and
-  `docs/controls/control-settings.html` names the three keys rather than leaning
-  on a sentence that named one key and an action.

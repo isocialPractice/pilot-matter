@@ -599,6 +599,39 @@ test('a stroke set down in a frame says where it begins now, not where it was dr
     assert.equal(sculptFirstPoint({ kind: 'rect', x: 0, z: 0, width: 10, depth: 10 }), null, 'and a region that is no stroke has no first point');
 });
 
+/**
+ * A canvas repeats, and the gumball wraps a frame's middle back onto it while
+ * leaving the frame's own points where they are - so a stroke as wide as the
+ * canvas, carried over a seam, has a first point past the edge. The region is
+ * still weighed there, one repeat over, and the level has to be read at the
+ * same repeat: a field has no ground past its own edge and answers 0 for it,
+ * which would level the whole swathe to sea level.
+ */
+test('a stroke carried over a seam reads its level at the repeat it is weighed at', () => {
+    const config = { radius: 1200, strength: 1, falloff: 'smooth' };
+    const field = flatField();
+    field.height.fill(500);
+    // A shelf standing 900 across the canvas's eastern side, which is where the
+    // moved stroke's first point comes back in.
+    for (let i = 0; i < field.count; i++) {
+        if (fieldX(field, i) - field.originX > 2000) field.height[i] = 900;
+    }
+
+    // Drawn right across the canvas - every point of it inside the bounds a
+    // pick is held to - then carried west until its western end is over a seam.
+    const drawn = sculptStroke([[-7000, 0], [7000, 0]], config);
+    const moved = { ...placeFootprint(drawn), x: -6000 };
+    assert.deepEqual(sculptFirstPoint(moved), [-13000, 0], 'the first point stands past the canvas\'s own edge');
+
+    const placement = { type: SCULPT_TYPE, tool: FLATTEN_TOOL, config, footprint: moved };
+    assert.equal(flattenLevel(field, placement), 900, 'the ground at the repeat the stroke begins over, 3000 east');
+
+    applySculpt(field, placement);
+    for (let i = 0; i < field.count; i++) {
+        assert.ok(field.height[i] >= 500, `vertex ${i} is not cut toward sea level, which no ground here stands at`);
+    }
+});
+
 test('ctrl is nothing to Flatten, there being no other way to level ground to a height', () => {
     const config = { radius: 1600, strength: 1, falloff: 'smooth', levelFrom: 'figure', level: 100 };
     const stroke = extra => ({
