@@ -17,15 +17,48 @@ The work queued for the next run, moved here from the roadmap sections
 below. Each item carries a nested `From:` line recording the section it came
 from, so its context survives being archived.
 
-- [ ] **Smooth**: the brush averages the ground under it toward its
-  neighbours, taking out ridges and steps without moving its mean height, and
-  `Shift` held reaches it from any other tool
+- [ ] **Terrace**: the ground under the brush stepped into level benches of a
+  set height, its sharpness running from soft contours to cut steps
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Flatten**: the brush levels the ground to one height - the height
-  under the stroke's first point, or one typed or picked from the ground -
-  blended into the ground round it by the falloff
-  - After: Smooth
+- [ ] **Noise**: the brush roughening the ground with fractal noise - its
+  scale, octaves, height and seed - for ground that reads as weathered rather
+  than smoothed
   - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **Thermal erosion**: the brush slumping every slope steeper than a set
+  angle of repose, ground moving downhill until it rests, over a set number of
+  passes
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **Pinch and sharpen**: the brush drawing the ground toward its middle
+  and sharpening the peaks and ridges it passes over, for crags no smoothing
+  tool can make
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **Smudge**: the brush dragging the ground it starts on along the stroke,
+  as a paint program's smudge drags colour
+  - From: Interactive Build Mode `->` Sculpt Environment
+
+### UI/UX Override - the room Flatten's answer leaves its rows
+
+#### Found Issues
+
+- [ ] **Flatten's panel carries an answers bar with nothing in hand, and at a
+  560px window that leaves its rows 8px**
+  - **Issue**: `PICK LEVEL` is offered whenever Flatten is live, so
+    `#build-dock-actions` is drawn with no draft pending and takes 55px of the
+    dock. Read in Chromium under touch emulation at 320 x 560 - the shortest
+    window the palette column stands whole on - the dock is 136px and its
+    scrolling fields are 8px with Flatten live, against 63px with Raise and
+    lower or Smooth, for 551px of content. Nothing of the panel is reachable
+    there: not the SHAPE cards, not BRUSH, not Flatten's own LEVEL FROM and
+    LEVEL, so the tool cannot be configured at all on a short phone. At
+    390 x 844 the same bar costs 255px to 200px, which reads well. What the
+    dock itself is left at that window is already pinned at 134px in
+    `test/page.test.js`; what a panel spends inside it is not.
+  - **Goal**: Keep the rows reachable at the shortest window - either a floor
+    on the scrolling fields in the dock's narrow rule, or `PICK LEVEL` drawn
+    inside the FLATTEN section as the row's own answer rather than a bar the
+    panel carries with nothing in hand - and pin what a panel's own bar leaves
+    its rows at 560px beside the dock figures that test already holds.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
 
 ## Game UI/UX
 
@@ -318,10 +351,10 @@ group, its brush, its rows in the dock and Raise and lower - the tool the
 others are measured against - were built on 12.13.2026, so every tool after
 them has the three it needs. The rest are in the order they are most used, and
 what bounds a run of them is the gesture each is drawn with: Smooth and
-Flatten, queued into `## Current` on 12.13.2026, are brush tools and need
-nothing the brush does not already do, while Dig and the region tools under it,
-Canyon and the paths, Slope and the lines, and Crater and the clicks each bring
-a gesture of their own with them.
+Flatten, built on 12.16.2026, are brush tools and needed nothing the brush did
+not already do, while Dig and the region tools under it, Canyon and the paths,
+Slope and the lines, and Crater and the clicks each bring a gesture of their
+own with them - which is the work the items below are in the order of.
 
 - [ ] **Dig**: a region dug into a pit of a set depth, with a flat floor and
   walls at a set slope, and the choice to fill it with water to a set level
@@ -341,8 +374,6 @@ a gesture of their own with them.
   Mountain's one peak
 - [ ] **Plateau**: a region raised flat-topped to a set height, with steep
   walls and a scree slope at their feet - a mesa, or a shelf on a mountainside
-- [ ] **Terrace**: the ground under the brush stepped into level benches of a
-  set height, its sharpness running from soft contours to cut steps
 - [ ] **Crater**: a click making a bowl of a set width and depth with a raised
   rim and its spoil thrown out round it, under a seed so no two are alike
 - [ ] **Cliff**: a line drawn on the ground made into a drop of a set height,
@@ -353,12 +384,6 @@ a gesture of their own with them.
   filled with water and banked with sand, so a river is one stroke rather than
   a canyon, a water stroke and a sand stroke
   - After: Canyon, whose carve it reuses
-- [ ] **Noise**: the brush roughening the ground with fractal noise - its
-  scale, octaves, height and seed - for ground that reads as weathered rather
-  than smoothed
-- [ ] **Thermal erosion**: the brush slumping every slope steeper than a set
-  angle of repose, ground moving downhill until it rests, over a set number of
-  passes
 - [ ] **Hydraulic erosion**: a region rained on - drops running downhill,
   cutting gullies and laying sediment in the valleys - for a set number of
   drops under a seed, bounded so one stroke finishes in a second or so
@@ -373,11 +398,6 @@ a gesture of their own with them.
   drapes over every bump
   - Pick the road, then the side slope; the graded ground moves with the road
     while it is moved.
-- [ ] **Pinch and sharpen**: the brush drawing the ground toward its middle
-  and sharpening the peaks and ridges it passes over, for crags no smoothing
-  tool can make
-- [ ] **Smudge**: the brush dragging the ground it starts on along the stroke,
-  as a paint program's smudge drags colour
 - [ ] **Stamps**: a library of landforms made by algorithm - a volcano, a
   butte, an atoll, a dune field and a crater field - placed by a click and
   scaled, turned and lifted by the gumball
@@ -782,58 +802,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 506 earlier items in `TODO-archive.md`, newest last.
+> 508 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Raise and lower**: the brush lifts the ground it passes over by its
-  strength, and lowers it with `Ctrl` held - the tool the others are measured
-  against
-  - **Settled**: one line of arithmetic - a weight, a height and a strength,
-    with nothing read off the ground it is moving - lifting the ground by
-    `HEIGHT` at the middle of the brush and lowering it instead where `Ctrl`
-    was held at the press. `Ctrl` is also the key the hold that reaches Select
-    ships on, and one of the two had to give: the hold stands down with Sculpt
-    live and with no other tool, since a modifier that means two things is the
-    defect `js/reserved-keys.js` exists to prevent and the brush's meaning is
-    the more specific. `Shift` held smooths instead, from any tool, averaging
-    the ground toward its neighbours out of a copy of the heights so the
-    answer does not depend on the order the vertices are walked in.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Group Tile Naming 1**: the SCULPT tile's name on a canvas drops the key
-  that chooses it and the line that says what it does
-  - **Issue**: on a canvas the tile reads `Sculpt: Raise and lower`, titled
-    `Sculpt: Raise and lower - Show the tools in this group`, while every other
-    tile reads its key and its hint - `Extrude (X) - Draw a shape and pull it
-    up`. `drawPalette` writes the key from the builder's settings so a key
-    moved there is a tile that says the key it is on now; the group branch in
-    `syncOverlays` then overwrites that `aria-label` and `title` with a name
-    carrying neither the key nor the tool's `hint`. Sculpt is the one tile that
-    never says `3`, and a key remapped on the builder's settings cannot be seen
-    anywhere on the palette. Read off the running page at 1400 x 900 by
-    `.claude/ui-ux-sculpt-group.mjs`; the rest of the tile - its white rounded
-    mark, its corner wedge, its place after EXTRUDE and its lighting on `3` -
-    all read as declared.
-  - **Goal**: keep the key and the hint when the group tile takes the chosen
-    tool's name - the label the keyed name and the tool (`Sculpt (3): Raise and
-    lower`), the title that and the tile's own hint - and leave `Show the tools
-    in this group` to the corner wedge, which is a `span` inside the button and
-    carries no name of its own today.
-  - **Settled**: both names are built from one method, `toolTileName`, which
-    reads the key out of the builder's settings the way `drawPalette` always
-    did - so the tile reads `Sculpt (3): Raise and lower` on its label and
-    `Sculpt (3): Raise and lower - Shape the ground with a brush` on its title,
-    the hint being what every other tile carries after its name. It was named
-    twice before, and the second naming, in `syncOverlays`, wrote the key off
-    it. `Show the tools in this group` is the corner wedge's own `title` now;
-    the wedge is a `span` whose mark is decorative and whose button carries an
-    `aria-label` of its own, so the tooltip is the whole of what a name on it
-    can be, and that is said where it is set. Read off the running page at
-    1400 x 900: `Sculpt (3)` as it ships, and `Sculpt (4)` after the key was
-    stepped on the builder's settings - the reading the old name could not give
-    at all (`.claude/verify-70-1.log`). `toolTileName` takes `keyed` as a plain
-    parameter rather than a default, because `methodBody` in
-    `test/page.test.js` reads a signature up to the first `)` and a call in a
-    default is one.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Ring Band Floor 1**: the brush's band is never measured against the
   sampling, because the term that would measure it cannot reach the answer
   - **Issue**: `sculptRings` in `js/environment/sculpt.js` reads
@@ -1083,4 +1053,31 @@ how the simulator got here rather than as a list still to be worked.
     navigation and the loss of `aria-pressed` on each tool, which is the
     larger change the goal set aside and is worth queueing on its own merits
     rather than smuggling in here.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Smooth**: the brush averages the ground under it toward its
+  neighbours, taking out ridges and steps without moving its mean height, and
+  `Shift` held reaches it from any other tool
+  - **Settled**: the averaging pass `Shift` already reached is the tool, under
+    a card of its own rather than written again to match - a test smooths one
+    field with the tool and another with the modifier and compares every
+    vertex. It declares no figure of its own, the brush's four rows saying the
+    whole of what it does, so its panel is the brush and nothing under it, and
+    `Ctrl` is nothing to it. `applySculpt` now reads what a built tool does off
+    `SCULPT_PASSES`, one line a tool, rather than falling through to Raise and
+    lower.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Flatten**: the brush levels the ground to one height - the height
+  under the stroke's first point, or one typed or picked from the ground -
+  blended into the ground round it by the falloff
+  - **Settled**: two rows, `LEVEL FROM` and `LEVEL`. At `STROKE` the level is
+    the ground under the point the stroke began at, read as the stroke is drawn
+    onto each tile rather than written into the placement, since every tile has
+    different ground under the same canvas coordinate; at `FIGURE` it is the
+    row below, held to the extrusion element's own `-2000` to `4000`, and that
+    row is drawn dead until it is the one in use. `PICK LEVEL` on the dock arms
+    the eye dropper's own slot - so the cell cursor, the rings standing down
+    and `Esc` all follow for nothing - and the click fills `LEVEL` and switches
+    `LEVEL FROM` to it. `framePoint` was added to the region vocabulary so a
+    stroke the gumball has moved says where it begins now.
+  - After: Smooth
   - From: Interactive Build Mode `->` Sculpt Environment
