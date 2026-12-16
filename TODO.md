@@ -59,6 +59,22 @@ from, so its context survives being archived.
     panel carries with nothing in hand - and pin what a panel's own bar leaves
     its rows at 560px beside the dock figures that test already holds.
   - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [ ] **The level picker restates the tool id the new constant was declared to
+  stop being restated**
+  - **Issue**: `FLATTEN_TOOL` is declared in `js/environment/sculpt.js` with a
+    docstring saying it is named there "so neither restates the string" - the
+    dock's offer to pick the level, and the session that arms the picker. The
+    session is the one that does: `takeLevelPick` reads
+    `sculptRanges('flatten').level` at `js/build-mode.js:1940`, in a module
+    that already imports `FLATTEN_TOOL` and uses it two functions above in
+    `levelPickOffered`. Nothing fails today, since both spell the same word;
+    what is wrong is that the docstring claims a thing its own module
+    disproves, so a reader who trusts it stops looking for the literal.
+  - **Goal**: Read the range through the constant, and keep the two
+    declarations in `js/environment/sculpt.js` - the tool's own `id` and its
+    entry on `BUILT_SCULPT_TOOLS` - as the only places the string is written,
+    since the constant is declared below both and cannot be read by either.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
 
 ## Game UI/UX
 
