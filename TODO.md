@@ -72,6 +72,69 @@ from, so its context survives being archived.
     `test/page.test.js` already derives from the sheet.
   - From: UI/UX Override - the room a draft in hand leaves the dock's rows
 
+#### Resolve Issues
+
+- [ ] Dock Room Figure 1
+  - **Issue**: six places this version writes say the narrow rule leaves the
+    dock 134px at 320 x 560. At that window it is 136px. The 134 is two other
+    things: the dock's height at every height *below* 560, measured in Chromium
+    and recorded in `CHANGELOG.md` for `1.0.0-alpha.1.70.0` - "The dock is
+    134 px at every height below 560 and 136 px at 560" - and separately the
+    floor `test/page.test.js` holds `room(560)` above, since that assertion is
+    `room(window) >= before` and not an equality. The completed item's own
+    **Issue** kept the two apart, reading "the dock is 136px" and "already
+    pinned at 134px in `test/page.test.js`" in consecutive sentences; the
+    release note and the comments collapsed them into one number. Each comment
+    then gives arithmetic that only follows from 136: the fields are
+    `room(560)` less the dock's 2px of border and the 61px of heading and
+    session bar above them, which is the 73 they quote, and 73 - 55 is the 18
+    they quote. From 134 those are 71 and 16, so a reader who re-derives the
+    pair from the number printed beside it gets neither. `test/page.test.js`
+    proves 136: `fieldsAt(SHORTEST) === 73` passes, and `fieldsAt` is
+    `room(window) - 2 * dockEdge - ABOVE`. Nothing fails - every figure the
+    suite holds is derived from the sheet rather than from these sentences -
+    but five comments now tell a reader the dock is a height it is not. Left
+    at `index.html:1780`, `js/build-panel.js:1248`, `js/panel-view.js:409`,
+    `test/sculpt.test.js:997` and `test/panel-view.test.js:378`; the three in
+    `CHANGELOG.md` are corrected in place, a release note's prose not being
+    queued.
+  - **Goal**: Read 136px at 320 x 560 in all five, and leave the 73, 18 and 55
+    beside it alone - those follow from 136 and are already derived from the
+    stylesheet. Where a comment wants the 134 as well, name which 134 it means:
+    the dock's height below 560, or the floor the test holds it above.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [ ] Constant Order Claim 1
+  - **Issue**: `FLATTEN_TOOL` is declared at `js/environment/sculpt.js:220`,
+    with `SCULPT_TOOLS`' `id: 'flatten'` at 173 above it and
+    `BUILT_SCULPT_TOOLS` at 227 below it. Its new docstring says "Two places
+    above still write it and have to: the tool's own `id` on `SCULPT_TOOLS`,
+    and its entry on `BUILT_SCULPT_TOOLS` below. Both are declared before this
+    constant and so cannot read it" - which puts one of the two above and below
+    in the same sentence, and then gives it a reason that is false: a `const`
+    initialized at 220 is readable at 227, so
+    `Object.freeze(['raise', 'smooth', FLATTEN_TOOL])` evaluates there. Checked
+    on a module carrying the same three declarations in the same order, which
+    froze `["raise","smooth","flatten"]` with no temporal dead zone.
+    `test/sculpt.test.js:167` repeats the claim - "the constant itself, which
+    is declared below both and so cannot be read by either" - and the test
+    below it holds the count of writes at three, so a reader who notices the
+    built list could read the constant is stopped by an assertion whose own
+    comment tells them it cannot. Nothing fails at runtime: all three spell the
+    same word. What makes it worth a line is that the item this came from was
+    itself about a docstring claiming what its own module disproved, and the
+    sentence written to replace it claims something else the same module
+    disproves - the premise came in with the item's **Goal**, which read "the
+    constant is declared below both and cannot be read by either".
+  - **Goal**: Say what is true of each of the three writes: the `id` at 173 is
+    above the constant and cannot read it, and `BUILT_SCULPT_TOOLS` at 227 is
+    below it and could. Then settle which the repository wants - keep the
+    literal and give its real reason, that the three ids in that list read
+    alike, or have the list read `FLATTEN_TOOL` and bring the count the test
+    holds from three down to two - and make the constant's docstring, the
+    test's docstring and its assertion message say whichever was chosen. The
+    copy in `CHANGELOG.md` is corrected in place.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
+
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -1018,8 +1081,8 @@ how the simulator got here rather than as a list still to be worked.
     stroke the gumball has moved says where it begins now.
   - After: Smooth
   - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Flatten's panel carries an answers bar with nothing in hand, and at a
-  560px window that leaves its rows 8px**
+- [x] **Dock Room Figure**: **Flatten's panel carries an answers bar with
+  nothing in hand, and at a 560px window that leaves its rows 8px**
   - **Issue**: `PICK LEVEL` is offered whenever Flatten is live, so
     `#build-dock-actions` is drawn with no draft pending and takes 55px of the
     dock. Read in Chromium under touch emulation at 320 x 560 - the shortest
@@ -1048,8 +1111,8 @@ how the simulator got here rather than as a list still to be worked.
     The bar's 55px and what it leaves the rows, 18px against 73px, are derived
     from the stylesheet beside the dock's own room in `test/page.test.js`.
   - From: UI/UX Override - the room Flatten's answer leaves its rows
-- [x] **The level picker restates the tool id the new constant was declared to
-  stop being restated**
+- [x] **Constant Order Claim**: **The level picker restates the tool id the new
+  constant was declared to stop being restated**
   - **Issue**: `FLATTEN_TOOL` is declared in `js/environment/sculpt.js` with a
     docstring saying it is named there "so neither restates the string" - the
     dock's offer to pick the level, and the session that arms the picker. The
