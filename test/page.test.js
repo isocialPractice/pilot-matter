@@ -3916,6 +3916,18 @@ test('the dock scrolls its fields between a pinned heading, a pinned bar and pin
     assert.ok(styled(indexHtml, '#build-dock h3', /flex:\s*none/), 'the heading does not');
     assert.ok(styled(indexHtml, '#build-dock-actions', /flex:\s*none/), 'and neither do the answers');
     assert.ok(styled(indexHtml, '#build-dock', /max-height:\s*calc\(100vh - 40px\)/), 'inside the window');
+
+    // A section's own answers - Flatten's PICK LEVEL - are drawn into the
+    // fields instead, so they scroll with the rows they belong to and cost
+    // them nothing. The pinned bar is what settles a draft; an answer offered
+    // with nothing in hand is never on it.
+    assert.ok(styled(indexHtml, '.dock-section-answers', /display:\s*flex/),
+        'a section\'s answers stand in a row of their own among the rows');
+    assert.ok(styled(indexHtml, '.dock-section-answers', /flex-wrap:\s*wrap/),
+        'wrapping on a narrow dock rather than running off it, as the two bars do');
+    assert.match(panelViewSource,
+        /drawSectionAnswers\(section\) \{[\s\S]*?answer\.className = 'dock-action';[\s\S]*?this\.fields\.append\(line\);/,
+        'drawn with the bar\'s own class, into the part that scrolls');
 });
 
 test('the dock is drawn by the one panel view and read back every canvas frame', () => {
@@ -4967,6 +4979,51 @@ test('the narrow column stands whole on the shortest window, inside the narrowes
             `a ${window}px window leaves the dock ${room(window)}px, against the ${before}px it had `
             + 'before the collapsed band was given a row of its own');
     }
+
+    // And what is left of that room for the rows, which none of the figures
+    // above says either. Three of the dock's four parts never scroll - its own
+    // border, the heading, the session bar - and a fourth, the answers bar,
+    // never scrolls while it holds anything. Everything they take comes out of
+    // the one part a panel is read in.
+    const dockEdge = px(written(rules.find(rule => !rule.nested && rule.selectors.includes('#build-dock')), 'border'));
+    const answers = rules.find(rule => !rule.nested && rule.selectors.includes('#build-dock-actions'));
+    const answerPad = pad(written(answers, 'padding'));
+    // Two base rules write `.dock-action`, and the later one wins, as the
+    // cascade leaves it.
+    const stands = rules.filter(rule => !rule.nested && rule.selectors.includes('.dock-action'))
+        .map(rule => px(written(rule, 'min-height'))).filter(Number.isFinite).at(-1);
+    const paid = px(written(answers, 'border-top')) + px(answerPad.top) + px(answerPad.bottom) + stands;
+    assert.ok([dockEdge, stands, paid].every(Number.isFinite),
+        'the sheet should say what the dock is edged with and how tall an answer stands');
+    assert.equal(paid, 55, `a panel's own answers bar comes to ${paid}px whenever it holds anything`);
+
+    // The heading and the session bar above the fields, which the sheet cannot
+    // give: both are a line of Courier as tall as the browser draws it. Read in
+    // Chromium on these rules, `.claude/probe-71-0-dock-room.log` - 61px at
+    // every one of the three windows, the bar's own answers wrapping nowhere.
+    const ABOVE = 61;
+    const fieldsAt = window => room(window) - 2 * dockEdge - ABOVE;
+    assert.equal(fieldsAt(SHORTEST), 73,
+        `the rows have ${fieldsAt(SHORTEST)}px at a ${SHORTEST}px window with no answers bar drawn`);
+    assert.equal(fieldsAt(SHORTEST) - paid, 18,
+        `and ${fieldsAt(SHORTEST) - paid}px with one, which is what an answer costs the panel it is offered on`);
+
+    // Which is less than the first thing a panel draws into them. A section's
+    // heading is `.dock-section` - its margins, and the floor a folding one
+    // stands at - so a panel whose bar is drawn with nothing in hand opens on
+    // rows that cannot show even the heading above them, let alone a row.
+    // `js/build-panel.js` is what keeps that bar for what settles a draft; this
+    // is the figure that makes it a rule rather than a preference.
+    const section = rules.find(rule => !rule.nested && rule.selectors.includes('.dock-section'));
+    const folding = rules.find(rule => !rule.nested && rule.selectors.includes('button.dock-section'));
+    const sectionPad = pad(written(section, 'margin'));
+    const headed = px(sectionPad.top) + px(sectionPad.bottom) + px(written(folding, 'min-height'));
+    assert.ok(Number.isFinite(headed), 'and how much of the fields a section heading takes');
+    assert.ok(fieldsAt(SHORTEST) - paid < headed,
+        `${fieldsAt(SHORTEST) - paid}px of rows cannot show the ${headed}px a section heading takes, so an answer `
+        + 'offered with nothing in hand belongs among the rows rather than on the bar below them');
+    assert.ok(fieldsAt(SHORTEST) >= headed,
+        `while the ${fieldsAt(SHORTEST)}px the rows keep with the bar undrawn shows one`);
 });
 
 /**

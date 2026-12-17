@@ -58,6 +58,9 @@ import { fileURLToPath } from 'node:url';
  */
 const sculptSource = readFileSync(fileURLToPath(new URL('../js/environment/sculpt.js', import.meta.url)), 'utf8');
 
+/** Any of the builder's modules read as text, for what is written in it rather than exported from it. */
+const source = name => readFileSync(fileURLToPath(new URL(`../js/${name}`, import.meta.url)), 'utf8');
+
 /** A canvas opened the way the builder opens one, with Sculpt live. */
 function onCanvas(tool = SCULPT_TOOL) {
     const state = createBuildState();
@@ -147,6 +150,45 @@ test('today the group offers the three shaping tools, and the rest are declared 
     assert.deepEqual(sculptFlyoutTools('raise', all).map(tool => tool.id), SCULPT_GROUPS.flatMap(
         group => SCULPT_TOOLS.filter(tool => tool.group === group.id).map(tool => tool.id)
     ), 'in the order the groups run');
+});
+
+/**
+ * `FLATTEN_TOOL` carries a docstring saying it is declared so that neither of
+ * the two places outside the group reaching Flatten's panel restates the
+ * string - the dock's offer to pick the level, and the session that arms the
+ * picker. The session was the one that did: `takeLevelPick` read
+ * `sculptRanges('flatten')` in a module that imports the constant and uses it
+ * two functions above. Nothing failed, since both spelt the same word; what
+ * was wrong is that a docstring claimed something its own module disproved, so
+ * a reader who trusted it stopped looking for the literal.
+ *
+ * The three writes left are all in `js/environment/sculpt.js` and all have to
+ * be: the tool's own `id`, its entry on `BUILT_SCULPT_TOOLS`, and the constant
+ * itself, which is declared below both and so cannot be read by either.
+ */
+test('the tool\'s id is written where it is declared and read through the constant everywhere else', () => {
+    // The comments come off first. What is being counted is the writes, and a
+    // comment naming the literal - this one, or the docstring over the
+    // constant, which quotes the line that was wrong - is a description of
+    // them rather than one of them.
+    const code = name => source(name).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '');
+    const declared = code('environment/sculpt.js');
+    assert.equal([...declared.matchAll(/'flatten'/g)].length, 3,
+        'the id, the built list and the constant, and nothing else in the module it is declared in');
+    assert.match(declared, /id: 'flatten',/);
+    assert.match(declared, /export const BUILT_SCULPT_TOOLS = Object\.freeze\(\[[^\]]*'flatten'[^\]]*\]\);/);
+    assert.match(declared, /export const FLATTEN_TOOL = 'flatten';/);
+
+    // The modules that reach Flatten from outside the group. The extrusion's
+    // own `flatten` range is a different thing with the same name and lives in
+    // `js/extrude.js`, which is why this is asked of these three rather than
+    // of the whole of `js/`.
+    for (const name of ['build-mode.js', 'build-panel.js', 'sculpt.js']) {
+        assert.doesNotMatch(code(name), /'flatten'/,
+            `js/${name} should reach the tool through FLATTEN_TOOL rather than restating its id`);
+    }
+    assert.match(code('build-mode.js'), /const range = sculptRanges\(FLATTEN_TOOL\)\.level;/,
+        'the range the picked height is held to among them');
 });
 
 test('each tool has a mark of its own, and the tile shows the tool chosen', () => {
@@ -910,12 +952,18 @@ function onSculpt(tool) {
     return state;
 }
 
+/** Flatten's own section of the panel, the one its two rows and its answer are in. */
+function flattenSection(state) {
+    return dockContent(state, { size: 16000 }).sections.find(section => section.id === SCULPT_TOOL_SECTION);
+}
+
 test('the dock offers to pick a level for Flatten alone, and says so while it waits', () => {
     const raise = onCanvas();
     assert.deepEqual(dockContent(raise, { size: 16000 }).actions, [], 'nothing to pick for a tool with no level');
+    assert.equal('actions' in flattenSection(raise), false, 'nor in the tool\'s own section');
 
     const state = onSculpt(FLATTEN_TOOL);
-    assert.deepEqual(dockContent(state, { size: 16000 }).actions, [levelPickAction(false)]);
+    assert.deepEqual(flattenSection(state).actions, [levelPickAction(false)]);
     assert.deepEqual(levelPickAction(false), { id: LEVEL_PICK_ACTION, label: 'PICK LEVEL' });
     assert.deepEqual(levelPickAction(true), { id: LEVEL_PICK_ACTION, label: 'PICKING…' });
 
@@ -925,18 +973,51 @@ test('the dock offers to pick a level for Flatten alone, and says so while it wa
     // an answer nobody could reach.
     setSculptValues(state, { levelFrom: 'figure' });
     assert.equal(sculptValues(state).levelFrom, 'figure');
-    assert.deepEqual(dockContent(state, { size: 16000 }).actions, [levelPickAction(false)],
+    assert.deepEqual(flattenSection(state).actions, [levelPickAction(false)],
         'offered with the figure in use as well as with the stroke');
     setSculptValues(state, { levelFrom: 'stroke' });
 
     assert.equal(toggleEyeDropper(state, LEVEL_PICK), true);
-    assert.deepEqual(dockContent(state, { size: 16000 }).actions, [levelPickAction(true)], 'armed, the answer says it is waiting');
+    assert.deepEqual(flattenSection(state).actions, [levelPickAction(true)], 'armed, the answer says it is waiting');
 
-    // And with a stroke in hand the two that settle it come after it, so the
-    // level can still be picked for the stroke just laid.
+    // And with a stroke in hand the two that settle it come to the bar, while
+    // the pick stays in the section, so the level can still be picked for the
+    // stroke just laid.
+    assert.equal(dropEyeDropper(state), true);
     assert.equal(laySculptStroke(state, [[0, 0], [400, 0]], { size: 16000 }), true);
-    assert.deepEqual(dockContent(state, { size: 16000 }).actions.map(action => action.id),
-        [LEVEL_PICK_ACTION, 'accept', 'cancel']);
+    assert.deepEqual(dockContent(state, { size: 16000 }).actions.map(action => action.id), ['accept', 'cancel']);
+    assert.deepEqual(flattenSection(state).actions, [levelPickAction(false)]);
+});
+
+/**
+ * Which part of the dock the pick is drawn in, which is the whole of what it
+ * costs the rows above it.
+ *
+ * `#build-dock-actions` is pinned below the fields and costs the dock 55px the
+ * moment it holds anything, and the narrow rule leaves the dock 134px at
+ * 320 x 560 - the shortest window the palette column stands whole on. Offered
+ * with nothing in hand on that bar, the pick left the scrolling fields 18px
+ * against the 73px Raise and lower and Smooth leave them, and nothing of the
+ * panel could be reached: not the group's cards, not BRUSH, not Flatten's own
+ * two rows (`.claude/probe-71-0-dock-room.log`). So the bar carries what
+ * settles a draft and nothing else, and an answer offered with nothing in hand
+ * is its section's, drawn among the rows it fills.
+ *
+ * The figure the fields are left at is derived from the sheet in
+ * `test/page.test.js`, beside the dock's own room.
+ */
+test('the panel\'s own answers bar carries only what settles a draft', () => {
+    for (const tool of BUILT_SCULPT_TOOLS) {
+        const state = onCanvas();
+        if (tool !== DEFAULT_SCULPT_TOOL) assert.equal(chooseSculptTool(state, tool), true);
+        assert.equal(buildSculptTool(state), tool);
+        assert.deepEqual(dockContent(state, { size: 16000 }).actions, [],
+            `${tool} offers nothing on the bar with nothing in hand`);
+
+        assert.equal(laySculptStroke(state, [[0, 0], [400, 0]], { size: 16000 }), true);
+        assert.deepEqual(dockContent(state, { size: 16000 }).actions.map(action => action.id), ['accept', 'cancel'],
+            `${tool} carries the two that settle its stroke, and nothing beside them`);
+    }
 });
 
 test('the picker is armed only where there is a level to pick, and Escape puts it down', () => {

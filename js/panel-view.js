@@ -15,13 +15,17 @@
  *
  * The heading and the answers sit outside the part that scrolls, so a long
  * panel scrolls its fields and the accept and cancel are never below the fold.
+ * What that bar holds is what settles an edit in hand, because it is pinned
+ * and therefore paid for out of the rows: an answer offered with nothing in
+ * hand is a section's own instead, drawn among the rows it belongs to.
  *
  * Beneath its first part the dock may hold sections, each under a heading of
  * its own - Select's panel is the camera and then what is being looked at. A
  * section that folds has a heading that is a button, opening and shutting it.
- * A section may end in a status line saying what its last answer came to, and
- * a line whose words have just changed is scrolled into view, since the
- * fields it sits in are short enough on a phone to hide it entirely.
+ * A section may carry answers of its own under its rows - Flatten's
+ * `PICK LEVEL` - and may end in a status line saying what its last answer came
+ * to, and a line whose words have just changed is scrolled into view, since
+ * the fields it sits in are short enough on a phone to hide it entirely.
  *
  * A colour row is drawn as a colour is chosen rather than stepped: its
  * swatches, the picker's strip in its four bands, the eye dropper and a hex
@@ -151,7 +155,8 @@ function shapeOf(content) {
             ...('status' in section ? [`status:${section.id}`] : []),
             ...(section.shapes ?? []).flatMap(row => row.tools.map(tool => `shape:${tool.id}`)),
             ...(section.entries ?? []).map(entry => `outliner:${entry.index}`),
-            ...(section.rows ?? []).map(rowKey)
+            ...(section.rows ?? []).map(rowKey),
+            ...(section.actions ?? []).map(action => `action:${section.id}/${action.id}`)
         ]),
         ...(content.bar ?? []).map(answer => `bar:${answer.id}`),
         ...(content.actions ?? []).map(action => `action:${action.id}`)
@@ -318,6 +323,7 @@ export class PanelView {
             this.drawShapes(section.shapes);
             for (const entry of section.entries ?? []) this.drawOutlinerRow(entry);
             for (const entry of section.rows ?? []) this.drawRow(entry);
+            this.drawSectionAnswers(section);
             if (section.text) this.drawText(section);
             if ('status' in section) this.drawStatus(section);
         }
@@ -390,6 +396,37 @@ export class PanelView {
         box.setAttribute('aria-label', `${verb} ${entry.label}`);
         box.setAttribute('aria-pressed', String(entry[field] === true));
         return box;
+    }
+
+    /**
+     * A section's own answers, drawn among the rows under its heading rather
+     * than on the dock's answers bar - Flatten's `PICK LEVEL`, which fills the
+     * two rows above it.
+     *
+     * The bar is pinned below the fields and never scrolls, which is right for
+     * the answers that settle an edit in hand and wrong for an answer offered
+     * with nothing in hand: it costs the dock 55px whenever it holds anything,
+     * and on the shortest window the dock has 134px in all, so a panel that
+     * carried one left its rows 18px and nothing in it could be reached. An
+     * answer here is a row like the rest - it scrolls with them and costs them
+     * nothing - so a panel's own bar is only ever what settles a draft.
+     *
+     * Drawn with the same `.dock-action` class and `data-action` the bar's
+     * answers carry, so one press handler and one label writer serve both.
+     */
+    drawSectionAnswers(section) {
+        if (!(section.actions ?? []).length) return;
+        const line = document.createElement('div');
+        line.className = 'dock-section-answers';
+        for (const action of section.actions) {
+            const answer = document.createElement('button');
+            answer.type = 'button';
+            answer.className = 'dock-action';
+            answer.dataset.action = action.id;
+            line.append(answer);
+            this.drawn.set(`action:${section.id}/${action.id}`, { answer });
+        }
+        this.fields.append(line);
     }
 
     /**
@@ -687,9 +724,18 @@ export class PanelView {
 
         // An answer's label and whether it can be pressed can change without
         // the panel changing shape - Extrude's one button reads both off the
-        // stage its draft is at.
-        for (const action of content.actions ?? []) {
-            const answer = this.answers.querySelector(`.dock-action[data-action="${action.id}"]`);
+        // stage its draft is at, and Flatten's `PICK LEVEL` says `PICKING…`
+        // while it waits. A section's own answers are written in the same pass
+        // and the same way; they are found through `this.drawn`, as every other
+        // part a section draws into the fields is, rather than by searching the
+        // fields for them.
+        const written = [
+            ...(content.actions ?? []).map(action =>
+                [action, this.answers.querySelector(`.dock-action[data-action="${action.id}"]`)]),
+            ...(content.sections ?? []).flatMap(section => (section.actions ?? []).map(action =>
+                [action, this.drawn.get(`action:${section.id}/${action.id}`)?.answer ?? null]))
+        ];
+        for (const [action, answer] of written) {
             if (!answer) continue;
             if (answer.textContent !== action.label) answer.textContent = action.label;
             answer.disabled = action.disabled === true;

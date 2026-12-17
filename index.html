@@ -1767,6 +1767,28 @@
             cursor: default;
         }
 
+        /* A section's own answers - Flatten's PICK LEVEL - drawn among the rows
+           under its heading rather than on the bar at the dock's foot. They are
+           `.dock-action` buttons like the bar's, so they read the same and are
+           pressed the same; what is different is that they scroll with the rows
+           instead of being pinned below them.
+
+           That is what an answer offered with nothing in hand has to do here.
+           `#build-dock-actions` costs the dock 55px the moment it holds
+           anything - its own top border, its 8 and 10 of padding, and the 36 a
+           `.dock-action` stands at - and the narrow rule below leaves the dock
+           134px at 320 x 560, the shortest window the palette column stands
+           whole on. A panel carrying that bar with nothing in hand was left
+           18px of scrolling fields against the 73px its neighbours keep, which
+           is less than one row: the cards, the brush and the tool's own rows
+           were all unreachable, so the tool could not be configured at all. */
+        .dock-section-answers {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 8px 0 2px;
+        }
+
         /* The one answer the lasso's panel has, drawn as the artwork draws it: a
            pale blue pill in a white edge, there only while something is
            selected. */

@@ -209,6 +209,13 @@ export const DEFAULT_SCULPT_TOOL = 'raise';
  * Flatten, by its id - the one tool so far whose panel is reached from outside
  * the group: the dock offers to pick its level off the ground, and the session
  * arms a picker for it. Named here so neither restates the string.
+ *
+ * Two places above still write it and have to: the tool's own `id` on
+ * `SCULPT_TOOLS`, and its entry on `BUILT_SCULPT_TOOLS` below. Both are
+ * declared before this constant and so cannot read it. Everywhere else reads
+ * it from here, which a test in `test/sculpt.test.js` holds by counting the
+ * writes - the claim above was wrong for a commit, with `takeLevelPick`
+ * reading `sculptRanges('flatten')` in a module that already imported this.
  */
 export const FLATTEN_TOOL = 'flatten';
 

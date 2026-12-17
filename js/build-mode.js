@@ -1937,7 +1937,7 @@ export function takeEyeDropperColor(state, rgb) {
  */
 export function takeLevelPick(state, height) {
     if (!levelPickArmed(state)) return false;
-    const range = sculptRanges('flatten').level;
+    const range = sculptRanges(FLATTEN_TOOL).level;
     const given = Number(height);
     if (range == null || !Number.isFinite(given)) return false;
 

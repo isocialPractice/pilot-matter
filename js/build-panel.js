@@ -1235,14 +1235,29 @@ function sculptContent(state, holder, context) {
 
     sections.push(dockSection(SCULPT_BRUSH_SECTION, DOCK_SCULPT, 'BRUSH', brush, held, ctx));
     if (Object.keys(own).length > 0) {
-        sections.push(dockSection(SCULPT_TOOL_SECTION, DOCK_SCULPT, sculptToolName(chosen).toUpperCase(), own, held, ctx));
+        const section = dockSection(SCULPT_TOOL_SECTION, DOCK_SCULPT, sculptToolName(chosen).toUpperCase(), own, held, ctx);
+        // Flatten's level taken off the ground, offered whichever row its level
+        // comes from: picking is how a pilot gets to the figure, so an answer
+        // shown only once the figure was chosen would be an answer nobody could
+        // reach.
+        //
+        // It is the section's own answer, under the two rows it fills, rather
+        // than one on the panel's answers bar, because it is offered with
+        // nothing in hand and that bar is not. `#build-dock-actions` costs the
+        // dock 55px whenever it holds anything, and the narrow rule leaves the
+        // dock 134px at 320 x 560 - the shortest window the palette column
+        // stands whole on - so a bar carried with nothing in hand left the
+        // scrolling fields 18px against the 73px Raise and lower and Smooth
+        // leave them, and nothing of this panel could be reached there: not the
+        // group's cards, not BRUSH, not Flatten's own two rows, so the tool
+        // could not be configured at all on a short phone
+        // (`.claude/probe-71-0-dock-room.log`). An answer among the rows
+        // scrolls with them and costs them nothing.
+        if (chosen === FLATTEN_TOOL) section.actions = [levelPickAction(levelPickArmed(state))];
+        sections.push(section);
     }
 
-    // Flatten's level taken off the ground, offered whichever row its level
-    // comes from: picking is how a pilot gets to the figure, so an answer shown
-    // only once the figure was chosen would be an answer nobody could reach.
-    const actions = chosen === FLATTEN_TOOL ? [levelPickAction(levelPickArmed(state))] : [];
-    if (draftPending(state)) actions.push(DOCK_ACCEPT, DOCK_CANCEL);
+    const actions = draftPending(state) ? [DOCK_ACCEPT, DOCK_CANCEL] : [];
 
     return {
         kind: DOCK_SCULPT,
