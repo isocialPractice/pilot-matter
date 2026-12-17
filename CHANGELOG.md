@@ -5,7 +5,74 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 57 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 58 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.71.1] - 2026-12-17
+
+Two faults the review found in yesterday's Flatten: an answer carried on the
+dock's pinned bar with nothing in hand, which left the rows under it 18 pixels
+on a short phone, and the tool's id restated beside a constant declared to stop
+exactly that.
+
+### Fixed
+
+- **`PICK LEVEL` is the `FLATTEN` section's own answer, under the two rows it
+  fills.** `#build-dock-actions` is pinned below the scrolling fields and costs
+  the dock 55 pixels the moment it holds anything - its top border, its 8 and
+  10 of padding, and the 36 an answer stands at. The pick is offered whenever
+  Flatten is live, so that bar was drawn with nothing in hand, and the narrow
+  rule leaves the dock 136 pixels at 320 x 560, the shortest window the palette
+  column stands whole on: the fields were left 18 pixels there, against the 73
+  Raise and lower and Smooth leave them, which is less than the 44 a section
+  heading takes. Nothing of the panel could be reached - not the group's cards,
+  not `BRUSH`, not Flatten's own `LEVEL FROM` and `LEVEL` - so the tool could
+  not be configured at all on a phone that short. Drawn among the rows the
+  answer scrolls with them and costs them nothing, and the fields read 73 at
+  that window with Flatten live, the same as its two neighbours. The bar now
+  carries what settles a draft and nothing else, which is the rule the figure
+  makes rather than a preference: a panel's own answers bar is the one part of
+  the dock a pilot cannot scroll past.
+- **A section may carry answers of its own.** `{ ..., actions }` on a dock
+  section is drawn into the fields as a `.dock-section-answers` row of the same
+  `.dock-action` buttons the bar holds, so one press handler and one label
+  writer serve both and the answer reads and presses exactly as it did. It is
+  filed under its section as every other part a section draws is, so the same
+  answer in two sections is two answers rather than one.
+- **Flatten's level is read through `FLATTEN_TOOL`.** The constant's docstring
+  said it was named so that neither of the two places reaching Flatten from
+  outside the group restated the string, and the session was the one that did:
+  `takeLevelPick` read `sculptRanges('flatten')` in a module that already
+  imported the constant and used it two functions above. Nothing failed, both
+  spelling the same word; what was wrong is that a docstring claimed something
+  its own module disproved, so a reader who trusted it stopped looking for the
+  literal. The three writes left are all declarations in
+  `js/environment/sculpt.js` - the tool's `id`, which is declared above the
+  constant and so cannot read it, its entry on `BUILT_SCULPT_TOOLS`, which is
+  declared below it and reads as one of three plain ids, and the constant
+  itself - and the docstring now names them.
+
+Held in Node by 2,837 tests, 5 of them new: the pick read off the `FLATTEN`
+section rather than the panel's answers, and that bar holding only `ACCEPT` and
+`CANCEL` for every built tool, in `test/sculpt.test.js`, which also counts the
+writes of the tool's id across the modules that reach it; a section's answer
+drawn into the fields, filed under its section and written by a draw that
+changes no shape, a section with no answers drawing no line for them, and a
+press on one routing by its id as the bar's answers do, in
+`test/panel-view.test.js`; and the answers bar's 55 pixels derived from the
+stylesheet beside the dock's own room, with what it leaves the rows at the
+shortest window pinned at 18 against the 73 they keep without it, in
+`test/page.test.js`. A mutation run of 13 mutants caught 13
+(`.claude/mutate-71-1.log`).
+
+Settled in Chromium in one check of three windows: at 320 x 560, 390 x 844 and
+1280 x 800 the fields read 73, 265 and 418 with Flatten live - what Raise and
+lower and Smooth read at the first two, and the whole panel at the third - the
+answer drawn last in the fields under `LEVEL`, all eleven parts of the panel
+reachable by scrolling on the short window, the answer arming with a cell
+cursor and reading `PICKING`, a press on the ground filling `LEVEL` and
+switching `LEVEL FROM` to the figure, and a stroke in hand bringing `ACCEPT`
+and `CANCEL` to the bar with the pick left in the section
+(`.claude/verify-71-1.log`).
 
 ## [1.0.0-alpha.1.71.0] - 2026-12-16
 
@@ -6711,43 +6778,3 @@ that check, and the decision about which document owes what.
   now names the reserved keys with them, along with the split between every page
   holding every key and the four that quote a refused row holding the notice it
   shows.
-
-## [1.0.0-alpha.1.26.1] - 2026-10-17
-
-`1.0.0-alpha.1.26.0` taught a waiting row to refuse the eight keys the game
-reads for itself, and brought three of the five documents that describe the
-panel up to it. The cheatsheet pair was the two that were missed, and the test
-named for the eleven menu keys was reading seven of them. Both are the release
-reporting itself accurately rather than behaving differently.
-
-### Changed
-
-- **The cheatsheet says there are two refusals, in both files that carry it.**
-  `CHEATSHEET.md` and `docs/cheatsheet.html` enumerated what happens at a
-  waiting row and stopped at the key another row holds, which was the whole
-  account before the last release and is now one refusal short of it. A pilot
-  reading either file for whether `P` can be bound got a list in which only a
-  row-held key is refused, and `P` is held by no row - so the sentence read as a
-  yes against a panel that says `P IS PAUSE`. One clause is added to the same
-  sentence in both, with a single example rather than the list of eight: the
-  eight are enumerated on the controls page, and a cheatsheet that repeats them
-  is a second copy to keep in step.
-
-### Fixed
-
-- **The test named for the eleven menu keys now reads eleven of them.**
-  `test/key-bindings.test.js` built its list from `MENU_UP_KEYS`,
-  `MENU_DOWN_KEYS` and `MENU_SELECT_KEYS` - seven keys - while its docblock
-  counted eleven and its closing assertion claimed "the keys that choose a row
-  are the only menu keys the map can take". `MENU_LEFT_KEYS` and
-  `MENU_RIGHT_KEYS` are menu keys by the code's own reckoning: `isMenuControlKey`
-  is `isMenuKey(code) || isMenuAdjustKey(code)`, and the capture listener in
-  `js/main.js` holds keys back through that function rather than through
-  `isMenuKey`. Both are imported and spread into the list, which brings
-  `ArrowLeft`, `KeyA`, `ArrowRight` and `KeyD` through the loop that asserts a
-  `taken` result against the row holding the key - `rollLeft` for the first two,
-  `rollRight` for the second two. The loop needed no new branch and the closing
-  `deepEqual` keeps its expectation: the free keys over all eleven are still
-  `Enter` and `NumpadEnter`, in that order. Nothing was failing and nothing
-  would have; the four keys the completed item asked for assertions about were
-  getting none.
