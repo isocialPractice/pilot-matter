@@ -368,3 +368,140 @@ test('a draw writes the bar and the rows it drew, leaving the field being typed 
     assert.equal(row.name.title, 'The long north ridge above the valley');
     assert.equal(answer.title, 'Nothing to undo', 'while the bar is written as it always is');
 });
+
+/**
+ * A section's own answers, which are what an answer offered with nothing in
+ * hand has to be.
+ *
+ * `#build-dock-actions` is pinned below the fields, so every answer on it is
+ * paid for out of the rows: it costs the dock 55 px the moment it holds
+ * anything, and the narrow rule leaves the dock 134 px at 320 x 560, the
+ * shortest window the palette column stands whole on. Flatten's `PICK LEVEL`
+ * is offered with nothing in hand, and carried there it left the scrolling
+ * fields 18 px against the 73 px its neighbours keep - less than one row, so
+ * nothing of the panel could be reached and the tool could not be configured
+ * at all on a short phone (`.claude/probe-71-0-dock-room.log`).
+ *
+ * So the bar holds what settles a draft, and an answer offered with nothing in
+ * hand is its section's, drawn among the rows it fills and scrolling with
+ * them.
+ */
+test('a section\'s own answer is drawn among its rows, and the pinned bar is left empty', () => {
+    const view = stubView();
+    const content = (label) => ({
+        kind: 'sculpt',
+        heading: 'SCULPT TERRAIN',
+        rows: [],
+        actions: [],
+        sections: [{
+            id: 'sculpt-tool', heading: 'FLATTEN', rows: [],
+            actions: [{ id: 'sculpt-level-pick', label }]
+        }]
+    });
+
+    const draw = (drawn) => withDocument({ createElement: element, activeElement: null }, () => {
+        PanelView.prototype.build.call(view, drawn);
+        PanelView.prototype.update.call(view, drawn);
+    });
+
+    draw(content('PICK LEVEL'));
+
+    assert.deepEqual(view.answers.children, [], 'nothing on the bar with nothing in hand');
+    assert.equal(view.answers.style.display, 'none', 'so the bar costs the rows above it nothing');
+
+    // Inside the part that scrolls, under the section's heading and its rows.
+    const line = view.fields.children.at(-1);
+    assert.equal(line.className, 'dock-section-answers');
+    const [answer] = line.children;
+    assert.equal(answer.className, 'dock-action', 'the bar\'s own class, so it reads and presses the same');
+    assert.equal(answer.dataset.action, 'sculpt-level-pick', 'and the attribute the one press handler routes by');
+    assert.equal(answer.textContent, 'PICK LEVEL');
+
+    // Filed the way every other part a section draws is, so `update` finds it
+    // without searching the fields for it.
+    assert.deepEqual(view.drawn.get('action:sculpt-tool/sculpt-level-pick'), { answer });
+
+    // Its label says which of its two states it is in, written on a draw that
+    // changes nothing about the panel's shape - as the bar's answers are.
+    withDocument({ createElement: element, activeElement: null }, () =>
+        PanelView.prototype.update.call(view, content('PICKING…')));
+    assert.equal(answer.textContent, 'PICKING…');
+
+    // And the shape says which section an answer is in, so the same id in two
+    // sections is two answers rather than one.
+    const shape = source('panel-view.js');
+    assert.match(shape, /\.\.\.\(section\.actions \?\? \[\]\)\.map\(action => `action:\$\{section\.id\}\/\$\{action\.id\}`\)/);
+});
+
+test('a section with no answers of its own draws no line for them', () => {
+    const view = stubView();
+    withDocument({ createElement: element, activeElement: null }, () => PanelView.prototype.build.call(view, {
+        heading: 'SCULPT TERRAIN', rows: [], actions: [],
+        sections: [{ id: 'sculpt-brush', heading: 'BRUSH', rows: [] }]
+    }));
+    assert.deepEqual(view.fields.children.map(kid => kid.className), ['dock-section'],
+        'the heading alone, with no empty answers line under it');
+    assert.deepEqual([...view.drawn.keys()], []);
+});
+
+/**
+ * A press on a section's own answer reaches `onAction`, as a press on the
+ * bar's does.
+ *
+ * The two are drawn into different parts of the dock - the bar's into
+ * `#build-dock-actions`, a section's into `#build-dock-fields` - and only one
+ * thing makes the second work: the press listener is bound to the view's root,
+ * which holds both. Narrowed to the answers bar, as a reader who thinks of
+ * answers as the bar's would narrow it, Flatten's `PICK LEVEL` would go dead
+ * with nothing else changing and every other test here still passing. This is
+ * the test that fails instead.
+ */
+test('a press on a section\'s own answer routes by its id, as the bar\'s answers do', () => {
+    const view = stubView();
+    const taken = [];
+    view.handlers = { onAction: (id) => taken.push(id) };
+
+    const content = {
+        kind: 'sculpt',
+        heading: 'SCULPT TERRAIN',
+        rows: [],
+        actions: [{ id: 'accept', label: 'ACCEPT' }],
+        sections: [{
+            id: 'sculpt-tool', heading: 'FLATTEN', rows: [],
+            actions: [{ id: 'sculpt-level-pick', label: 'PICK LEVEL' }]
+        }]
+    };
+    withDocument({ createElement: element, activeElement: null }, () =>
+        PanelView.prototype.build.call(view, content));
+    view.content = content;
+
+    // The root holds both parts, which is the whole of what the press relies
+    // on - the answer the fields were given is not inside the answers bar.
+    const inSection = view.drawn.get('action:sculpt-tool/sculpt-level-pick').answer;
+    const onBar = view.answers.children[0];
+    view.root = { contains: (el) => view.fields.children.some(kid => kid.children?.includes(el)) || view.answers.children.includes(el) };
+    assert.ok(view.root.contains(inSection), 'the section\'s answer is in the fields');
+    assert.ok(!view.answers.children.includes(inSection), 'and not on the bar');
+
+    const press = (button) => PanelView.prototype.onClick.call(view, {
+        target: { closest: (selector) => (selector === 'button' ? button : null) },
+        detail: 0
+    });
+
+    press(inSection);
+    assert.deepEqual(taken, ['sculpt-level-pick'], 'the section\'s answer is routed by its own id');
+
+    press(onBar);
+    assert.deepEqual(taken, ['sculpt-level-pick', 'accept'], 'and the bar\'s by its, through the same branch');
+
+    // And the press that reaches `onClick` at all is the root's, which is the
+    // half the lines above stand on rather than prove: they are handed a root
+    // that holds both parts, and the dock only has one because the listener is
+    // bound to the whole of it. Bound to `this.answers` instead - the reading a
+    // narrowing refactor makes, answers belonging to the answers bar - the
+    // section's answer takes no press, and so does every row, card, fold and
+    // outliner box the fields hold, with nothing else changing.
+    const wiring = source('panel-view.js');
+    assert.match(wiring, /root\.addEventListener\('click', \(event\) => this\.onClick\(event\)\);/,
+        'the press listener is the root\'s, so a press anywhere in the dock is read');
+});
