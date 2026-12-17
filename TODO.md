@@ -36,45 +36,41 @@ from, so its context survives being archived.
   as a paint program's smudge drags colour
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the room Flatten's answer leaves its rows
+### UI/UX Override - the room a draft in hand leaves the dock's rows
 
 #### Found Issues
 
-- [ ] **Flatten's panel carries an answers bar with nothing in hand, and at a
-  560px window that leaves its rows 8px**
-  - **Issue**: `PICK LEVEL` is offered whenever Flatten is live, so
-    `#build-dock-actions` is drawn with no draft pending and takes 55px of the
-    dock. Read in Chromium under touch emulation at 320 x 560 - the shortest
-    window the palette column stands whole on - the dock is 136px and its
-    scrolling fields are 8px with Flatten live, against 63px with Raise and
-    lower or Smooth, for 551px of content. Nothing of the panel is reachable
-    there: not the SHAPE cards, not BRUSH, not Flatten's own LEVEL FROM and
-    LEVEL, so the tool cannot be configured at all on a short phone. At
-    390 x 844 the same bar costs 255px to 200px, which reads well. What the
-    dock itself is left at that window is already pinned at 134px in
-    `test/page.test.js`; what a panel spends inside it is not.
-  - **Goal**: Keep the rows reachable at the shortest window - either a floor
-    on the scrolling fields in the dock's narrow rule, or `PICK LEVEL` drawn
-    inside the FLATTEN section as the row's own answer rather than a bar the
-    panel carries with nothing in hand - and pin what a panel's own bar leaves
-    its rows at 560px beside the dock figures that test already holds.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
-- [ ] **The level picker restates the tool id the new constant was declared to
-  stop being restated**
-  - **Issue**: `FLATTEN_TOOL` is declared in `js/environment/sculpt.js` with a
-    docstring saying it is named there "so neither restates the string" - the
-    dock's offer to pick the level, and the session that arms the picker. The
-    session is the one that does: `takeLevelPick` reads
-    `sculptRanges('flatten').level` at `js/build-mode.js:1940`, in a module
-    that already imports `FLATTEN_TOOL` and uses it two functions above in
-    `levelPickOffered`. Nothing fails today, since both spell the same word;
-    what is wrong is that the docstring claims a thing its own module
-    disproves, so a reader who trusts it stops looking for the literal.
-  - **Goal**: Read the range through the constant, and keep the two
-    declarations in `js/environment/sculpt.js` - the tool's own `id` and its
-    entry on `BUILT_SCULPT_TOOLS` - as the only places the string is written,
-    since the constant is declared below both and cannot be read by either.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [ ] **A draft in hand leaves the dock's rows 18px at the shortest window, and
+  8px under touch**
+  - **Issue**: `#build-dock-actions` costs the dock 55px whenever it holds
+    anything, and with a draft in hand it holds `ACCEPT` and `CANCEL` for every
+    tool. Read in Chromium at 320 x 560 - the shortest window the palette
+    column stands whole on - the dock is 136px and its scrolling fields fall
+    from the 73px they keep with nothing in hand to 18px the moment a stroke is
+    laid; under touch emulation, from 63px to 8px. Nothing of the panel can be
+    read in that slit: the 36px answer `1.0.0-alpha.1.71.1` moved into the
+    `FLATTEN` section shows 18px of itself at the end of the scroll and 8px
+    under touch, and every row above it - the `SHAPE` cards, the four `BRUSH`
+    rows, `LEVEL FROM` and `LEVEL` - is behind a window narrower than one row.
+    What still works is the draft itself: the two pinned answers are whole and
+    reachable, and a press on the sliver of `PICK LEVEL` that shows does arm
+    the picker with the draft still in hand. What cannot be done at that window
+    is reading or changing any figure while a draft is held. This is
+    pre-existing and is not Flatten's: Raise and lower and Smooth fall to the
+    same 18px, because the bar is the same bar. Measured at five windows in
+    `.claude/ui-ux-verify-71-1.log`.
+  - **Goal**: Give the rows a floor with a draft in hand, as this version gave
+    them one with nothing in hand. A floor on the fields alone was already
+    refused and the reason stands: the narrow rule fixes the dock's height by
+    its `top` and `bottom`, so a floor pushes the pinned answers below the
+    dock's foot rather than making room. So the room has to come from one of
+    the three parts above the fields that do not scroll - the dock's heading,
+    the session bar of `UNDO`, `REDO` and the two snaps, or the answers bar's
+    own 8 and 10 of padding - folded or shortened only while a draft is in hand
+    at a window this short. Weigh them, take one, and pin what a panel's rows
+    are left at with a draft in hand beside the 73px and 18px figures
+    `test/page.test.js` already derives from the sheet.
+  - From: UI/UX Override - the room a draft in hand leaves the dock's rows
 
 ## Game UI/UX
 
@@ -818,83 +814,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 508 earlier items in `TODO-archive.md`, newest last.
+> 510 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Ring Band Floor 1**: the brush's band is never measured against the
-  sampling, because the term that would measure it cannot reach the answer
-  - **Issue**: `sculptRings` in `js/environment/sculpt.js` reads
-    `asked = Math.max(reach * (1 - SCULPT_FULL_SHARE), featherFor(GROUND_STEP))`
-    and then `band = Math.min(asked, reach * FEATHER_SHARE)`. `SCULPT_FULL_SHARE`
-    is `1 - FEATHER_SHARE`, so the first term of the `max` *is*
-    `reach * FEATHER_SHARE` and the whole expression is
-    `min(max(a, b), a)`, which is `a` for every `b`. The 160 unit floor of two
-    cells therefore never widens a band at any radius: measured at 80, 100, 200,
-    319, 320, 400, 1000 and 4000 the band is exactly `reach * FEATHER_SHARE`
-    every time (`.claude/code-review-sculpt-rings.log`). The item asked for the
-    brush's "weight measured against the sampling rather than its own width",
-    and what shipped is measured against its own width alone - a 200 unit brush
-    gets a 100 unit band where the floor would have asked for 160.
-  - **Goal**: settle which of the two the brush should have, and make the code
-    and the prose say the same thing. Either the floor is meant to bind, in
-    which case the hold it is clipped by has to give way to it below 320 units
-    and `feather()` has to let the region through at the same width, or the
-    region's hold is absolute and the floor comes out as the dead term it is.
-    Three comments describe it as live and have to follow whichever is chosen:
-    the three-term list on `sculptRings`, which says "the third term binds below
-    320 units"; the `**Settled**` note on the archived item, which says the band
-    is "floored at the sampling's own feather and then held to the half
-    `FEATHER_SHARE` leaves every region"; and the brush's own `radius` comment.
-    The release note has already been corrected in place.
-  - **Settled**: the region's hold is absolute and the floor has come out.
-    `feather` holds every footprint's feather to half its reach, for a reason
-    its own comment gives at length - past that the region has no point at full
-    weight and every reader of a weight of 1 fails silently - and `sculptRings`
-    writes the stroke's feather into a footprint that `feather` then reads. So
-    a band floored at two cells could not survive becoming a region below 320
-    units: the rings would draw one brush while the stroke laid another, which
-    is the one thing applying the hold in both places exists to prevent. The
-    function is now `full: reach * SCULPT_FULL_SHARE` and nothing else, the
-    `featherFor` import with it. The three comments follow: `sculptRings` says
-    what the band is and why no floor can be had, `GROUND_STEP` says it floors
-    the radius and nothing else about the brush, and the `radius` row says the
-    same in a clause. The `**Settled**` note on the archived **Ring Band
-    Floor** is corrected in place; the roadmap item's own wording above it is
-    left as the record of what was asked. `test/sculpt.test.js` measures the
-    band at eight radii, and the mutation run makes the point of the item: a
-    floor that binds is caught, and the floor exactly as it was written is
-    missed, because a term that cannot change an answer cannot be tested
-    (`.claude/mutate-70-1.log`).
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] A sculpt stroke left in hand refuses the undo key, and says so only on
-  the dock
-  - **Issue**: every sculpt stroke is left in hand by design, and
-    `historyReady` refuses a step while an edit is pending, so after sculpting
-    `Ctrl+Z` does nothing at all - three presses left three strokes standing
-    and the ground where they were (`.claude/probe-sculpt-undo-outliner.log`).
-    The dock's `UNDO` is dimmed and titled `Accept or cancel the edit first`,
-    which is the only place it is said; the key itself is silent, while
-    `CHEATSHEET.md`, `docs/cheatsheet.html`, `docs/controls/index.html` and the
-    canvas control list all carry `Ctrl+Z` with no caveat. Pressing `ACCEPT`
-    first makes the key walk each stroke back in turn, with the ground going
-    with it, and `Ctrl+Y` brings them forward again, so the history itself is
-    right.
-  - **Goal**: either let `Ctrl+Z` settle the stroke in hand and then take the
-    step, so the key reads as it is documented for the one tool that always
-    leaves an edit in hand, or say on the control list and in the three
-    cheatsheets that an edit in hand is accepted or cancelled first.
-  - **Settled**: documented rather than changed. `historyReady` refuses a step
-    while an edit is in hand because the draft is not the world, and going back
-    under one would drop work settled neither way - that holds for every tool,
-    not only for Sculpt, and `ACCEPT` then `Ctrl+Z` already walks each stroke
-    back with the ground. What was wrong was that four surfaces said the key
-    was unconditional while a fifth, the dimmed `UNDO`, carried the caveat
-    alone. The control list's two rows read `Undo, With No Edit in Hand` and
-    `Redo, With No Edit in Hand` now, and `CHEATSHEET.md`,
-    `docs/cheatsheet.html` and `docs/controls/index.html` carry them line for
-    line as the mirroring test already holds them to. The rows are pinned in
-    `test/build-history.test.js`, beside the state that proves the refusal,
-    rather than against a string on its own.
-  - From: UI/UX Override - the sculpt group on a canvas
 - [x] A press held on the corner wedge opens the flyout and the click behind it
   shuts it again
   - **Issue**: the hold is answered on the tile, so a press anywhere in it -
@@ -1097,3 +1018,55 @@ how the simulator got here rather than as a list still to be worked.
     stroke the gumball has moved says where it begins now.
   - After: Smooth
   - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Flatten's panel carries an answers bar with nothing in hand, and at a
+  560px window that leaves its rows 8px**
+  - **Issue**: `PICK LEVEL` is offered whenever Flatten is live, so
+    `#build-dock-actions` is drawn with no draft pending and takes 55px of the
+    dock. Read in Chromium under touch emulation at 320 x 560 - the shortest
+    window the palette column stands whole on - the dock is 136px and its
+    scrolling fields are 8px with Flatten live, against 63px with Raise and
+    lower or Smooth, for 551px of content. Nothing of the panel is reachable
+    there: not the SHAPE cards, not BRUSH, not Flatten's own LEVEL FROM and
+    LEVEL, so the tool cannot be configured at all on a short phone. At
+    390 x 844 the same bar costs 255px to 200px, which reads well. What the
+    dock itself is left at that window is already pinned at 134px in
+    `test/page.test.js`; what a panel spends inside it is not.
+  - **Goal**: Keep the rows reachable at the shortest window - either a floor
+    on the scrolling fields in the dock's narrow rule, or `PICK LEVEL` drawn
+    inside the FLATTEN section as the row's own answer rather than a bar the
+    panel carries with nothing in hand - and pin what a panel's own bar leaves
+    its rows at 560px beside the dock figures that test already holds.
+  - **Settled**: the second of the two. A dock section may now carry `actions`
+    of its own, drawn into the scrolling fields as a `.dock-section-answers`
+    row of the same `.dock-action` buttons the bar holds, and `PICK LEVEL` is
+    the FLATTEN section's, under the two rows it fills. A floor on the fields
+    was refused: the dock's height is fixed by the narrow rule's `top` and
+    `bottom`, so a floor would push the pinned answers below its foot rather
+    than making room. Read back in Chromium at 320 x 560 the fields are 73px
+    with Flatten live - what Raise and lower and Smooth read - and all eleven
+    parts of the panel are reachable by scrolling (`.claude/verify-71-1.log`).
+    The bar's 55px and what it leaves the rows, 18px against 73px, are derived
+    from the stylesheet beside the dock's own room in `test/page.test.js`.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [x] **The level picker restates the tool id the new constant was declared to
+  stop being restated**
+  - **Issue**: `FLATTEN_TOOL` is declared in `js/environment/sculpt.js` with a
+    docstring saying it is named there "so neither restates the string" - the
+    dock's offer to pick the level, and the session that arms the picker. The
+    session is the one that does: `takeLevelPick` reads
+    `sculptRanges('flatten').level` at `js/build-mode.js:1940`, in a module
+    that already imports `FLATTEN_TOOL` and uses it two functions above in
+    `levelPickOffered`. Nothing fails today, since both spell the same word;
+    what is wrong is that the docstring claims a thing its own module
+    disproves, so a reader who trusts it stops looking for the literal.
+  - **Goal**: Read the range through the constant, and keep the two
+    declarations in `js/environment/sculpt.js` - the tool's own `id` and its
+    entry on `BUILT_SCULPT_TOOLS` - as the only places the string is written,
+    since the constant is declared below both and cannot be read by either.
+  - **Settled**: `takeLevelPick` reads `sculptRanges(FLATTEN_TOOL).level`, and
+    the constant's docstring names the two declarations above it that still
+    write the string and says why they must. A test in `test/sculpt.test.js`
+    counts the writes - three in `js/environment/sculpt.js` with the comments
+    stripped, none in `js/build-mode.js`, `js/build-panel.js` or `js/sculpt.js`
+    - so the docstring's claim is now held rather than asserted.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
