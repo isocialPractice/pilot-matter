@@ -162,9 +162,15 @@ test('today the group offers the three shaping tools, and the rest are declared 
  * was wrong is that a docstring claimed something its own module disproved, so
  * a reader who trusted it stopped looking for the literal.
  *
- * The three writes left are all in `js/environment/sculpt.js` and all have to
- * be: the tool's own `id`, its entry on `BUILT_SCULPT_TOOLS`, and the constant
- * itself, which is declared below both and so cannot be read by either.
+ * The three writes left are all in `js/environment/sculpt.js`, and only one of
+ * them is forced: the tool's own `id` is declared above the constant and cannot
+ * read it. `BUILT_SCULPT_TOOLS` is declared below it and could - a `const`
+ * already initialized has no dead zone left - and keeps its literal by choice,
+ * because that list is a row of ids that read alike and `'raise'` is a literal
+ * in it as well. The third is the constant's own declaration. So this count is
+ * three rather than two, and a reader who notices that the built list could
+ * read the constant is right: the answer is in the constant's docstring and not
+ * in an assertion telling them it cannot.
  */
 test('the tool\'s id is written where it is declared and read through the constant everywhere else', () => {
     // The comments come off first. What is being counted is the writes, and a
@@ -174,7 +180,8 @@ test('the tool\'s id is written where it is declared and read through the consta
     const code = name => source(name).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '');
     const declared = code('environment/sculpt.js');
     assert.equal([...declared.matchAll(/'flatten'/g)].length, 3,
-        'the id, the built list and the constant, and nothing else in the module it is declared in');
+        'the id above the constant, the built list below it that keeps its literal to read alike, and the '
+        + 'constant itself - and nothing else in the module it is declared in');
     assert.match(declared, /id: 'flatten',/);
     assert.match(declared, /export const BUILT_SCULPT_TOOLS = Object\.freeze\(\[[^\]]*'flatten'[^\]]*\]\);/);
     assert.match(declared, /export const FLATTEN_TOOL = 'flatten';/);
@@ -994,7 +1001,7 @@ test('the dock offers to pick a level for Flatten alone, and says so while it wa
  * costs the rows above it.
  *
  * `#build-dock-actions` is pinned below the fields and costs the dock 55px the
- * moment it holds anything, and the narrow rule leaves the dock 134px at
+ * moment it holds anything, and the narrow rule leaves the dock 136px at
  * 320 x 560 - the shortest window the palette column stands whole on. Offered
  * with nothing in hand on that bar, the pick left the scrolling fields 18px
  * against the 73px Raise and lower and Smooth leave them, and nothing of the

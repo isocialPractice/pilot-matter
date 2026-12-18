@@ -210,12 +210,27 @@ export const DEFAULT_SCULPT_TOOL = 'raise';
  * the group: the dock offers to pick its level off the ground, and the session
  * arms a picker for it. Named here so neither restates the string.
  *
- * Two places above still write it and have to: the tool's own `id` on
- * `SCULPT_TOOLS`, and its entry on `BUILT_SCULPT_TOOLS` below. Both are
- * declared before this constant and so cannot read it. Everywhere else reads
- * it from here, which a test in `test/sculpt.test.js` holds by counting the
- * writes - the claim above was wrong for a commit, with `takeLevelPick`
- * reading `sculptRanges('flatten')` in a module that already imported this.
+ * Three places in this module write the string, and the reason is a different
+ * one for each of them:
+ *
+ *   - The tool's own `id` on `SCULPT_TOOLS` above. It is declared before this
+ *     line and so cannot read it - that one is forced.
+ *   - `BUILT_SCULPT_TOOLS` below. It is declared *after* this line and could
+ *     read it: a `const` already initialized has no dead zone left, so
+ *     `Object.freeze(['raise', 'smooth', FLATTEN_TOOL])` evaluates there. It
+ *     keeps the literal by choice, because that list is a row of ids that read
+ *     alike - `'raise'` stands in it as a literal too, beside the
+ *     `DEFAULT_SCULPT_TOOL` declared for it just above - and naming one of the
+ *     three would read as though Flatten were the special one in that list.
+ *     What makes it special is being reached from outside this module, which
+ *     is this constant's whole subject.
+ *   - This declaration itself.
+ *
+ * Everywhere else reads it from here, which a test in `test/sculpt.test.js`
+ * holds by counting the writes - at three, for the three above. This docstring
+ * has been wrong twice: it once said the two places outside the group both read
+ * the constant while `takeLevelPick` read `sculptRanges('flatten')`, and then
+ * that the built list was declared first and could not read it at all.
  */
 export const FLATTEN_TOOL = 'flatten';
 

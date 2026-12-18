@@ -259,6 +259,7 @@ const ENTRY = Object.freeze({
  */
 function stubView() {
     return Object.assign(Object.create(PanelView.prototype), {
+        root: element('aside'),
         heading: element('h3'), fields: element('div'), answers: element('div'), bar: element('div'),
         drawn: new Map(), said: new Map()
     });
@@ -375,7 +376,7 @@ test('a draw writes the bar and the rows it drew, leaving the field being typed 
  *
  * `#build-dock-actions` is pinned below the fields, so every answer on it is
  * paid for out of the rows: it costs the dock 55 px the moment it holds
- * anything, and the narrow rule leaves the dock 134 px at 320 x 560, the
+ * anything, and the narrow rule leaves the dock 136 px at 320 x 560, the
  * shortest window the palette column stands whole on. Flatten's `PICK LEVEL`
  * is offered with nothing in hand, and carried there it left the scrolling
  * fields 18 px against the 73 px its neighbours keep - less than one row, so
@@ -442,6 +443,48 @@ test('a section with no answers of its own draws no line for them', () => {
     assert.deepEqual(view.fields.children.map(kid => kid.className), ['dock-section'],
         'the heading alone, with no empty answers line under it');
     assert.deepEqual([...view.drawn.keys()], []);
+});
+
+/**
+ * The dock says on itself whether its answers bar is drawn, because the
+ * stylesheet cannot read the children of a flex column to find out.
+ *
+ * `#build-dock-actions` is pinned, so its 55 px comes out of the scrolling
+ * fields: with a draft in hand on the stacked dock the rows fall from 73 px to
+ * 18, and from 63 to 8 under a finger. The narrow rule folds the dock's heading
+ * away to give 31 px of that back - the one part above the fields that is read
+ * rather than pressed - and `dock-answering` is what it keys off. The bound is
+ * the stylesheet's, not this module's: a window tall enough keeps its heading
+ * with the class on it (`.claude/probe-71-2-dock-heading.log`).
+ */
+test('the dock says it is answering while its pinned bar holds anything, and stops when it empties', () => {
+    const view = stubView();
+    const panel = (...actions) => ({ heading: 'SCULPT TERRAIN', rows: [], actions, sections: [] });
+    const draw = (content) => withDocument({ createElement: element, activeElement: null },
+        () => PanelView.prototype.build.call(view, content));
+
+    draw(panel());
+    assert.equal(view.root.className, '', 'nothing in hand, so nothing is taken from the rows');
+    assert.equal(view.answers.style.display, 'none');
+
+    draw(panel({ id: 'accept', label: 'ACCEPT' }, { id: 'cancel', label: 'CANCEL' }));
+    assert.equal(view.root.className, 'dock-answering', 'a draft in hand, and the bar is paid for out of the rows');
+    assert.equal(view.answers.style.display, 'flex');
+
+    // Every panel that pins a bar, not only a draft: SAVE / LOAD's five, the
+    // plane's CLEAR START and the lasso's DESELECT cost the rows the same 55px.
+    draw(panel({ id: 'start-clear', label: 'CLEAR START' }));
+    assert.equal(view.root.className, 'dock-answering');
+
+    draw(panel());
+    assert.equal(view.root.className, '', 'and the heading comes back when the bar empties');
+
+    // Including when the dock goes off the screen entirely, so the panel that
+    // comes back next is not folded for an edit that is long gone.
+    draw(panel({ id: 'accept', label: 'ACCEPT' }));
+    withDocument({ createElement: element, activeElement: null },
+        () => PanelView.prototype.render.call(view, null));
+    assert.equal(view.root.className, '', 'the dock taken off the screen is answering nothing');
 });
 
 /**

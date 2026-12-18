@@ -243,6 +243,10 @@ export class PanelView {
         if (content == null) {
             this.root.style.display = 'none';
             if (this.bar) this.bar.replaceChildren();
+            // And the dock says it is answering nothing, so the panel that
+            // comes back next opens with its heading rather than inheriting
+            // the fold from whatever was in hand when this one went away.
+            this.answering(false);
             this.shape = null;
             this.content = null;
             // Nothing is on the screen to have said anything, so the panel
@@ -335,7 +339,23 @@ export class PanelView {
             answer.dataset.action = action.id;
             this.answers.append(answer);
         }
-        this.answers.style.display = (content.actions ?? []).length ? 'flex' : 'none';
+        this.answering((content.actions ?? []).length > 0);
+    }
+
+    /**
+     * Draws the answers bar, or takes it off the screen for nothing, and says
+     * on the dock itself which of the two it is.
+     *
+     * The class is what the stylesheet reads to fold the dock's heading away
+     * on a short narrow window: the bar is pinned, so its 55px comes out of the
+     * rows above it, and the heading is the one part of the dock that is read
+     * rather than pressed. Nothing here decides when that happens - the rule in
+     * `index.html` bounds it by the window - so a dock wide enough or tall
+     * enough keeps its heading with the bar drawn, exactly as it did.
+     */
+    answering(drawn) {
+        this.answers.style.display = drawn ? 'flex' : 'none';
+        this.root.classList.toggle('dock-answering', drawn);
     }
 
     /**
@@ -406,7 +426,7 @@ export class PanelView {
      * The bar is pinned below the fields and never scrolls, which is right for
      * the answers that settle an edit in hand and wrong for an answer offered
      * with nothing in hand: it costs the dock 55px whenever it holds anything,
-     * and on the shortest window the dock has 134px in all, so a panel that
+     * and on the shortest window the dock has 136px in all, so a panel that
      * carried one left its rows 18px and nothing in it could be reached. An
      * answer here is a row like the rest - it scrolls with them and costs them
      * nothing - so a panel's own bar is only ever what settles a draft.

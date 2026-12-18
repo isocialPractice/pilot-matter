@@ -4974,6 +4974,16 @@ test('the narrow column stands whole on the shortest window, inside the narrowes
     // What the dock held at each of the three sizes before the band was given
     // a row of its own, which is the floor the row it cost has to be bought
     // back above rather than out of.
+    //
+    // The 134 here is a floor and not a height: this assertion is
+    // `room(window) >= before`, and `room(560)` is 136. Two other things are
+    // also 134 - the dock's height at every height below 560, which
+    // `CHANGELOG.md` records for `1.0.0-alpha.1.70.0`, and that same floor -
+    // and five comments across the page, the panel and the tests once collapsed
+    // the three into one number, then derived the 73 and the 18 beside it from
+    // a 136 they had written as 134. Every figure here is derived from the
+    // sheet rather than from a sentence, which is why nothing failed; say which
+    // 134 is meant anywhere one is written.
     for (const [window, before] of [[560, 134], [664, 216], [844, 328]]) {
         assert.ok(room(window) >= before,
             `a ${window}px window leaves the dock ${room(window)}px, against the ${before}px it had `
@@ -5024,6 +5034,54 @@ test('the narrow column stands whole on the shortest window, inside the narrowes
         + 'offered with nothing in hand belongs among the rows rather than on the bar below them');
     assert.ok(fieldsAt(SHORTEST) >= headed,
         `while the ${fieldsAt(SHORTEST)}px the rows keep with the bar undrawn shows one`);
+
+    // And what the rows are left at with a draft in hand, where the bar holds
+    // the accept and the cancel for every tool and the 18px above is all there
+    // is. The dock's heading is clipped there, which is the only one of the
+    // three parts that never scroll that is read rather than pressed, and its
+    // 31px goes to the rows: read in Chromium on these rules,
+    // `.claude/probe-71-2-dock-heading.log`.
+    const HEADING = 31;
+    const clip = indexHtml.match(
+        /@media \(max-width: (\d+)px\) and \(max-height: (\d+)px\) \{\s*#build-dock\.dock-answering h3 \{([^}]*)\}/);
+    assert.ok(clip, 'the sheet should fold the dock\'s heading away while its answers bar is drawn');
+    assert.equal(Number(clip[1]), 640, 'in the stacked dock, which is the one whose height is fixed by its own rule');
+    assert.match(clip[3], /position:\s*absolute/, 'out of the column rather than squeezed in it');
+    assert.match(clip[3], /clip-path:\s*inset\(50%\)/,
+        'and clipped rather than removed, so a screen reader still reads the panel\'s name');
+    assert.ok(!/display:\s*none/.test(clip[3]), 'which `display: none` would take with the room');
+
+    assert.equal(fieldsAt(SHORTEST) - paid + HEADING, 49,
+        `so the rows come to ${fieldsAt(SHORTEST) - paid + HEADING}px with a draft in hand`);
+    assert.ok(fieldsAt(SHORTEST) - paid + HEADING >= headed,
+        'which shows the section heading the 18px could not');
+
+    // A finger's dock is the same 136px and its parts are taller: the bar's
+    // answers stand at the floor the coarse rules give them, and a section
+    // heading that folds at theirs. So the fold is bounded by what a finger
+    // wants rather than a mouse, and the bound is the last height at which the
+    // rows with the bar drawn cannot show a heading.
+    const coarse = rules.find(rule => rule.nested && rule.selectors.includes('.dock-bar-answer')
+        && rule.selectors.includes('button.dock-section'));
+    const barPad = pad(written(rules.find(rule => !rule.nested
+        && rule.selectors.includes('#build-dock-bar')), 'padding'));
+    const reach = px(written(coarse, 'min-height'));
+    const aboveCoarse = HEADING + px(barPad.bottom) + reach;
+    const headedCoarse = px(sectionPad.top) + px(sectionPad.bottom) + reach;
+    assert.ok([reach, aboveCoarse, headedCoarse].every(Number.isFinite),
+        'and the coarse rules should say what a bar answer and a folding heading stand at');
+
+    const coarseRows = window => room(window) - 2 * dockEdge - aboveCoarse - paid;
+    assert.equal(coarseRows(SHORTEST), 8, `a finger is left ${coarseRows(SHORTEST)}px of rows with a draft in hand`);
+    assert.equal(coarseRows(SHORTEST) + HEADING, 39,
+        `and ${coarseRows(SHORTEST) + HEADING}px with the heading folded - a section heading all but `
+        + `${headedCoarse - coarseRows(SHORTEST) - HEADING}px, which is as far as one part of the dock reaches`);
+
+    let affords = SHORTEST;
+    while (coarseRows(affords) < headedCoarse && affords < 2 * SHORTEST) affords += 1;
+    assert.equal(Number(clip[2]), affords - 1,
+        `the fold is bounded at ${clip[2]}px of height, against the ${affords - 1}px that is the last height at `
+        + `which a finger's rows cannot show the ${headedCoarse}px a section heading takes with the bar drawn`);
 });
 
 /**

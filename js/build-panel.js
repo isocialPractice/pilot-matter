@@ -1245,7 +1245,7 @@ function sculptContent(state, holder, context) {
         // than one on the panel's answers bar, because it is offered with
         // nothing in hand and that bar is not. `#build-dock-actions` costs the
         // dock 55px whenever it holds anything, and the narrow rule leaves the
-        // dock 134px at 320 x 560 - the shortest window the palette column
+        // dock 136px at 320 x 560 - the shortest window the palette column
         // stands whole on - so a bar carried with nothing in hand left the
         // scrolling fields 18px against the 73px Raise and lower and Smooth
         // leave them, and nothing of this panel could be reached there: not the

@@ -1777,7 +1777,7 @@
            `#build-dock-actions` costs the dock 55px the moment it holds
            anything - its own top border, its 8 and 10 of padding, and the 36 a
            `.dock-action` stands at - and the narrow rule below leaves the dock
-           134px at 320 x 560, the shortest window the palette column stands
+           136px at 320 x 560, the shortest window the palette column stands
            whole on. A panel carrying that bar with nothing in hand was left
            18px of scrolling fields against the 73px its neighbours keep, which
            is less than one row: the cards, the brush and the tool's own rows
@@ -2561,6 +2561,70 @@
                 overflow-y: auto;
                 background: rgba(0, 0, 0, 0.88);
                 z-index: 130;
+            }
+        }
+
+        /* The dock's heading, folded away while its answers bar is drawn on a
+           window short enough that the two cannot both be afforded.
+
+           `#build-dock-actions` is pinned below the scrolling fields and costs
+           the dock 55px whenever it holds anything, and with a draft in hand it
+           holds the accept and the cancel for every tool. The narrow rule above
+           fixes the dock's height by its `top` and its `bottom` - 136px at
+           320 x 560, the shortest window the palette column stands whole on -
+           so that 55px comes out of the one part a panel is read in: the rows
+           fall from the 73px they keep with nothing in hand to 18px the moment
+           a stroke is laid, and from 63px to 8px under a finger. Neither shows
+           the 44px a section heading takes, so a figure cannot be read or
+           changed while a draft is held.
+
+           A floor on the fields themselves was refused and the reason stands:
+           the dock's height is its `top` and its `bottom`, so growing the
+           fields pushes the pinned answers below the dock's foot rather than
+           making room. The room has to come from one of the three parts of the
+           dock that never scroll, and of those three the heading is the one
+           that is read rather than pressed:
+
+             - The session bar - `UNDO`, `REDO`, `GRID` and `ANGLE` - is four
+               controls, and two of them are switches that change what a drag
+               does and so are wanted while the draft is in hand. It is also
+               the bar the coarse rules above call the one a pilot reaches on
+               every edit. Refused.
+             - The answers bar's own 8 and 10 of padding is 18px, and it is the
+               clearance under the one answer in the dock a mis-press costs the
+               draft. Taking all of it leaves the rows 36px and 26px, still
+               under a section heading, for the comfort of the accept. Refused.
+             - The heading is 31px - its 10 and 6 of padding round a 13px line
+               of Courier - and nothing is pressed on it. What it says while a
+               draft is in hand is which tool the draft was made with, and that
+               tool's tile is lit on the palette.
+
+           So the heading goes, and the rows come to 49px and 39px: a section
+           heading and a row above it for a mouse, and for a finger a heading
+           and all but six pixels of a row. It is clipped rather than removed,
+           so a screen reader still reads the panel's name - taking its room is
+           the whole of what this costs.
+
+           The bound is the height at which the rows afford a section heading
+           with the bar drawn and no fold: the stacked dock is `window - 424`,
+           less its 2px of border, the 61px of heading and session bar above
+           the fields and the bar's 55, so a mouse wants 586 and a finger 598,
+           the finger's row being 45px rather than 18. 597 is the larger of the
+           two, so between 586 and 597 a mouse folds a heading it could have
+           kept; one bound rather than two, and what it spends there is a title
+           for a panel whose tool is lit. `js/panel-view.js` writes the class
+           whenever the bar is drawn, which is every panel that pins one and
+           not only a draft - `SAVE / LOAD`, the plane's starting point and the
+           lasso's deselect pay the same 55px and are given the same room. */
+        @media (max-width: 640px) and (max-height: 597px) {
+            #build-dock.dock-answering h3 {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                padding: 0;
+                overflow: hidden;
+                clip-path: inset(50%);
+                white-space: nowrap;
             }
         }
 
