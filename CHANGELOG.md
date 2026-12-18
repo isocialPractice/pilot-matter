@@ -5,7 +5,94 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 58 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 59 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.71.2] - 2026-12-18
+
+The other half of yesterday's dock: the rows were given a floor with nothing in
+hand and still had 18 pixels with a draft held, because the bar the draft's own
+answers stand on is pinned. Two figures the same work left wrong are read again
+as well.
+
+### Fixed
+
+- **The dock's heading folds away while its answers bar is drawn on a short
+  narrow window, and the rows keep its 31 pixels.** `#build-dock-actions` costs
+  the dock 55 pixels whenever it holds anything, and with a draft in hand it
+  holds the accept and the cancel for every tool, not only Flatten. The narrow
+  rule fixes the dock's height by its `top` and its `bottom` - 136 pixels at
+  320 x 560, the shortest window the palette column stands whole on - so that
+  55 comes out of the one part a panel is read in: the rows fell from the 73
+  they keep with nothing in hand to 18 the moment a stroke was laid, and from
+  63 to 8 under a finger. Neither shows the 44 a section heading takes, so no
+  figure could be read or changed while a draft was held, on Raise and lower
+  and Smooth exactly as on Flatten. A floor on the fields themselves was
+  refused last version and the reason stands: growing them pushes the pinned
+  answers below the dock's foot rather than making room. So the room comes from
+  one of the three parts that never scroll, and of the three the heading is the
+  one that is read rather than pressed - the session bar is four controls, two
+  of them switches that change what a drag does, and the answers bar's 8 and 10
+  of padding is the clearance under the one answer a mis-press costs the draft.
+  The rows come to 49 pixels and 39: a section heading and five pixels over for
+  a mouse, and for a finger all but seven pixels of one, a section heading
+  standing at 46 under the coarse rules rather than 44. The heading is clipped
+  rather than removed, so a screen reader still reads the panel's name; taking
+  its room is the whole of what the fold costs, and what it says while a draft
+  is in hand is which tool made the draft, whose tile is lit on the palette.
+  The bound is 597 pixels of height, the last at which a finger's rows cannot
+  show a section heading with the bar drawn - a mouse wants 586 and a finger
+  598, and the larger covers both. Every panel that pins a bar is given the
+  same room, not only a draft: `SAVE / LOAD`, the plane's starting point and
+  the lasso's deselect pay the same 55.
+- **Five comments read the dock at 136 pixels at 320 x 560 rather than 134.**
+  The 134 is two other things, and the release note and the comments collapsed
+  them into one number: the dock's height at every height *below* 560, recorded
+  here for `1.0.0-alpha.1.70.0`, and separately the floor `test/page.test.js`
+  holds `room(560)` above, that assertion being `room(window) >= before` rather
+  than an equality. Each comment then gave arithmetic that only follows from
+  136 - the fields are `room(560)` less the 2 of border and the 61 of heading
+  and session bar, which is the 73 they quote, and 73 less 55 is the 18 they
+  quote - so a reader re-deriving the pair from the number printed beside it
+  got 71 and 16 and neither. Nothing failed, every figure the suite holds being
+  derived from the stylesheet rather than from a sentence. Read again at
+  `index.html`, `js/build-panel.js`, `js/panel-view.js`, `test/sculpt.test.js`
+  and `test/panel-view.test.js`, with the 73, the 18 and the 55 beside them
+  left alone, and the surviving 134 in `test/page.test.js` now says which 134
+  it is.
+- **`FLATTEN_TOOL`'s docstring says what is true of each of the three writes of
+  the tool's id.** It said the `id` on `SCULPT_TOOLS` and the entry on
+  `BUILT_SCULPT_TOOLS` were "both declared before this constant and so cannot
+  read it", which puts one place above it and one below it in the same sentence
+  and then gives a reason that holds for neither: the `id` is above and cannot,
+  while the built list is below and could, a `const` already initialized having
+  no dead zone left. The repository keeps the literal there, and now for its
+  real reason: that list is a row of ids that read alike, `'raise'` standing in
+  it as a literal beside the `DEFAULT_SCULPT_TOOL` declared for it just above,
+  and naming one of three would read as though Flatten were the special one in
+  that list rather than outside the module. So the count the test holds stays
+  at three, and the test's own docstring and its assertion message say so for
+  the same reason instead of telling a reader the list cannot read a constant
+  it can.
+
+Held in Node by 2,838 tests, one of them new: the dock saying on itself whether
+its pinned bar is drawn, for a draft and for the three other panels that pin
+one, stopping when the bar empties and when the dock leaves the screen, in
+`test/panel-view.test.js`. The fold itself is derived in `test/page.test.js`
+beside the dock's own room - the 49 pixels the rows come to against the 18 they
+had, the 8 and 39 a finger is left at, that the heading is clipped rather than
+removed, and the 597 pixel bound worked out from the coarse floor a bar answer
+and a folding heading stand at rather than written down. A mutation run of 7
+mutants caught 7 (`.claude/mutate-71-2.log`).
+
+Settled in Chromium in one check of seven windows: at 320 x 560 the heading is
+31 pixels with nothing in hand and the rows 73, and with a stroke in hand the
+dock is the same 136 pixels, the heading is clipped to one, and the rows read
+49 - the 18 the bar leaves them and the 31 the heading gave up - with the
+panel's name still written for a screen reader; under a finger the same window
+reads 63, 8 and 39. At 320 x 597 the rows come to 76 and at 320 x 598 the fold
+stands down and leaves them 46, which is the bound either side of itself. At
+390 x 844 and 1400 x 900 nothing folds, the phone paying the bar out of its 265
+rows and the side dock growing by it instead (`.claude/probe-71-2-dock-heading.log`).
 
 ## [1.0.0-alpha.1.71.1] - 2026-12-17
 
@@ -6728,53 +6815,3 @@ beam across a canyon cut was drawn by a rule no test in the folder reached.
   what refuses a figure; the control settings page carries a `TILT` section; the
   project structure page lists the new module; the testing page names what is
   covered.
-
-## [1.0.0-alpha.1.26.2] - 2026-10-18
-
-`1.0.0-alpha.1.26.1` brought the last of the five documents that describe a
-refused key up to the panel, and left all five held to nothing. The notice a
-refused row shows is pinned in `test/control-settings.test.js` over every
-reserved key and was pinned nowhere in the prose, so a ninth key or a renamed
-role would have left five documents wrong with the suite green. This release is
-that check, and the decision about which document owes what.
-
-### Added
-
-- **The documents naming the keys the game reads for itself are read against the
-  code.** `CARRIES` in `test/site.test.js` is the table that holds a site page
-  to a list the code publishes, and it had six rows - start fields, control
-  settings, environments twice and game modes twice - with no row for the keys
-  the game keeps. It has three now, for the controls page, the control settings
-  page and the cheatsheet page, each read against `reservedKeys()` rather than
-  against a list written out again. `CARRIES` reads `docs/**.html` and nothing
-  else, so `CHEATSHEET.md` and `README.md` are held to the same material beside
-  it, in the markdown form they mark a key up in. Every one of the five already
-  names every reserved key - four as a row each, the control settings page as
-  the sentence listing the keys the game keeps - so a ninth key fails all five
-  until each names it, which is the shape `reservedRoles()` was written for: it
-  carries a list of codes per role rather than one code, against the day a
-  second way to open the settings is added.
-- **A document quoting the refusal has to quote one the panel would write.**
-  Four of the five quote it rather than only describing it, and none of them owes
-  all eight notices: a page explaining a refusal wants one worked example, not a
-  catalogue, and the controls page quotes none at all. What they are held to
-  instead is that every `P IS ` in them is followed by what the panel puts there,
-  read off `keyLabel(code).toUpperCase()` and `reservedRole(code)`. Reading each
-  site of the notice rather than looking for the current one somewhere on the
-  page is what makes a rename fail: a document left saying `P IS PAUSE` after
-  the role becomes something else would otherwise pass on the
-  `TAB IS INSTRUMENTS` further down the same paragraph. The role has to be the
-  whole of what follows rather than a prefix of it, and the count of notices
-  found has to be above zero, so deleting the sentence fails too.
-- **The refusal clause is one of the essentials `CHEATSHEET.md` and its page are
-  held to.** The two carry that sentence word for word, and rewording it in one
-  and not the other was green until now - which is how the pair came to sit a
-  release behind the panel in the first place.
-
-### Changed
-
-- **The testing page says which material the site's pages are read against.**
-  Its coverage list named the start fields, the worlds and the game modes, and
-  now names the reserved keys with them, along with the split between every page
-  holding every key and the four that quote a refused row holding the notice it
-  shows.
