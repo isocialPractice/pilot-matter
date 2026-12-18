@@ -36,104 +36,57 @@ from, so its context survives being archived.
   as a paint program's smudge drags colour
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the room a draft in hand leaves the dock's rows
+### UI/UX Override - the dock's heading folded with a draft in hand
 
 #### Found Issues
 
-- [ ] **A draft in hand leaves the dock's rows 18px at the shortest window, and
-  8px under touch**
-  - **Issue**: `#build-dock-actions` costs the dock 55px whenever it holds
-    anything, and with a draft in hand it holds `ACCEPT` and `CANCEL` for every
-    tool. Read in Chromium at 320 x 560 - the shortest window the palette
-    column stands whole on - the dock is 136px and its scrolling fields fall
-    from the 73px they keep with nothing in hand to 18px the moment a stroke is
-    laid; under touch emulation, from 63px to 8px. Nothing of the panel can be
-    read in that slit: the 36px answer `1.0.0-alpha.1.71.1` moved into the
-    `FLATTEN` section shows 18px of itself at the end of the scroll and 8px
-    under touch, and every row above it - the `SHAPE` cards, the four `BRUSH`
-    rows, `LEVEL FROM` and `LEVEL` - is behind a window narrower than one row.
-    What still works is the draft itself: the two pinned answers are whole and
-    reachable, and a press on the sliver of `PICK LEVEL` that shows does arm
-    the picker with the draft still in hand. What cannot be done at that window
-    is reading or changing any figure while a draft is held. This is
-    pre-existing and is not Flatten's: Raise and lower and Smooth fall to the
-    same 18px, because the bar is the same bar. Measured at five windows in
-    `.claude/ui-ux-verify-71-1.log`.
-  - **Goal**: Give the rows a floor with a draft in hand, as this version gave
-    them one with nothing in hand. A floor on the fields alone was already
-    refused and the reason stands: the narrow rule fixes the dock's height by
-    its `top` and `bottom`, so a floor pushes the pinned answers below the
-    dock's foot rather than making room. So the room has to come from one of
-    the three parts above the fields that do not scroll - the dock's heading,
-    the session bar of `UNDO`, `REDO` and the two snaps, or the answers bar's
-    own 8 and 10 of padding - folded or shortened only while a draft is in hand
-    at a window this short. Weigh them, take one, and pin what a panel's rows
-    are left at with a draft in hand beside the 73px and 18px figures
-    `test/page.test.js` already derives from the sheet.
-  - From: UI/UX Override - the room a draft in hand leaves the dock's rows
-
-#### Resolve Issues
-
-- [ ] Dock Room Figure 1
-  - **Issue**: six places this version writes say the narrow rule leaves the
-    dock 134px at 320 x 560. At that window it is 136px. The 134 is two other
-    things: the dock's height at every height *below* 560, measured in Chromium
-    and recorded in `CHANGELOG.md` for `1.0.0-alpha.1.70.0` - "The dock is
-    134 px at every height below 560 and 136 px at 560" - and separately the
-    floor `test/page.test.js` holds `room(560)` above, since that assertion is
-    `room(window) >= before` and not an equality. The completed item's own
-    **Issue** kept the two apart, reading "the dock is 136px" and "already
-    pinned at 134px in `test/page.test.js`" in consecutive sentences; the
-    release note and the comments collapsed them into one number. Each comment
-    then gives arithmetic that only follows from 136: the fields are
-    `room(560)` less the dock's 2px of border and the 61px of heading and
-    session bar above them, which is the 73 they quote, and 73 - 55 is the 18
-    they quote. From 134 those are 71 and 16, so a reader who re-derives the
-    pair from the number printed beside it gets neither. `test/page.test.js`
-    proves 136: `fieldsAt(SHORTEST) === 73` passes, and `fieldsAt` is
-    `room(window) - 2 * dockEdge - ABOVE`. Nothing fails - every figure the
-    suite holds is derived from the sheet rather than from these sentences -
-    but five comments now tell a reader the dock is a height it is not. Left
-    at `index.html:1780`, `js/build-panel.js:1248`, `js/panel-view.js:409`,
-    `test/sculpt.test.js:997` and `test/panel-view.test.js:378`; the three in
-    `CHANGELOG.md` are corrected in place, a release note's prose not being
-    queued.
-  - **Goal**: Read 136px at 320 x 560 in all five, and leave the 73, 18 and 55
-    beside it alone - those follow from 136 and are already derived from the
-    stylesheet. Where a comment wants the 134 as well, name which 134 it means:
-    the dock's height below 560, or the floor the test holds it above.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
-- [ ] Constant Order Claim 1
-  - **Issue**: `FLATTEN_TOOL` is declared at `js/environment/sculpt.js:220`,
-    with `SCULPT_TOOLS`' `id: 'flatten'` at 173 above it and
-    `BUILT_SCULPT_TOOLS` at 227 below it. Its new docstring says "Two places
-    above still write it and have to: the tool's own `id` on `SCULPT_TOOLS`,
-    and its entry on `BUILT_SCULPT_TOOLS` below. Both are declared before this
-    constant and so cannot read it" - which puts one of the two above and below
-    in the same sentence, and then gives it a reason that is false: a `const`
-    initialized at 220 is readable at 227, so
-    `Object.freeze(['raise', 'smooth', FLATTEN_TOOL])` evaluates there. Checked
-    on a module carrying the same three declarations in the same order, which
-    froze `["raise","smooth","flatten"]` with no temporal dead zone.
-    `test/sculpt.test.js:167` repeats the claim - "the constant itself, which
-    is declared below both and so cannot be read by either" - and the test
-    below it holds the count of writes at three, so a reader who notices the
-    built list could read the constant is stopped by an assertion whose own
-    comment tells them it cannot. Nothing fails at runtime: all three spell the
-    same word. What makes it worth a line is that the item this came from was
-    itself about a docstring claiming what its own module disproved, and the
-    sentence written to replace it claims something else the same module
-    disproves - the premise came in with the item's **Goal**, which read "the
-    constant is declared below both and cannot be read by either".
-  - **Goal**: Say what is true of each of the three writes: the `id` at 173 is
-    above the constant and cannot read it, and `BUILT_SCULPT_TOOLS` at 227 is
-    below it and could. Then settle which the repository wants - keep the
-    literal and give its real reason, that the three ids in that list read
-    alike, or have the list read `FLATTEN_TOOL` and bring the count the test
-    holds from three down to two - and make the constant's docstring, the
-    test's docstring and its assertion message say whichever was chosen. The
-    copy in `CHANGELOG.md` is corrected in place.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [ ] **Five on one bar**: `SAVE / LOAD` is a bar and an 8px slit on the
+  shortest window, because five answers wrap to 97px where the fold was sized
+  against 55
+  - **Issue**: at 320 x 560 the panel's answers bar wraps its five answers
+    onto three lines and stands at 97px rather than the 55px one line costs.
+    The dock is 136px there, so even with the heading folded away the
+    scrolling fields are 8px against the 687px the panel holds: no section
+    heading of `ENVIRONMENT`, `STARTER WORLDS`, `WORLD` or `ASSETS` is on the
+    screen at all, nor the world's name, its conditions or its asset list.
+    Measured in Chromium, `.claude/probe-71-2-touch-and-names.log`, and seen
+    in `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`. The five answers
+    themselves are whole and pressable, and this is not a regression - the
+    same panel had 0px of fields before the fold - but it is the one panel
+    where the room the fold buys is spent before it arrives, and the reason
+    the release note gives for the fold ("a section heading and a row above
+    it") does not hold there.
+  - **Goal**: move the answers that are offered with nothing in hand off the
+    pinned bar and into the rows, which is the rule `sculptContent` already
+    states for Flatten's `PICK LEVEL` in `js/build-panel.js` - "an answer
+    here is a row like the rest, it scrolls with them and costs them nothing,
+    so a panel's own bar is only ever what settles a draft". None of
+    `SAVE / LOAD`'s five settles a draft. The `ENVIRONMENT` section holds the
+    two file answers and the `ASSETS` section the two asset answers already;
+    the alternative, letting the stacked dock grow by a wrapped bar as the
+    side dock does, is refused for the reason the narrow rule gives - the
+    dock's height is its `top` and its `bottom`, and growing it covers the
+    palette.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [ ] **Nothing names the lasso**: with the fold on, no text in the dock says
+  which panel is open, because the lasso's content has no section of its own
+  - **Issue**: the release note's answer to the clipped heading is that a
+    panel's sections name it instead. The lasso has none: its content is one
+    row of tiles and no `dock-section` at all, and at the 49px the fold leaves
+    it each tile's own name - `FREE SELECT`, `RECTANGLE SELECT`,
+    `ELLIPSE SELECT` - is 2px of 9 to 18px on the screen. What is left is the
+    tiles' art and the lit `LASSO` tile on the palette, which is the note's
+    other argument and does carry it, but nothing in the dock reads as a
+    name. Measured in `.claude/probe-71-2-touch-and-names.log`, seen in
+    `.claude/ui-shots/verify-71-2/21-lasso-dock-3x.png`. `INSERT PLANE` and
+    the sculpt panel both pass the same check - `SELECT PLANE` stands whole
+    in its 49px.
+  - **Goal**: give `lassoContent` a section of its own holding the tiles, as
+    `planeContent` holds its cards under `SELECT PLANE`, so a heading of 25px
+    stands at the top of the rows when the dock's own is clipped. A section
+    heading is cheaper than the 31px the fold took back, and it names the
+    panel on every window rather than only the folded one.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
 
 ## Game UI/UX
 
@@ -877,73 +830,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 510 earlier items in `TODO-archive.md`, newest last.
+> 513 earlier items in `TODO-archive.md`, newest last.
 
-- [x] A press held on the corner wedge opens the flyout and the click behind it
-  shuts it again
-  - **Issue**: the hold is answered on the tile, so a press anywhere in it -
-    the wedge included, since the wedge is a `span` inside the button - starts
-    `holdPaletteGroup` and opens the flyout at `FLYOUT_HOLD_MS`. The click that
-    follows is then routed by where it landed: `event.target.closest('[data-flyout]')`
-    is true for the wedge, so it goes to `onPaletteFlyout`, which toggles - and
-    the flyout the hold just opened is what it toggles off. `tileHeldOpen` is
-    the record that stops exactly this, and only the other branch of the `if`
-    consults it (`js/main.js:5734`). Press and hold the wedge for half a second
-    and let go: the flyout appears and vanishes. A hold on the rest of the tile
-    is right, and so is a tap on the wedge.
-  - **Goal**: ask `tileHeldOpen` in both branches, so a press the hold already
-    answered chooses nothing and opens nothing wherever in the tile it landed.
-    `test/page.test.js` pins that handler's text and has to be rewritten with
-    it; the behaviour itself is a timer and a pointer, so it is settled in
-    Chromium rather than in Node, the way the sibling defect in the same handler
-    was.
-  - **Settled**: `tileHeldOpen` is asked once, for the whole tile, ahead of the
-    branch instead of inside one half of it - so a press the hold already
-    answered chooses nothing and opens nothing wherever in the tile it landed,
-    the wedge being a `span` inside that button. Asking once matters as much as
-    asking first: reading the record clears it, so a second reading would
-    answer false. Settled in Chromium rather than in Node, the way the sibling
-    defect in the same handler was: a 700 ms press on the wedge now leaves the
-    flyout drawn beside the tile, and a 700 ms press on the tile body, a tap on
-    the wedge either way and a tap on the tile body are all unchanged
-    (`.claude/verify-70-1.log`). `test/page.test.js` pins the new shape, and
-    the mutation run puts the one-branch form back and is caught.
-  - From: UI/UX Override - the sculpt group on a canvas
-- [x] The cheatsheets' list of tool keys still names fourteen, and Sculpt's `3`
-  is not among them
-  - **Issue**: the row "A tool's own key, with no edit in hand" in
-    `CHEATSHEET.md` and `docs/cheatsheet.html` enumerates every tool and its
-    key - `Q` Select through `2` SAVE / LOAD - and reads as the whole list. It
-    was not extended when Sculpt took `3`, so a reader looking Sculpt's key up
-    where the cheatsheet lists them does not find it, while the generated
-    control list a few rows below the same table does carry `3 Choose Sculpt`.
-    Nothing pins the row: the suite is green at 2,810 with the row as it is.
-  - **Goal**: add `3` Sculpt to the row in both files, in the palette's own
-    order, and pin the row against the keys `BUILD_TOOLS` declares so the next
-    tool cannot be left out of it quietly.
-  - **Settled**: `` `3` Sculpt `` goes in after `` `X` Extrude `` in both files,
-    which is the palette's own order. The row is pinned in `test/site.test.js`:
-    the keys are read out of it by their markup - a backtick span in the
-    markdown, a `<kbd>` on the page - kept to the single characters that tell a
-    key apart from the `SAVE / LOAD` marked up the same way beside it, and
-    compared with `toolKeys()` in order. The names beside the keys are each
-    document's own wording and are deliberately not held. Three mutants are
-    caught: the key taken out of either file, and the row left in the palette's
-    order but out of step with it.
-  - From: UI/UX Override - the sculpt group on a canvas
-- [x] Two names in the sculpt work are written and never read
-  - **Issue**: `js/build-panel.js` imports `SCULPT_BRUSH_ROWS` and uses it
-    nowhere - the rows are split by `sculptPanelRows` in `js/sculpt.js`, which
-    imports it for itself - and `sculptContent` opens with
-    `const id = buildModeTool(state);` and then reads `id` in no line of the
-    function.
-  - **Goal**: drop both.
-  - **Settled**: both dropped. `SCULPT_BRUSH_ROWS` leaves the import list in
-    `js/build-panel.js` - `sculptPanelRows` in `js/sculpt.js` splits the rows
-    and imports it for itself - and `sculptContent` no longer opens by reading
-    the live tool into a name no line of it used. Nothing else changed, and the
-    panel's own tests are unmoved.
-  - From: UI/UX Override - the sculpt group on a canvas
 - [x] `applySculpt`'s own comment says an unbuilt tool moves nothing, and its
   own test says otherwise
   - **Issue**: the comment above `applySculpt` in `js/environment/sculpt.js`
@@ -1132,4 +1020,143 @@ how the simulator got here rather than as a list still to be worked.
     counts the writes - three in `js/environment/sculpt.js` with the comments
     stripped, none in `js/build-mode.js`, `js/build-panel.js` or `js/sculpt.js`
     - so the docstring's claim is now held rather than asserted.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [x] **A draft in hand leaves the dock's rows 18px at the shortest window, and
+  8px under touch**
+  - **Issue**: `#build-dock-actions` costs the dock 55px whenever it holds
+    anything, and with a draft in hand it holds `ACCEPT` and `CANCEL` for every
+    tool. Read in Chromium at 320 x 560 - the shortest window the palette
+    column stands whole on - the dock is 136px and its scrolling fields fall
+    from the 73px they keep with nothing in hand to 18px the moment a stroke is
+    laid; under touch emulation, from 63px to 8px. Nothing of the panel can be
+    read in that slit: the 36px answer `1.0.0-alpha.1.71.1` moved into the
+    `FLATTEN` section shows 18px of itself at the end of the scroll and 8px
+    under touch, and every row above it - the `SHAPE` cards, the four `BRUSH`
+    rows, `LEVEL FROM` and `LEVEL` - is behind a window narrower than one row.
+    What still works is the draft itself: the two pinned answers are whole and
+    reachable, and a press on the sliver of `PICK LEVEL` that shows does arm
+    the picker with the draft still in hand. What cannot be done at that window
+    is reading or changing any figure while a draft is held. This is
+    pre-existing and is not Flatten's: Raise and lower and Smooth fall to the
+    same 18px, because the bar is the same bar. Measured at five windows in
+    `.claude/ui-ux-verify-71-1.log`.
+  - **Goal**: Give the rows a floor with a draft in hand, as this version gave
+    them one with nothing in hand. A floor on the fields alone was already
+    refused and the reason stands: the narrow rule fixes the dock's height by
+    its `top` and `bottom`, so a floor pushes the pinned answers below the
+    dock's foot rather than making room. So the room has to come from one of
+    the three parts above the fields that do not scroll - the dock's heading,
+    the session bar of `UNDO`, `REDO` and the two snaps, or the answers bar's
+    own 8 and 10 of padding - folded or shortened only while a draft is in hand
+    at a window this short. Weigh them, take one, and pin what a panel's rows
+    are left at with a draft in hand beside the 73px and 18px figures
+    `test/page.test.js` already derives from the sheet.
+  - **Settled**: the heading is the part that goes, clipped rather than removed
+    while the answers bar is drawn at a window no taller than 597px and no wider
+    than 640. The other two were weighed and refused in the sheet's own comment:
+    the session bar is four controls and two of them are switches that change
+    what a drag does, so they are wanted while the draft is held; the answers
+    bar's 8 and 10 of padding is 18px and is the clearance under the one answer
+    a mis-press costs the draft, and all of it would still leave the rows 36px
+    and 26px, under a section heading either way. The heading is 31px - its 10
+    and 6 round a 13px line of Courier - and nothing is pressed on it, so the
+    rows come to 49px and 39px: a section heading and a row above it for a
+    mouse, a heading all but six pixels for a finger. Clipping rather than
+    `display: none` keeps the panel's name for a screen reader, which is the
+    only thing the heading was doing. `js/panel-view.js` writes a
+    `dock-answering` class whenever the bar is drawn, so the three other panels
+    that pin one - `SAVE / LOAD`, the plane's starting point and the lasso's
+    deselect - are given the same room rather than only a draft. The 597 is
+    derived in `test/page.test.js` from the coarse floor a bar answer and a
+    folding heading stand at: a mouse affords a heading from 586 and a finger
+    from 598, and the larger of the two is one bound rather than two. The 49,
+    the 8 and the 39 are pinned there beside the 73 and the 18, with the clip
+    and the bound read off the sheet; seven mutants are caught
+    (`.claude/mutate-71-2.log`), and seven windows were read in Chromium
+    (`.claude/probe-71-2-dock-heading.log`).
+  - From: UI/UX Override - the room a draft in hand leaves the dock's rows
+- [x] Dock Room Figure 1
+  - **Issue**: six places this version writes say the narrow rule leaves the
+    dock 134px at 320 x 560. At that window it is 136px. The 134 is two other
+    things: the dock's height at every height *below* 560, measured in Chromium
+    and recorded in `CHANGELOG.md` for `1.0.0-alpha.1.70.0` - "The dock is
+    134 px at every height below 560 and 136 px at 560" - and separately the
+    floor `test/page.test.js` holds `room(560)` above, since that assertion is
+    `room(window) >= before` and not an equality. The completed item's own
+    **Issue** kept the two apart, reading "the dock is 136px" and "already
+    pinned at 134px in `test/page.test.js`" in consecutive sentences; the
+    release note and the comments collapsed them into one number. Each comment
+    then gives arithmetic that only follows from 136: the fields are
+    `room(560)` less the dock's 2px of border and the 61px of heading and
+    session bar above them, which is the 73 they quote, and 73 - 55 is the 18
+    they quote. From 134 those are 71 and 16, so a reader who re-derives the
+    pair from the number printed beside it gets neither. `test/page.test.js`
+    proves 136: `fieldsAt(SHORTEST) === 73` passes, and `fieldsAt` is
+    `room(window) - 2 * dockEdge - ABOVE`. Nothing fails - every figure the
+    suite holds is derived from the sheet rather than from these sentences -
+    but five comments now tell a reader the dock is a height it is not. Left
+    at `index.html:1780`, `js/build-panel.js:1248`, `js/panel-view.js:409`,
+    `test/sculpt.test.js:997` and `test/panel-view.test.js:378`; the three in
+    `CHANGELOG.md` are corrected in place, a release note's prose not being
+    queued.
+  - **Goal**: Read 136px at 320 x 560 in all five, and leave the 73, 18 and 55
+    beside it alone - those follow from 136 and are already derived from the
+    stylesheet. Where a comment wants the 134 as well, name which 134 it means:
+    the dock's height below 560, or the floor the test holds it above.
+  - **Settled**: all five now read 136px at 320 x 560 - `index.html`,
+    `js/build-panel.js`, `js/panel-view.js`, `test/sculpt.test.js` and
+    `test/panel-view.test.js` - with the 73, the 18 and the 55 beside them
+    untouched, those following from 136 and being derived from the sheet
+    already. The one 134 left is `test/page.test.js`'s own floor, which is
+    right: that assertion is `room(window) >= before`. Its comment now says
+    which 134 it is and names the other two - the dock's height below 560 and
+    the floor itself - and records that five comments once collapsed the three
+    into one number and then derived 71 and 16 from it.
+  - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [x] Constant Order Claim 1
+  - **Issue**: `FLATTEN_TOOL` is declared at `js/environment/sculpt.js:220`,
+    with `SCULPT_TOOLS`' `id: 'flatten'` at 173 above it and
+    `BUILT_SCULPT_TOOLS` at 227 below it. Its new docstring says "Two places
+    above still write it and have to: the tool's own `id` on `SCULPT_TOOLS`,
+    and its entry on `BUILT_SCULPT_TOOLS` below. Both are declared before this
+    constant and so cannot read it" - which puts one of the two above and below
+    in the same sentence, and then gives it a reason that is false: a `const`
+    initialized at 220 is readable at 227, so
+    `Object.freeze(['raise', 'smooth', FLATTEN_TOOL])` evaluates there. Checked
+    on a module carrying the same three declarations in the same order, which
+    froze `["raise","smooth","flatten"]` with no temporal dead zone.
+    `test/sculpt.test.js:167` repeats the claim - "the constant itself, which
+    is declared below both and so cannot be read by either" - and the test
+    below it holds the count of writes at three, so a reader who notices the
+    built list could read the constant is stopped by an assertion whose own
+    comment tells them it cannot. Nothing fails at runtime: all three spell the
+    same word. What makes it worth a line is that the item this came from was
+    itself about a docstring claiming what its own module disproved, and the
+    sentence written to replace it claims something else the same module
+    disproves - the premise came in with the item's **Goal**, which read "the
+    constant is declared below both and cannot be read by either".
+  - **Goal**: Say what is true of each of the three writes: the `id` at 173 is
+    above the constant and cannot read it, and `BUILT_SCULPT_TOOLS` at 227 is
+    below it and could. Then settle which the repository wants - keep the
+    literal and give its real reason, that the three ids in that list read
+    alike, or have the list read `FLATTEN_TOOL` and bring the count the test
+    holds from three down to two - and make the constant's docstring, the
+    test's docstring and its assertion message say whichever was chosen. The
+    copy in `CHANGELOG.md` is corrected in place.
+  - **Settled**: the literal stays on `BUILT_SCULPT_TOOLS`, and the docstring
+    now gives each of the three writes its own reason rather than one reason for
+    two of them. The `id` at 173 is above the constant and cannot read it - that
+    one is forced. The built list at 227 is below it and could; it keeps the
+    literal by choice, because that list is a row of ids that read alike and
+    `'raise'` stands in it as a literal beside the `DEFAULT_SCULPT_TOOL`
+    declared for it just above, so naming one of three would read as though
+    Flatten were the special one in that list rather than outside the module.
+    The third is the constant's own declaration. Checked rather than reasoned:
+    a module carrying the same four declarations in the same order froze
+    `["raise","smooth","flatten"]`, so there is no dead zone to appeal to. The
+    count the test holds stays at three, and its docstring and its assertion
+    message say so for that reason - the assertion no longer tells a reader the
+    list cannot read a constant it can. The mutation run puts `FLATTEN_TOOL`
+    into the list and the count catches it. The copy in `CHANGELOG.md` was
+    already right and is left alone.
   - From: UI/UX Override - the room Flatten's answer leaves its rows
