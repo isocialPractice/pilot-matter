@@ -87,6 +87,57 @@ from, so its context survives being archived.
     heading is cheaper than the 31px the fold took back, and it names the
     panel on every window rather than only the folded one.
   - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [ ] **What the fold buys**: the comment above the fold says the rows afford a
+  section heading and a row for a mouse and a heading and most of a row for a
+  finger, and neither is what the sheet comes to
+  - **Issue**: `index.html`, in the comment above
+    `@media (max-width: 640px) and (max-height: 597px)`: "the rows come to 49px
+    and 39px: a section heading and a row above it for a mouse, and for a
+    finger a heading and all but six pixels of a row". A `.dock-section` is its
+    `margin: 10px 0 4px` round a `button.dock-section` - 30px at the base rule
+    and 32px under the coarse one - so a section heading is 44px for a mouse
+    and 46px for a finger. 49px is therefore a heading and five pixels over,
+    not a heading and a row, a `.dock-row` being 30px at its smallest; and 39px
+    is seven pixels short of a heading, so a finger is left with neither a
+    heading nor a row. `test/page.test.js` derives both figures from the sheet
+    and says so in its own message - "a section heading all but 7px, which is
+    as far as one part of the dock reaches" - so the comment and the assertion
+    beside it disagree, and the comment is the one a reader sizing the next
+    rule will believe. The clause "the finger's row being 45px rather than 18"
+    in the paragraph below it ties to no figure in the sheet or in
+    `.claude/probe-71-2-dock-heading.log` either; 61 and 71 are what change
+    between the two bounds, and 44 and 46.
+  - **Goal**: re-derive that sentence and the clause under it from
+    `button.dock-section` and `.dock-section`'s margin, as `test/page.test.js`
+    already does, and say what the fold actually buys at each pointer: a
+    section heading with five pixels over for a mouse, and all but seven pixels
+    of one for a finger. `CHANGELOG.md` says it that way now, being a release
+    note corrected in place.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [ ] **The fold's condition on the terrain page**: `docs/terrain.html` gives
+  the fold as happening while an edit is in hand, and the rule keys off any
+  pinned bar
+  - **Issue**: the paragraph on the dock says "the panel's heading is folded
+    away while an edit is in hand so the rows keep its room ... what it says
+    while an edit is held is which tool made the edit". `PanelView.answering`
+    writes `dock-answering` for `(content.actions ?? []).length > 0`, which is
+    every panel that pins a bar, so `SAVE / LOAD`'s five answers, the plane's
+    `CLEAR START` and the lasso's `DESELECT` fold the heading at 320 x 560 with
+    no edit in hand at all. `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`
+    is `SAVE / LOAD` folded and headless. The comment in `index.html` states
+    the wider condition - "every panel that pins one and not only a draft" - and
+    `CHANGELOG.md` says the same, so the published page is the one document of
+    the three that gives the narrower rule, and it is the one a pilot reads.
+    The second half does not carry over either: with `SAVE / LOAD` folded there
+    is no tool whose tile is lit to stand in for the name, which is the
+    `Nothing names the lasso` item above read from the other end.
+  - **Goal**: give the condition as the bar rather than the draft - the heading
+    folds while the panel's pinned answers are drawn - and keep the draft as
+    the case it is reached by most often, so the sentence stays about what a
+    pilot does. Say what the heading is traded for on a panel that pins a bar
+    with nothing in hand, or leave that to the two items above, which are the
+    ones that fix it.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
 
 ## Game UI/UX
 
