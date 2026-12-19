@@ -36,108 +36,56 @@ from, so its context survives being archived.
   as a paint program's smudge drags colour
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the dock's heading folded with a draft in hand
+### Code Review Override - the plane's pinned CLEAR
 
 #### Found Issues
 
-- [ ] **Five on one bar**: `SAVE / LOAD` is a bar and an 8px slit on the
-  shortest window, because five answers wrap to 97px where the fold was sized
-  against 55
-  - **Issue**: at 320 x 560 the panel's answers bar wraps its five answers
-    onto three lines and stands at 97px rather than the 55px one line costs.
-    The dock is 136px there, so even with the heading folded away the
-    scrolling fields are 8px against the 687px the panel holds: no section
-    heading of `ENVIRONMENT`, `STARTER WORLDS`, `WORLD` or `ASSETS` is on the
-    screen at all, nor the world's name, its conditions or its asset list.
-    Measured in Chromium, `.claude/probe-71-2-touch-and-names.log`, and seen
-    in `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`. The five answers
-    themselves are whole and pressable, and this is not a regression - the
-    same panel had 0px of fields before the fold - but it is the one panel
-    where the room the fold buys is spent before it arrives, and the reason
-    the release note gives for the fold ("a section heading and a row above
-    it") does not hold there.
-  - **Goal**: move the answers that are offered with nothing in hand off the
-    pinned bar and into the rows, which is the rule `sculptContent` already
-    states for Flatten's `PICK LEVEL` in `js/build-panel.js` - "an answer
-    here is a row like the rest, it scrolls with them and costs them nothing,
-    so a panel's own bar is only ever what settles a draft". None of
-    `SAVE / LOAD`'s five settles a draft. The `ENVIRONMENT` section holds the
-    two file answers and the `ASSETS` section the two asset answers already;
-    the alternative, letting the stacked dock grow by a wrapped bar as the
-    side dock does, is refused for the reason the narrow rule gives - the
-    dock's height is its `top` and its `bottom`, and growing it covers the
-    palette.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
-- [ ] **Nothing names the lasso**: with the fold on, no text in the dock says
-  which panel is open, because the lasso's content has no section of its own
-  - **Issue**: the release note's answer to the clipped heading is that a
-    panel's sections name it instead. The lasso has none: its content is one
-    row of tiles and no `dock-section` at all, and at the 49px the fold leaves
-    it each tile's own name - `FREE SELECT`, `RECTANGLE SELECT`,
-    `ELLIPSE SELECT` - is 2px of 9 to 18px on the screen. What is left is the
-    tiles' art and the lit `LASSO` tile on the palette, which is the note's
-    other argument and does carry it, but nothing in the dock reads as a
-    name. Measured in `.claude/probe-71-2-touch-and-names.log`, seen in
-    `.claude/ui-shots/verify-71-2/21-lasso-dock-3x.png`. `INSERT PLANE` and
-    the sculpt panel both pass the same check - `SELECT PLANE` stands whole
-    in its 49px.
-  - **Goal**: give `lassoContent` a section of its own holding the tiles, as
-    `planeContent` holds its cards under `SELECT PLANE`, so a heading of 25px
-    stands at the top of the rows when the dock's own is clipped. A section
-    heading is cheaper than the 31px the fold took back, and it names the
-    panel on every window rather than only the folded one.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
-- [ ] **What the fold buys**: the comment above the fold says the rows afford a
-  section heading and a row for a mouse and a heading and most of a row for a
-  finger, and neither is what the sheet comes to
-  - **Issue**: `index.html`, in the comment above
-    `@media (max-width: 640px) and (max-height: 597px)`: "the rows come to 49px
-    and 39px: a section heading and a row above it for a mouse, and for a
-    finger a heading and all but six pixels of a row". A `.dock-section` is its
-    `margin: 10px 0 4px` round a `button.dock-section` - 30px at the base rule
-    and 32px under the coarse one - so a section heading is 44px for a mouse
-    and 46px for a finger. 49px is therefore a heading and five pixels over,
-    not a heading and a row, a `.dock-row` being 30px at its smallest; and 39px
-    is seven pixels short of a heading, so a finger is left with neither a
-    heading nor a row. `test/page.test.js` derives both figures from the sheet
-    and says so in its own message - "a section heading all but 7px, which is
-    as far as one part of the dock reaches" - so the comment and the assertion
-    beside it disagree, and the comment is the one a reader sizing the next
-    rule will believe. The clause "the finger's row being 45px rather than 18"
-    in the paragraph below it ties to no figure in the sheet or in
-    `.claude/probe-71-2-dock-heading.log` either; 61 and 71 are what change
-    between the two bounds, and 44 and 46.
-  - **Goal**: re-derive that sentence and the clause under it from
-    `button.dock-section` and `.dock-section`'s margin, as `test/page.test.js`
-    already does, and say what the fold actually buys at each pointer: a
-    section heading with five pixels over for a mouse, and all but seven pixels
-    of one for a finger. `CHANGELOG.md` says it that way now, being a release
-    note corrected in place.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
-- [ ] **The fold's condition on the terrain page**: `docs/terrain.html` gives
-  the fold as happening while an edit is in hand, and the rule keys off any
-  pinned bar
-  - **Issue**: the paragraph on the dock says "the panel's heading is folded
-    away while an edit is in hand so the rows keep its room ... what it says
-    while an edit is held is which tool made the edit". `PanelView.answering`
-    writes `dock-answering` for `(content.actions ?? []).length > 0`, which is
-    every panel that pins a bar, so `SAVE / LOAD`'s five answers, the plane's
-    `CLEAR START` and the lasso's `DESELECT` fold the heading at 320 x 560 with
-    no edit in hand at all. `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`
-    is `SAVE / LOAD` folded and headless. The comment in `index.html` states
-    the wider condition - "every panel that pins one and not only a draft" - and
-    `CHANGELOG.md` says the same, so the published page is the one document of
-    the three that gives the narrower rule, and it is the one a pilot reads.
-    The second half does not carry over either: with `SAVE / LOAD` folded there
-    is no tool whose tile is lit to stand in for the name, which is the
-    `Nothing names the lasso` item above read from the other end.
-  - **Goal**: give the condition as the bar rather than the draft - the heading
-    folds while the panel's pinned answers are drawn - and keep the draft as
-    the case it is reached by most often, so the sentence stays about what a
-    pilot does. Say what the heading is traded for on a panel that pins a bar
-    with nothing in hand, or leave that to the two items above, which are the
-    ones that fix it.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [ ] **Plane's pinned CLEAR**: Insert Plane pins an answer that settles
+  nothing, which is the one thing the rule written into `index.html` this run
+  says a panel must not do
+  - **Issue**: `planeContent` in `js/build-panel.js:636` returns
+    `actions: [{ ...DOCK_CLEAR_START, disabled: point == null }]`, so Insert
+    Plane pins the dock's answers bar on every window whether or not a start
+    point is placed. The comment this run wrote above
+    `@media (max-width: 640px) and (max-height: 597px)` in `index.html` states
+    "What a panel must not do is pin a bar for answers that settle nothing:
+    `SAVE / LOAD`'s five are its sections' own for that reason", and two
+    sentences earlier names "the plane's `CLEAR`, which is offered with no
+    start point placed" among those paying the same 55px. `CLEAR` settles no
+    draft - it takes away a start point that the `SELECT STARTING POINT`
+    section writes out - so the comment states an absolute rule and names, just
+    above it, the one panel on a canvas still breaking it, without reconciling
+    the two. A reader sizing the next panel meets a prohibition the codebase
+    visibly does not keep. The cost is the one that rule exists to prevent:
+    `PanelView.answering` writes `dock-answering` for
+    `(content.actions ?? []).length > 0`, which counts a disabled answer, so at
+    320 x 560 Insert Plane folds its heading and spends 55px of its rows on
+    `CLEAR` even with nothing to clear - the state a pilot is in before placing
+    a point, when it cannot be pressed at all. The rows are 49px there rather
+    than the 104px giving the bar back would leave. This is not the
+    `Nothing names the lasso` defect over again: `SELECT PLANE` does stand
+    whole in the 49px, so what it costs is the cards under it, not the panel's
+    name. The run stated the principle it is measured against in
+    `starterSection` in the same file - "an answer that could never be pressed
+    is not an answer", which is why `LOAD STARTER` is absent where no worlds
+    ship - and then left a permanently pinned, often unpressable `CLEAR` alone.
+  - **Goal**: settle which of the two the project means, and say it once.
+    Either move `CLEAR` under `SELECT STARTING POINT`, the section whose work
+    it is, exactly as `LOAD STARTER` moved under `STARTER WORLDS` - `start` is
+    already built by `dockSection`, so it takes an `actions` line and
+    `planeContent`'s own `actions` becomes `[]`, and the panel then pins
+    nothing and keeps its heading - or, if an answer about a placed point does
+    belong on the bar where five answers about files do not, say why in
+    `index.html` and drop the absolute "must not", which is the sentence doing
+    the damage. Moving it is the smaller change and matches every other answer
+    offered with nothing in hand. Either way `planeContent`'s own docstring
+    states `CLEAR`'s behaviour and is where the reason goes. Moving it rewrites
+    three assertions in `test/insert-plane.test.js` - lines 514 and 533 read
+    `shown.actions`, and 846 pins the `onDockAction` branch, which does not
+    move - and wants the dock measured at 320 x 560 the way
+    `.claude/ui-ux-verify-71-3.log` measured SAVE / LOAD, since whether the
+    heading stands is the whole point of it.
+  - From: Code Review Override - the plane's pinned CLEAR
 
 ## Game UI/UX
 
@@ -327,6 +275,37 @@ applies a minor version update.
 Make the simulator start state and its options data the pilot can see and
 change, rather than constants held in the flight code. Completing items in
 this section applies a minor version update.
+
+- [ ] `toggle-start-from-last-saved-environment`: A switch in the settings for whether a flight opens on the world the builder last kept
+  - **Issue**: The simulator always opens on the kept build when there is one.
+    `restoreKeptWorld` in `js/main.js` reads the world IndexedDB holds while
+    the title screen is still up and puts it back on the editor, and the only
+    things that leave a preset being flown instead are a file's world having
+    been chosen, nothing kept, or a kept world this version refuses. A pilot
+    who built a world and then wants the preset as it is has no setting that
+    says so: the preset's row in the settings says `flying the world built on
+    it - choose again for the preset as it is`, so the way back is to find
+    that row and press it again, every session, and nothing in the panel
+    records the preference. `SETTINGS_OPTIONS` in `js/settings.js` holds no
+    such option, and `defaultSettings` keeps only `environment` and `loaded`.
+  - **Goal**: An option in the settings, under `OPTIONS` with the other
+    switches, reading `START FROM LAST SAVED ENVIRONMENT` with `ON` and `OFF`
+    and a note saying what each does. `ON` is the default, since it is how the
+    simulator behaves now: the world the builder last kept is restored and
+    flown. `OFF` makes `restoreKeptWorld` return false without reading
+    IndexedDB, so the flight opens on the preset chosen in the `ENVIRONMENT`
+    list - the kept world is left where it is, not forgotten, so the switch is
+    an answer about this session rather than a deletion. "Last saved" is the
+    world the builder kept, which `readKeptWorld` reads and `syncKeptWorld`
+    writes, and not a file written through `SAVE ENVIRONMENT…`: a file is the
+    pilot's library and the browser keeps none of it. Declared in
+    `SETTINGS_OPTIONS` as a two-value option like `AIRSPEED IN`, so it is read,
+    stored and drawn by the code that already does all three.
+  - **Done when**: A test reads the option's default as `ON` and holds that
+    `restoreKeptWorld` puts the kept world back with it on and leaves the
+    chosen preset flying with it off, with the world still in IndexedDB after.
+  - **Evidence**: `.user-feedback/img/toggle-start-from-last-saved-environment.png` (local only; the settings panel's `ENVIRONMENT` list with a kept world in it and `START STATE` below it, and no switch anywhere between them for this)
+  - **Evidence**: `.user-feedback/gif/start-from-last-saved-environment.gif` (local only; a flight opened from the title screen onto a built world rather than a preset, which is what the switch leaves on)
 
 ## Flight Controls
 
@@ -881,130 +860,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 513 earlier items in `TODO-archive.md`, newest last.
+> 517 earlier items in `TODO-archive.md`, newest last.
 
-- [x] `applySculpt`'s own comment says an unbuilt tool moves nothing, and its
-  own test says otherwise
-  - **Issue**: the comment above `applySculpt` in `js/environment/sculpt.js`
-    reads "A stroke of a tool that is not built moves nothing, which is the
-    same answer the palette gives a tile that does not work", while the guard
-    under it is `if (!smoothing && !sculptToolBuilt(...)) return 0` - so a
-    stroke carrying `smooth: true` moves the ground whatever tool it names.
-    `test/sculpt.test.js` asserts that deliberately: "Smoothing is reached from
-    any tool, built or not, since `shift` is the brush's rather than the
-    tool's". The behaviour is the intended one; the sentence a later reader
-    meets is the wrong one.
-  - **Goal**: say both halves in the comment - that an unbuilt tool moves
-    nothing of its own, and that `shift` smooths from any of them, built or
-    not.
-  - **Settled**: the comment says both halves. An unbuilt tool moves nothing
-    **of its own**, and the smoothing is the exception because it is the
-    brush's rather than the tool's - `shift` smooths from any of the group's
-    tools, built or not, so a stroke carrying `smooth` moves the ground
-    whatever tool it names and only the tool's own arithmetic sits behind
-    `BUILT_SCULPT_TOOLS`. The behaviour is untouched; it was the sentence that
-    was wrong.
-  - From: UI/UX Override - the sculpt group on a canvas
-- [x] **Ring Band Floor 2**: the comment that replaced the dead floor says the
-  sampling floors the radius and nothing else, and `sculptSpacing` floors the
-  spacing with it
-  - **Issue**: the docstring on `GROUND_STEP` in `js/environment/sculpt.js:34`
-    now reads "It is the floor on the brush's **radius** - see `SCULPT_BRUSH` -
-    and nothing else about the brush is measured against it". Four functions
-    down in the same file, `sculptSpacing` ends
-    `return Math.max(step, GROUND_STEP);` - the brush's own `spacing`, a row of
-    `SCULPT_BRUSH` beside `radius`, held to one sample of the ground, which its
-    own comment states as "never less than one sample of the ground". So the
-    absolute clause is false of the file it sits in: with the default spacing
-    of a 100 unit brush the step is the sampling's 80 rather than the share
-    asked for, and a reader taking the docstring at its word would not look for
-    that. This is the same shape as the defect the item was queued for - a
-    comment stating something the code does not do - with the claim inverted,
-    and the clause is not needed by the point the comment is making, which is
-    about the falloff band.
-  - **Goal**: say what is measured against the sampling and stop there: the
-    radius is floored at one sample and so is the spacing step, and the falloff
-    band is a share of the radius for the reason `sculptRings` gives. Drop
-    "nothing else about the brush is measured against it" rather than widening
-    it, since an exhaustive claim in that docstring is what has now been wrong
-    twice. Nothing else in the file needs to move, `sculptSpacing` being the
-    behaviour the sentence should have described.
-  - **Settled**: the docstring names both floors and claims nothing beyond
-    them. `GROUND_STEP` now reads that two rows of `SCULPT_BRUSH` are floored
-    at the sampling - the radius, under which the brush reaches no vertex at
-    full strength, and the step `sculptSpacing` walks a path in - and that the
-    falloff band is not, with the reason `sculptRings` gives. No arithmetic
-    moved: `sculptSpacing` was already the behaviour the sentence should have
-    described. **One line beyond the item was changed, deliberately.** The
-    `radius` row of `SCULPT_BRUSH` ended "That is the only figure the sampling
-    sets", which is the same exhaustive claim in the same file, false in the
-    same way, and the archived **Ring Band Floor**'s own settle note records
-    the two as a pair; leaving it would have queued this item a third time.
-    The 1.0.0-alpha.1.70.1 release note carried the clause as well and is
-    corrected in place, as 1.70.1 corrected 1.70.0's. `test/sculpt.test.js`
-    measures both floors and reads both sentences out of the module's source,
-    a comment being reachable no other way, and the mutation run puts each
-    wrong wording back by hand (`.claude/mutate-70-2.log`).
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Group Tile Naming 2**: the wedge's name is a `title` on a `span` with no
-  role, so the group affordance is now in no surface a screen reader reads
-  - **Issue**: `Show the tools in this group` moved off the tile's `title` and
-    onto `corner.title` in `drawPalette` (`js/main.js:5747`). The corner is a
-    `span` with `data-flyout`, no `role`, no `tabindex` and - the Chromium check
-    asserts this deliberately - no `aria-label`, so it is a generic element in
-    the accessibility tree and its `title` is not announced. The tile's own
-    `title` is the description a screen reader reads after the `aria-label`
-    name, and it now ends `- Shape the ground with a brush`, while the tile
-    carries no `aria-haspopup` and no `aria-expanded` (only the fold chevron
-    has one, `js/main.js:6446`). Focus the SCULPT tile on a canvas with a
-    screen reader on: before this run the description said a group could be
-    opened, and now nothing anywhere does. The flyout's tools are still
-    reachable through the dock's group cards, so this costs the affordance
-    rather than the tools. The `**Settled**` paragraph on the archived item
-    says "the tooltip is the whole of what a name on it can be", which is what
-    needs settling: `role="button"` with an `aria-label`, or
-    `aria-haspopup="menu"` and `aria-expanded` on the tile, are both names a
-    wedge can carry.
-  - **Goal**: give the affordance one surface assistive technology reads, and
-    keep the hint the tile just gained. `aria-haspopup="menu"` on the group's
-    tile with `aria-expanded` synced beside the `aria-pressed` already written
-    in `syncOverlays` is the smaller of the two and needs no focus order
-    changed; naming the wedge itself is the other, and means `role="button"`,
-    a `tabindex` and the keyboard press that goes with them. Settle it in
-    Chromium, the accessible name and description being the page's rather than
-    Node's, and leave the pointer behaviour the four presses pinned alone.
-  - **Settled**: the smaller of the two, as the goal ranked them.
-    `drawPalette` writes `aria-haspopup="menu"` on the group's tile, and
-    `syncOverlays` writes `aria-expanded` beside the `aria-pressed` it already
-    writes - on `sculptFlyoutOpen(this.builder) && !folded`, the same two terms
-    `syncFlyout` draws the flyout on, so a flyout left open and the tools then
-    folded away is announced shut rather than open behind a hidden column. The
-    wedge is untouched: still a `span`, no role, no `tabindex`, no
-    `aria-label`, keeping the pointer hint it gained in 1.70.1, so the four
-    presses pinned in `test/page.test.js` are unchanged. The Chromium check
-    read the tree itself over CDP rather than the attributes
-    (`.claude/ui-ux-verify-70-2.log`): the tile is a `button` named
-    `Sculpt (3): Raise and lower` with `hasPopup: menu`, and the wedge's words
-    reach only an unnamed `generic` node - which confirms the item's premise
-    rather than assuming it. **What was not taken**: the flyout stays
-    `role="group"`, so a reader told "menu" finds a group of toggle buttons.
-    Making it a true `role="menu"` means `menuitemradio` children, arrow-key
-    navigation and the loss of `aria-pressed` on each tool, which is the
-    larger change the goal set aside and is worth queueing on its own merits
-    rather than smuggling in here.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Smooth**: the brush averages the ground under it toward its
-  neighbours, taking out ridges and steps without moving its mean height, and
-  `Shift` held reaches it from any other tool
-  - **Settled**: the averaging pass `Shift` already reached is the tool, under
-    a card of its own rather than written again to match - a test smooths one
-    field with the tool and another with the modifier and compares every
-    vertex. It declares no figure of its own, the brush's four rows saying the
-    whole of what it does, so its panel is the brush and nothing under it, and
-    `Ctrl` is nothing to it. `applySculpt` now reads what a built tool does off
-    `SCULPT_PASSES`, one line a tool, rather than falling through to Raise and
-    lower.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Flatten**: the brush levels the ground to one height - the height
   under the stroke's first point, or one typed or picked from the ground -
   blended into the ground round it by the falloff
@@ -1211,3 +1068,101 @@ how the simulator got here rather than as a list still to be worked.
     into the list and the count catches it. The copy in `CHANGELOG.md` was
     already right and is left alone.
   - From: UI/UX Override - the room Flatten's answer leaves its rows
+- [x] **Five on one bar**: `SAVE / LOAD` is a bar and an 8px slit on the
+  shortest window, because five answers wrap to 97px where the fold was sized
+  against 55
+  - **Issue**: at 320 x 560 the panel's answers bar wraps its five answers
+    onto three lines and stands at 97px rather than the 55px one line costs.
+    The dock is 136px there, so even with the heading folded away the
+    scrolling fields are 8px against the 687px the panel holds: no section
+    heading of `ENVIRONMENT`, `STARTER WORLDS`, `WORLD` or `ASSETS` is on the
+    screen at all, nor the world's name, its conditions or its asset list.
+    Measured in Chromium, `.claude/probe-71-2-touch-and-names.log`, and seen
+    in `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`. The five answers
+    themselves are whole and pressable, and this is not a regression - the
+    same panel had 0px of fields before the fold - but it is the one panel
+    where the room the fold buys is spent before it arrives, and the reason
+    the release note gives for the fold ("a section heading and a row above
+    it") does not hold there.
+  - **Goal**: move the answers that are offered with nothing in hand off the
+    pinned bar and into the rows, which is the rule `sculptContent` already
+    states for Flatten's `PICK LEVEL` in `js/build-panel.js` - "an answer
+    here is a row like the rest, it scrolls with them and costs them nothing,
+    so a panel's own bar is only ever what settles a draft". None of
+    `SAVE / LOAD`'s five settles a draft. The `ENVIRONMENT` section holds the
+    two file answers and the `ASSETS` section the two asset answers already;
+    the alternative, letting the stacked dock grow by a wrapped bar as the
+    side dock does, is refused for the reason the narrow rule gives - the
+    dock's height is its `top` and its `bottom`, and growing it covers the
+    palette.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [x] **Nothing names the lasso**: with the fold on, no text in the dock says
+  which panel is open, because the lasso's content has no section of its own
+  - **Issue**: the release note's answer to the clipped heading is that a
+    panel's sections name it instead. The lasso has none: its content is one
+    row of tiles and no `dock-section` at all, and at the 49px the fold leaves
+    it each tile's own name - `FREE SELECT`, `RECTANGLE SELECT`,
+    `ELLIPSE SELECT` - is 2px of 9 to 18px on the screen. What is left is the
+    tiles' art and the lit `LASSO` tile on the palette, which is the note's
+    other argument and does carry it, but nothing in the dock reads as a
+    name. Measured in `.claude/probe-71-2-touch-and-names.log`, seen in
+    `.claude/ui-shots/verify-71-2/21-lasso-dock-3x.png`. `INSERT PLANE` and
+    the sculpt panel both pass the same check - `SELECT PLANE` stands whole
+    in its 49px.
+  - **Goal**: give `lassoContent` a section of its own holding the tiles, as
+    `planeContent` holds its cards under `SELECT PLANE`, so a heading of 25px
+    stands at the top of the rows when the dock's own is clipped. A section
+    heading is cheaper than the 31px the fold took back, and it names the
+    panel on every window rather than only the folded one.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [x] **What the fold buys**: the comment above the fold says the rows afford a
+  section heading and a row for a mouse and a heading and most of a row for a
+  finger, and neither is what the sheet comes to
+  - **Issue**: `index.html`, in the comment above
+    `@media (max-width: 640px) and (max-height: 597px)`: "the rows come to 49px
+    and 39px: a section heading and a row above it for a mouse, and for a
+    finger a heading and all but six pixels of a row". A `.dock-section` is its
+    `margin: 10px 0 4px` round a `button.dock-section` - 30px at the base rule
+    and 32px under the coarse one - so a section heading is 44px for a mouse
+    and 46px for a finger. 49px is therefore a heading and five pixels over,
+    not a heading and a row, a `.dock-row` being 30px at its smallest; and 39px
+    is seven pixels short of a heading, so a finger is left with neither a
+    heading nor a row. `test/page.test.js` derives both figures from the sheet
+    and says so in its own message - "a section heading all but 7px, which is
+    as far as one part of the dock reaches" - so the comment and the assertion
+    beside it disagree, and the comment is the one a reader sizing the next
+    rule will believe. The clause "the finger's row being 45px rather than 18"
+    in the paragraph below it ties to no figure in the sheet or in
+    `.claude/probe-71-2-dock-heading.log` either; 61 and 71 are what change
+    between the two bounds, and 44 and 46.
+  - **Goal**: re-derive that sentence and the clause under it from
+    `button.dock-section` and `.dock-section`'s margin, as `test/page.test.js`
+    already does, and say what the fold actually buys at each pointer: a
+    section heading with five pixels over for a mouse, and all but seven pixels
+    of one for a finger. `CHANGELOG.md` says it that way now, being a release
+    note corrected in place.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [x] **The fold's condition on the terrain page**: `docs/terrain.html` gives
+  the fold as happening while an edit is in hand, and the rule keys off any
+  pinned bar
+  - **Issue**: the paragraph on the dock says "the panel's heading is folded
+    away while an edit is in hand so the rows keep its room ... what it says
+    while an edit is held is which tool made the edit". `PanelView.answering`
+    writes `dock-answering` for `(content.actions ?? []).length > 0`, which is
+    every panel that pins a bar, so `SAVE / LOAD`'s five answers, the plane's
+    `CLEAR START` and the lasso's `DESELECT` fold the heading at 320 x 560 with
+    no edit in hand at all. `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`
+    is `SAVE / LOAD` folded and headless. The comment in `index.html` states
+    the wider condition - "every panel that pins one and not only a draft" - and
+    `CHANGELOG.md` says the same, so the published page is the one document of
+    the three that gives the narrower rule, and it is the one a pilot reads.
+    The second half does not carry over either: with `SAVE / LOAD` folded there
+    is no tool whose tile is lit to stand in for the name, which is the
+    `Nothing names the lasso` item above read from the other end.
+  - **Goal**: give the condition as the bar rather than the draft - the heading
+    folds while the panel's pinned answers are drawn - and keep the draft as
+    the case it is reached by most often, so the sentence stays about what a
+    pilot does. Say what the heading is traded for on a panel that pins a bar
+    with nothing in hand, or leave that to the two items above, which are the
+    ones that fix it.
+  - From: UI/UX Override - the dock's heading folded with a draft in hand
