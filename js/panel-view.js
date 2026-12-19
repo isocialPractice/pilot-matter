@@ -327,8 +327,14 @@ export class PanelView {
             this.drawShapes(section.shapes);
             for (const entry of section.entries ?? []) this.drawOutlinerRow(entry);
             for (const entry of section.rows ?? []) this.drawRow(entry);
-            this.drawSectionAnswers(section);
             if (section.text) this.drawText(section);
+            // After the field and before the line, because a section's answers
+            // act on what is above them and say what they did below: SAVE / LOAD
+            // writes the world under the name in `ENVIRONMENT`'s field, and the
+            // line under the answers is what the save came to. A section with
+            // no field - Flatten's, where this started - is unchanged by the
+            // order.
+            this.drawSectionAnswers(section);
             if ('status' in section) this.drawStatus(section);
         }
 
@@ -421,7 +427,8 @@ export class PanelView {
     /**
      * A section's own answers, drawn among the rows under its heading rather
      * than on the dock's answers bar - Flatten's `PICK LEVEL`, which fills the
-     * two rows above it.
+     * two rows above it, and SAVE / LOAD's five, each under the section whose
+     * work it is.
      *
      * The bar is pinned below the fields and never scrolls, which is right for
      * the answers that settle an edit in hand and wrong for an answer offered

@@ -18,7 +18,7 @@ import { placementReach, placementAt } from '../js/build-select.js';
 import {
     footprintLoop, subdividePath, canvasPieces, projectPath, strokePaths, SELECTION_OUTLINE, DRAWING_OUTLINE, PATH_STEP
 } from '../js/build-overlay.js';
-import { dockContent, DOCK_LASSO, DOCK_DESELECT } from '../js/build-panel.js';
+import { dockContent, DOCK_LASSO, DOCK_DESELECT, LASSO_SECTION } from '../js/build-panel.js';
 import { lassoFootprint } from '../js/lasso.js';
 
 const HALF = DEFAULT_SIZE / 2;
@@ -246,17 +246,32 @@ test('the lasso\'s panel is its built tools in the art\'s rows, the chosen one\'
     let shown = dockContent(state, {});
     assert.equal(shown.kind, DOCK_LASSO);
     assert.equal(shown.heading, 'LASSO SELECT TOOLS');
-    assert.deepEqual(shown.shapes.map(row => row.tools.map(tool => tool.id)),
+
+    // The tiles and the chosen tool's fields are a section of the panel rather
+    // than the panel's own shapes, so a heading in the rows names it when the
+    // dock's own is folded away. Nothing else in this panel is text.
+    assert.deepEqual(shown.sections.map(section => section.id), [LASSO_SECTION]);
+    const [tools] = shown.sections;
+    assert.equal(tools.heading, 'LASSO TOOLS');
+    assert.equal(tools.kind, DOCK_LASSO);
+    assert.equal(tools.folds, false, 'and does not fold: a name that can be pressed shut is a name that can be put away');
+    assert.deepEqual(shown.shapes, undefined, 'the panel draws no shapes above its section');
+    assert.deepEqual(tools.shapes.map(row => row.tools.map(tool => tool.id)),
         [['free', 'rectangle', 'ellipse'], ['round-rect', 'triangle', 'star'], ['polygon', 'polyline'], ['curved-polygon', 'curved-polyline']],
         'all ten, now every kind they draw can be read');
-    assert.deepEqual(shown.shapes.flatMap(row => row.tools).filter(tool => tool.live).map(tool => tool.id), ['free']);
-    assert.deepEqual(shown.rows, [], 'Free Select has no fields of its own');
+    assert.deepEqual(tools.shapes.flatMap(row => row.tools).filter(tool => tool.live).map(tool => tool.id), ['free']);
+    assert.deepEqual(tools.rows, [], 'Free Select has no fields of its own');
+    assert.deepEqual(shown.rows, [], 'and the panel holds none outside the section');
     assert.deepEqual(shown.actions, [], 'and with nothing selected there is no deselect');
 
     chooseLassoTool(state, 'round-rect');
     setSelection(state, BOX);
     shown = dockContent(state, {});
-    assert.deepEqual(shown.rows.map(entry => entry.row.label), ['CORNER']);
+    const [held] = shown.sections;
+    assert.deepEqual(held.rows.map(entry => entry.row.label), ['CORNER']);
+    assert.deepEqual(held.rows.map(entry => entry.section), [LASSO_SECTION],
+        'each row saying which section it is in, so its value is written through that section\'s holder');
+    assert.equal(held.holder, shown.holder, 'which is the panel\'s own: the lasso has one set of values');
     assert.deepEqual(shown.actions, [DOCK_DESELECT]);
     assert.equal(DOCK_DESELECT.label, 'DESELECT');
 });

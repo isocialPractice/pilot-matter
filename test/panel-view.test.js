@@ -446,6 +446,29 @@ test('a section with no answers of its own draws no line for them', () => {
 });
 
 /**
+ * Where a section has both, its answers are drawn under its field and over its
+ * line: SAVE / LOAD writes the world under the name typed into `ENVIRONMENT`'s
+ * field, and the line under the answers is what the save came to. Answers above
+ * the field would ask a pilot to press `SAVE ENVIRONMENT…` before reaching the
+ * name it writes under.
+ */
+test('a section draws its own answers under its field and over its line', () => {
+    const view = stubView();
+    withDocument({ createElement: element, activeElement: null }, () => PanelView.prototype.build.call(view, {
+        kind: 'files', heading: 'SAVE / LOAD', rows: [], actions: [],
+        sections: [{
+            id: 'environment', kind: 'files', heading: 'ENVIRONMENT', rows: [],
+            actions: [{ id: 'load-environment', label: 'LOAD ENVIRONMENT…' }],
+            text: { id: 'name', label: 'NAME', value: '', placeholder: 'River Basin', max: 60 },
+            status: { text: 'saved sample-valley.pilot-matter.json' }
+        }]
+    }));
+    assert.deepEqual(view.fields.children.map(kid => kid.className),
+        ['dock-section', 'dock-row dock-text-row', 'dock-section-answers', 'dock-status'],
+        'the heading, the name, the answers, then what the last one came to');
+});
+
+/**
  * The dock says on itself whether its answers bar is drawn, because the
  * stylesheet cannot read the children of a flex column to find out.
  *

@@ -84,6 +84,14 @@ export const DOCK_SELECTION = 'selection';
 /** What the dock shows with the lasso live: its tools, and the chosen one's fields. */
 export const DOCK_LASSO = 'lasso';
 
+/**
+ * The lasso's one section, holding both: a heading that names the panel in the
+ * rows themselves, so the dock still reads as the lasso's on a window short
+ * enough to fold its own heading away - see `lassoContent`.
+ */
+export const LASSO_SECTION = 'lasso-tools';
+export const LASSO_SECTION_HEADING = 'LASSO TOOLS';
+
 /** What the dock shows with the cover tool live: its brush and its element's rows, and the batch's accept and cancel while one is in hand. */
 export const DOCK_COVER = 'cover';
 
@@ -399,9 +407,27 @@ export const DOCK_CANCEL = Object.freeze({ id: 'cancel', label: 'CANCEL' });
 
 /**
  * SAVE / LOAD's panel: under `ENVIRONMENT`, the name the world is written
- * under - the environment's own until one is typed - and what the last save
- * or load came to, with the two answers pinned under it. Nothing on it is a
- * range: the work is files, started from the answers.
+ * under - the environment's own until one is typed - with the two file answers
+ * under the field and what the last save or load came to beneath them. Nothing
+ * on it is a range: the work is files, started from the answers.
+ *
+ * Every one of its answers is its section's own rather than the panel's, which
+ * is the rule `sculptContent` states for Flatten's `PICK LEVEL`: the bar at the
+ * dock's foot is pinned, so it is only ever what settles a draft, and none of
+ * these five settles one - they open a file dialog, read a shipped world, or
+ * take a loaded asset off the library. Each sits in the section whose work it
+ * is: the two file answers under `ENVIRONMENT`, `LOAD STARTER` under the cards
+ * it opens one of, and the two asset answers under the library they add to.
+ *
+ * The bar it used to carry was the worst case of the cost that rule exists for.
+ * Five answers wrap onto three lines in the 274px a panel has, which is 97px
+ * rather than the 55px one line costs, and the narrow rule in `index.html`
+ * leaves the dock 136px at 320 x 560 - so even with the dock's heading folded
+ * away the scrolling fields were 8px of the 687px this panel holds, and no
+ * section heading of `ENVIRONMENT`, `STARTER WORLDS`, `WORLD` or `ASSETS` was
+ * on the screen at all, nor the world's name, its conditions or its assets
+ * (`.claude/probe-71-2-touch-and-names.log`). Among the rows the same five
+ * scroll with what they act on and cost it nothing.
  */
 function filesContent(state, context) {
     if (assetStep(state)) return assetContent(state, context);
@@ -417,11 +443,7 @@ function filesContent(state, context) {
         holder: { config: {} },
         rows: [],
         nudges: [],
-        actions: [
-            DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT,
-            ...(shipped.length > 0 ? [{ ...DOCK_LOAD_STARTER, disabled: starter == null }] : []),
-            DOCK_LOAD_ASSET, { ...DOCK_REMOVE_ASSET, disabled: chosen == null }
-        ],
+        actions: [],
         sections: [{
             id: FILES_SECTION,
             kind: DOCK_FILES,
@@ -431,6 +453,7 @@ function filesContent(state, context) {
             ranges: {},
             holder: { config: {} },
             rows: [],
+            actions: [DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT],
             text: {
                 id: FILES_NAME_FIELD,
                 label: 'NAME',
@@ -447,6 +470,7 @@ function filesContent(state, context) {
             open: true,
             holder: { config: {} },
             rows: [],
+            actions: [DOCK_LOAD_ASSET, { ...DOCK_REMOVE_ASSET, disabled: chosen == null }],
             shapes: library.length > 0 ? [{ row: 'assets', tools: library.map(asset => ({ ...assetCard(asset, chosen ? assetRef(chosen.id) : null), id: asset.id })) }] : [],
             status: { text: chosen ? assetSummary(chosen) : library.length > 0 ? 'choose an asset to see what it is used as' : 'no assets loaded - LOAD ASSET reads a GLB, glTF, OBJ, STL or SVG' }
         }]
@@ -455,8 +479,8 @@ function filesContent(state, context) {
 
 /**
  * SAVE / LOAD's STARTER WORLDS section: a card for each world the simulator
- * ships, carrying its name and its picture, and under them the line that says
- * what the chosen one is.
+ * ships, carrying its name and its picture, `LOAD STARTER` under them, and
+ * under that the line that says what the chosen one is.
  *
  * The picture is the card's `art`, which is the same field a tool's mark goes
  * in - so a world with a picture is drawn as a picture with its name under it,
@@ -477,6 +501,11 @@ function starterSection(worlds, chosen) {
         open: true,
         holder: { config: {} },
         rows: [],
+        // `LOAD STARTER` under the cards it opens one of, held shut until one
+        // is chosen, and absent where there are no cards: an answer that could
+        // never be pressed is not an answer. A copy with no `worlds/` says so
+        // in its line instead.
+        actions: worlds.length > 0 ? [{ ...DOCK_LOAD_STARTER, disabled: chosen == null }] : [],
         shapes: worlds.length > 0
             ? [{ row: 'starters', tools: worlds.map(world => starterCard(world, chosen)) }]
             : [],
@@ -1044,30 +1073,53 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
 }
 
 /**
- * The lasso's panel: its tools in the rows the artwork groups them into - the
- * ones that are built - with the chosen one lit, that tool's own fields under
- * them, and `DESELECT` while a region is selected and not otherwise.
+ * The lasso's panel: under `LASSO TOOLS`, its tools in the rows the artwork
+ * groups them into - the ones that are built - with the chosen one lit and that
+ * tool's own fields under them, and `DESELECT` while a region is selected and
+ * not otherwise.
+ *
+ * The tiles are a section rather than the panel's own shapes so that something
+ * in the dock names the panel when the dock's own heading is not there. The
+ * narrow rule in `index.html` folds that heading away while a panel pins an
+ * answers bar, and `DESELECT` is one, so a lasso with a region selected on a
+ * 320 x 560 window had no text in it saying which panel was open: the tiles'
+ * own names are 9 to 18px each and 2px of one was on the screen
+ * (`.claude/probe-71-2-touch-and-names.log`). `INSERT PLANE` and the sculpt
+ * panel read as themselves there because each has a section - `SELECT PLANE`,
+ * `BRUSH` - whose heading stands whole in the room the fold leaves. This is
+ * that, for the one panel on a canvas that had none.
+ *
+ * The heading does not fold, so it is not the 44px a `button.dock-section`
+ * takes - the figure the fold's bound in `index.html` is sized against - but
+ * the 25px a 12px line of Courier in its 6 and 4 of padding comes to, and its
+ * 10 and 4 of margin. Measured in Chromium at 320 x 560:
+ * `.claude/ui-ux-verify-71-3.log`, where it stands whole in the 49px the fold
+ * leaves and takes 39 of them, so the tiles below it are 10px rather than 49.
+ * That is the trade, and it is taken deliberately: a pilot who cannot see which
+ * panel is open has nothing to scroll towards, and the heading is there on
+ * every window rather than only the folded one.
  */
 function lassoContent(state, context) {
     const chosen = buildLassoTool(state);
     const ranges = lassoTool(chosen)?.ranges ?? {};
     const holder = { config: lassoValues(state) };
+    const tools = dockSection(LASSO_SECTION, DOCK_LASSO, LASSO_SECTION_HEADING, ranges, holder, context);
+    tools.shapes = lassoRows().map(({ row, tools: built }) => ({
+        row,
+        tools: built.map(tool => ({
+            id: tool.id, label: tool.label, name: lassoToolName(tool.id),
+            art: lassoToolArt(tool.id), live: tool.id === chosen
+        }))
+    }));
     return {
         kind: DOCK_LASSO,
         heading: LASSO_HEADING,
-        shapes: lassoRows().map(({ row, tools }) => ({
-            row,
-            tools: tools.map(tool => ({
-                id: tool.id, label: tool.label, name: lassoToolName(tool.id),
-                art: lassoToolArt(tool.id), live: tool.id === chosen
-            }))
-        })),
         ranges,
         holder,
-        rows: panelRows(ranges, holder, context),
+        rows: [],
         nudges: [],
         actions: selectionLive(state) ? [DOCK_DESELECT] : [],
-        sections: []
+        sections: [tools]
     };
 }
 

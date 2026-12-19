@@ -276,17 +276,23 @@ test('STARTER WORLDS is a section of SAVE / LOAD, its cards the worlds and its l
 
 test('LOAD STARTER is unpressable until a world is chosen, and absent where none is shipped', () => {
     const state = onCanvas();
-    const answer = () => dockContent(state).actions.find(action => action.id === DOCK_LOAD_STARTER.id);
+    // Its section's own answer, under the cards it opens one of, rather than on
+    // the panel's pinned bar: it is offered with nothing in hand, so it scrolls
+    // with the cards and costs the rows nothing.
+    const starters = (which = state) => dockContent(which).sections.find(each => each.id === STARTERS_SECTION);
+    const answer = () => starters().actions.find(action => action.id === DOCK_LOAD_STARTER.id);
     assert.equal(answer().disabled, true, 'a card that loaded a world on its first press would replace what is there');
     chooseStarterWorld(state, 'sample-valley');
     assert.equal(answer().disabled, false);
 
-    // The two answers that read a file come first, as the art orders them.
-    const ids = dockContent(state).actions.map(action => action.id);
+    // The two answers that read a file come first, as the art orders them -
+    // under ENVIRONMENT, which is the section above this one.
+    const ids = dockContent(state).sections.flatMap(each => (each.actions ?? []).map(action => action.id));
     assert.deepEqual(ids.slice(0, 3), ['load-environment', 'save-environment', DOCK_LOAD_STARTER.id]);
+    assert.deepEqual(dockContent(state).actions, [], 'and none of the three is pinned below the rows');
 
     const empty = onCanvas([]);
-    assert.equal(dockContent(empty).actions.some(action => action.id === DOCK_LOAD_STARTER.id), false,
+    assert.equal(starters(empty).actions.some(action => action.id === DOCK_LOAD_STARTER.id), false,
         'nothing to load, so nothing to press');
     const section = dockContent(empty).sections.find(each => each.id === STARTERS_SECTION);
     assert.deepEqual(section.shapes, [], 'and no cards');

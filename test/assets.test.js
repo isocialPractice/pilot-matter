@@ -420,8 +420,13 @@ test('SAVE / LOAD lists the loaded assets, and REMOVE asks first only when the c
     const glider = asset({ name: 'glider', format: 'stl', raw: { x: 11000, y: 8000, z: 3000 }, bytes: new Uint8Array([5]) });
     const state = canvas();
     let content = dockContent(state, {});
-    assert.ok(content.actions.some(action => action.id === DOCK_LOAD_ASSET.id));
-    assert.deepEqual(content.actions.find(action => action.id === DOCK_REMOVE_ASSET.id), { ...DOCK_REMOVE_ASSET, disabled: true });
+    // The two asset answers are the ASSETS section's own, among the cards they
+    // act on, rather than on the panel's pinned bar - see `lassoContent` and
+    // the narrow rule in `index.html` for what that bar costs the rows.
+    const assets = () => dockContent(state, {}).sections.find(section => section.id === ASSETS_SECTION);
+    assert.deepEqual(content.actions, [], 'nothing on the bar: neither answer settles a draft');
+    assert.ok(assets().actions.some(action => action.id === DOCK_LOAD_ASSET.id));
+    assert.deepEqual(assets().actions.find(action => action.id === DOCK_REMOVE_ASSET.id), { ...DOCK_REMOVE_ASSET, disabled: true });
     assert.match(content.sections.find(section => section.id === ASSETS_SECTION).status.text, /no assets loaded/);
 
     setAssetLibrary(state, [tower, glider]);
@@ -430,7 +435,7 @@ test('SAVE / LOAD lists the loaded assets, and REMOVE asks first only when the c
     content = dockContent(state, {});
     assert.deepEqual(content.sections.find(section => section.id === ASSETS_SECTION).shapes[0].tools.map(card => card.id), [tower.id, glider.id]);
     assert.match(content.sections.find(section => section.id === ASSETS_SECTION).status.text, /Sample Tower: used as CITY - 20 x 60 x 20 m/);
-    assert.equal(content.actions.find(action => action.id === DOCK_REMOVE_ASSET.id).disabled, false);
+    assert.equal(assets().actions.find(action => action.id === DOCK_REMOVE_ASSET.id).disabled, false);
 
     assert.deepEqual(requestRemoveAsset(state, tower.id), { remove: tower.id }, 'unused: gone at once');
     chooseBuildTool(state, CITY_TOOL);

@@ -2575,8 +2575,9 @@
            so that 55px comes out of the one part a panel is read in: the rows
            fall from the 73px they keep with nothing in hand to 18px the moment
            a stroke is laid, and from 63px to 8px under a finger. Neither shows
-           the 44px a section heading takes, so a figure cannot be read or
-           changed while a draft is held.
+           the 44px a section heading takes for a mouse, or the 46px it takes
+           for a finger, so a figure cannot be read or changed while a draft is
+           held.
 
            A floor on the fields themselves was refused and the reason stands:
            the dock's height is its `top` and its `bottom`, so growing the
@@ -2599,23 +2600,38 @@
                draft is in hand is which tool the draft was made with, and that
                tool's tile is lit on the palette.
 
-           So the heading goes, and the rows come to 49px and 39px: a section
-           heading and a row above it for a mouse, and for a finger a heading
-           and all but six pixels of a row. It is clipped rather than removed,
-           so a screen reader still reads the panel's name - taking its room is
-           the whole of what this costs.
+           So the heading goes, and the rows come to 49px and 39px. What that
+           buys is read off `.dock-section` rather than guessed at: its 10 and 4
+           of margin round the 30px floor `button.dock-section` stands at is
+           44px for a mouse, and 46px where the coarse block lifts that floor to
+           the fingertip's 32. So the fold buys a mouse a section heading with
+           five pixels over, and a finger all but seven pixels of one - neither
+           of them a heading *and* a row, the smallest `.dock-row` being 30px,
+           which would want 74px and 76px. `test/page.test.js` derives both
+           figures from these rules and writes the second into its own message,
+           so the two cannot drift apart without a test saying so. The heading
+           is clipped rather than removed, so a screen reader still reads the
+           panel's name - taking its room is the whole of what this costs.
 
            The bound is the height at which the rows afford a section heading
            with the bar drawn and no fold: the stacked dock is `window - 424`,
            less its 2px of border, the 61px of heading and session bar above
-           the fields and the bar's 55, so a mouse wants 586 and a finger 598,
-           the finger's row being 45px rather than 18. 597 is the larger of the
+           the fields and the bar's 55, so a mouse wants 586 and a finger 598.
+           Two figures change between those two bounds and no others: the 61
+           becomes 71, a session bar answer standing at the fingertip's 32px
+           rather than the 22 a line of Courier in its own padding comes to, and
+           the 44 a section heading takes becomes 46. 597 is the larger of the
            two, so between 586 and 597 a mouse folds a heading it could have
            kept; one bound rather than two, and what it spends there is a title
            for a panel whose tool is lit. `js/panel-view.js` writes the class
            whenever the bar is drawn, which is every panel that pins one and
-           not only a draft - `SAVE / LOAD`, the plane's starting point and the
-           lasso's deselect pay the same 55px and are given the same room. */
+           not only a draft - the plane's `CLEAR`, which is offered with no
+           start point placed, and the lasso's `DESELECT`, which every panel
+           carries while a region is selected, pay the same 55px and are given
+           the same room. What a panel must not do is pin a bar for answers that
+           settle nothing: `SAVE / LOAD`'s five are its sections' own for that
+           reason, and five of them wrapped onto three lines cost 97px rather
+           than 55 - see `js/build-panel.js`. */
         @media (max-width: 640px) and (max-height: 597px) {
             #build-dock.dock-answering h3 {
                 position: absolute;

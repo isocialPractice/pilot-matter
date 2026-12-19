@@ -367,12 +367,22 @@ test('SAVE / LOAD\'s panel is the world\'s name, what the last answer came to, a
     let content = dockContent(state);
     assert.equal(content.kind, DOCK_FILES);
     assert.equal(content.heading, 'SAVE / LOAD');
-    assert.deepEqual(content.actions.slice(0, 2), [DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT]);
-    assert.deepEqual(content.actions.map(action => action.label), ['LOAD ENVIRONMENT…', 'SAVE ENVIRONMENT…', 'LOAD ASSET…', 'REMOVE ASSET'],
-        'the world first, then the models');
+    // Not one of the five on the panel's own bar: that bar is pinned and is
+    // only ever what settles a draft, and none of these settles one. Each is
+    // its section's own answer, among the rows it acts on.
+    assert.deepEqual(content.actions, [], 'nothing pinned, so the rows keep the 97px five wrapped answers cost them');
     const [section] = content.sections;
     assert.equal(section.id, FILES_SECTION);
     assert.equal(section.heading, 'ENVIRONMENT');
+    assert.deepEqual(section.actions, [DOCK_LOAD_ENVIRONMENT, DOCK_SAVE_ENVIRONMENT], 'load first');
+    assert.deepEqual(
+        content.sections.flatMap(each => (each.actions ?? []).map(action => [each.id, action.label])),
+        [
+            [FILES_SECTION, 'LOAD ENVIRONMENT…'], [FILES_SECTION, 'SAVE ENVIRONMENT…'],
+            [ASSETS_SECTION, 'LOAD ASSET…'], [ASSETS_SECTION, 'REMOVE ASSET']
+        ],
+        'the world first, then the models - each under the section whose work it is, and no LOAD STARTER '
+        + 'where this canvas ships no worlds (see starter-worlds.test.js for the one that does)');
     assert.deepEqual(section.text, { id: FILES_NAME_FIELD, label: 'NAME', value: '', placeholder: 'River Basin', max: 60 },
         'the environment\'s own name until one is typed');
     assert.equal(section.status, null);
@@ -398,7 +408,10 @@ test('SAVE / LOAD\'s panel is the world\'s name, what the last answer came to, a
         { id: FILES_SECTION, text: 'could not load nope.json: the file is not JSON', refused: true });
     setFileStatus(state, '');
 
+    // `DESELECT` is the one answer this panel pins, and it is the session's
+    // rather than the panel's: it settles the selection that is in hand, which
+    // is what the bar is for.
     setSelection(state, { kind: 'disc', x: 0, z: 0, radius: 500 });
     assert.deepEqual(dockContent(state).actions.map(action => action.id),
-        [DOCK_LOAD_ENVIRONMENT.id, DOCK_SAVE_ENVIRONMENT.id, 'load-asset', 'remove-asset', DOCK_DESELECT.id], 'and DESELECT while something is selected');
+        [DOCK_DESELECT.id], 'and DESELECT alone while something is selected');
 });

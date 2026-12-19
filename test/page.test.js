@@ -5082,6 +5082,66 @@ test('the narrow column stands whole on the shortest window, inside the narrowes
     assert.equal(Number(clip[2]), affords - 1,
         `the fold is bounded at ${clip[2]}px of height, against the ${affords - 1}px that is the last height at `
         + `which a finger's rows cannot show the ${headedCoarse}px a section heading takes with the bar drawn`);
+
+    // And the comment above the rule says the same thing in the same figures,
+    // because it is what a reader sizing the next rule reads first and the
+    // assertions above are not. It said the fold bought "a section heading and
+    // a row above it" until 12.19.2026, where the arithmetic here says a
+    // heading and five pixels: a row's own smallest is its 3 and 3 of margin
+    // round the 24px a step stands at, so a heading and a row is 74px and 76px
+    // and no height this rule covers affords one.
+    //
+    // Pinned to the derived numbers rather than to the wording, so a rewrite
+    // that keeps the figures right passes - what it catches is the sheet
+    // changing under a sentence nobody re-read.
+    const step = px(written(rules.find(rule => !rule.nested && rule.selectors.includes('.dock-step')), 'min-height'));
+    const rowMargin = pad(written(rules.find(rule => !rule.nested && rule.selectors.includes('.dock-row')), 'margin'));
+    const rowLeast = px(rowMargin.top) + px(rowMargin.bottom) + step;
+    assert.equal(rowLeast, 30, `the smallest row the dock draws is ${rowLeast}px`);
+
+    // Read one paragraph at a time rather than the whole comment. A figure
+    // wanted here is written in several of its paragraphs, so a check against
+    // the comment as a whole passes while the paragraph that is supposed to
+    // carry it has had it taken out - which is exactly the drift being fixed.
+    const says = indexHtml.match(/\/\* The dock's heading, folded away[\s\S]*?\*\//)?.[0] ?? '';
+    assert.ok(says, 'the rule should carry the comment that says what the fold buys');
+    const paragraph = (opens) => says.split(/\n\s*\n/).find(part => part.includes(opens)) ?? '';
+    const states = (part, figures, where) => {
+        for (const [figure, what] of figures) {
+            assert.match(part, new RegExp(`(?<!\\d)${figure}(?!\\d)`),
+                `${where} should state ${what}, ${figure}px, as this test derives it from the sheet`);
+        }
+    };
+
+    const buys = paragraph('So the heading goes');
+    assert.ok(buys, 'the comment should say what the fold buys');
+    states(buys, [
+        [fieldsAt(SHORTEST) - paid + HEADING, 'the rows the fold leaves a mouse'],
+        [coarseRows(SHORTEST) + HEADING, 'the rows it leaves a finger'],
+        [headed, 'what a section heading takes from a mouse'],
+        [headedCoarse, 'and from a finger'],
+        [headed + rowLeast, 'what a heading and a row would want of a mouse'],
+        [headedCoarse + rowLeast, 'and of a finger']
+    ], 'the paragraph saying what the fold buys');
+    assert.ok(!/a section\s+heading and a row above it/.test(buys),
+        `${fieldsAt(SHORTEST) - paid + HEADING}px is a section heading and `
+        + `${fieldsAt(SHORTEST) - paid + HEADING - headed}px, not a heading and a ${rowLeast}px row`);
+
+    // And the paragraph that works the bound out says which figures move
+    // between the two pointers, which is the pair above the fields and the pair
+    // a section heading takes - not a row figure, there being no row in either.
+    let wants = SHORTEST;
+    while (fieldsAt(wants) - paid < headed && wants < 2 * SHORTEST) wants += 1;
+    const bound = paragraph('The bound is the height');
+    assert.ok(bound, 'and how the bound was worked out');
+    states(bound, [
+        [ABOVE, 'the heading and session bar above a mouse\'s fields'],
+        [aboveCoarse, 'and above a finger\'s'],
+        [headed, 'what a section heading takes from a mouse'],
+        [headedCoarse, 'and from a finger'],
+        [wants, 'the height a mouse wants'],
+        [affords, 'and the height a finger wants']
+    ], 'the paragraph working out the bound');
 });
 
 /**

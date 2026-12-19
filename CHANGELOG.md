@@ -5,7 +5,112 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 59 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 60 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.71.3] - 2026-12-19
+
+The review's four findings in yesterday's fold. Two are the panels the fold
+reaches and does not help: the one where the room it buys was spent before it
+arrived, and the one with no text in it naming the panel at all. The other two
+are the documents that gave the fold's arithmetic and its condition, each in
+terms the stylesheet does not bear out.
+
+### Fixed
+
+- **SAVE / LOAD's five answers are its sections' own, so the panel pins no bar
+  of its own and keeps its heading.** `#build-dock-actions` is pinned below the
+  scrolling fields, and five answers wrap onto three lines in the 274 pixels a
+  panel has, so the bar stood at 97 pixels rather than the 55 one line costs.
+  The dock is 136 at 320 x 560, the shortest window the palette column stands
+  whole on, so even with the heading folded away the rows were 8 pixels: no
+  section heading of `ENVIRONMENT`, `STARTER WORLDS`, `WORLD` or `ASSETS` was
+  on the screen, nor the world's name, its conditions or its asset list. The
+  rule `sculptContent` already states for Flatten's `PICK LEVEL` decides it -
+  the pinned bar is only ever what settles a draft, and none of these five
+  settles one - so each is now its section's own answer, among the rows it
+  acts on: the two file answers under `ENVIRONMENT`, `LOAD STARTER` under the
+  cards it opens one of, and the two asset answers under the library they add
+  to. The panel pins nothing with nothing in hand, so the fold leaves its
+  heading alone there and the rows keep the whole of what the bar was taking.
+  `DESELECT` still pins while a region is selected, that being the session's
+  answer about something in hand rather than the panel's.
+- **The lasso's tiles are a section of its panel, so something in the dock
+  names the panel while the dock's own heading is folded away.** The fold's
+  answer to a clipped heading is that a panel's sections name it instead -
+  `INSERT PLANE` has `SELECT PLANE`, the sculpt panel has `BRUSH` - and the
+  lasso had no `dock-section` at all: one row of tiles, each tile's own name 9
+  to 18 pixels tall, of which 2 were on the screen in the 49 the fold leaves.
+  The tiles and the chosen tool's own fields are now a section headed
+  `LASSO TOOLS`, which stands whole there. It does not fold, so it is not the
+  44 pixels a folding heading takes - the figure the fold's bound is sized
+  against - but the 25 a 12 pixel line of Courier in its own padding comes to,
+  and 14 of margin: 39 of the 49, leaving the tiles 10 rather than 49. That is
+  the trade, and it is taken deliberately, a pilot who cannot see which panel
+  is open having nothing to scroll towards. It names the panel on every window
+  rather than only the folded one.
+- **The comment above the fold rule derives what the fold buys from
+  `.dock-section` instead of restating it.** It said the rows at 49 pixels and
+  39 were "a section heading and a row above it for a mouse, and for a finger a
+  heading and all but six pixels of a row". A `.dock-section` is its 10 and 4
+  of margin round the 30 a folding heading stands at, which is 44 for a mouse
+  and 46 where the coarse rules lift that floor to 32 - so 49 is a heading and
+  five pixels over, and 39 is seven pixels short of one, leaving a finger
+  neither. A heading and a row would want 74 and 76, a `.dock-row` being 30 at
+  its smallest. The clause under it, "the finger's row being 45px rather than
+  18", tied to no figure in the sheet either: what changes between the mouse's
+  586 and the finger's 598 is the 61 above the fields becoming 71 and the 44 a
+  section heading takes becoming 46. Both are read again from the rules, and
+  `test/page.test.js` now holds the comment to the figures it derives, by the
+  paragraph rather than by the whole comment - a figure written in three of
+  them passed a check against the comment as a whole while the paragraph meant
+  to carry it had had it taken out.
+- **`docs/terrain.html` gives the fold's condition as the pinned bar rather
+  than the edit in hand.** The page said the heading is folded away "while an
+  edit is in hand", and `PanelView.answering` writes `dock-answering` for every
+  panel that pins an answer, which is Insert Plane's `CLEAR` and a selection's
+  `DESELECT` as well. `index.html` and this file both stated the wider
+  condition, so the published page was the one document of the three with the
+  narrower rule, and it is the one a pilot reads. It now gives the bar as the
+  condition and the draft as the case it is reached by most often, and says
+  what stands in for the name where no tool is lit to carry it: the panel's own
+  sections, which is what the two items above are about. Its paragraphs on
+  `STARTER WORLDS` and on the lasso are brought in step with the two changes
+  above them.
+
+### Changed
+
+- **A section's own answers are drawn under its field and over its line.**
+  `drawSectionAnswers` ran before the text field, which was invisible while
+  Flatten's `PICK LEVEL` was the only one - that section has no field - and
+  would have asked a pilot to press `SAVE ENVIRONMENT…` above the `NAME` it
+  writes under. The order in `js/panel-view.js` is now heading, shapes, rows,
+  field, answers, line: the answers act on what is above them and the line
+  below them says what the last one came to.
+
+Held in Node by 2,839 tests, one of them new: a section with a field, answers
+and a line drawing them in that order, in `test/panel-view.test.js`. The panels
+are held where they are written - SAVE / LOAD's bar empty and each of its five
+answers under its own section in `test/save-load.test.js`,
+`test/starter-worlds.test.js` and `test/assets.test.js`, the lasso's section
+with its tiles, its fields and the section each row names in
+`test/selection.test.js` - and the comment is held to the figures
+`test/page.test.js` derives from the sheet, by the paragraph rather than by the
+comment as a whole. A mutation run of 12 mutants caught 12
+(`.claude/mutate-71-3.log`); two of them were missed on the first pass, both
+against the comment, and both are what the paragraph-at-a-time reading and a
+whitespace-insensitive match were added for.
+
+Settled in Chromium in 22 checks over three windows. At 320 x 560 SAVE / LOAD
+now pins nothing: its own heading stands at 31 pixels rather than clipped, the
+rows are 73 against the 8 they had, `ENVIRONMENT` stands whole in them, and all
+five answers are in the scrolling fields with the attribute the one press
+handler routes by, `REMOVE ASSET` and `LOAD STARTER` held shut with nothing
+chosen. `ENVIRONMENT` draws its heading, the `NAME` field, the two answers and
+the line in that order. The lasso at the same window pins `DESELECT`, which
+clips the dock's heading to one pixel, and `LASSO TOOLS` stands whole at 25
+pixels in the 49 the fold leaves. At 390 x 844 neither panel folds, SAVE / LOAD
+shows two section headings at once, and the lasso carries its name there too
+(`.claude/ui-ux-verify-71-3.log`, with crops of the dock beside each).
 
 ## [1.0.0-alpha.1.71.2] - 2026-12-18
 
@@ -6693,125 +6798,3 @@ that such a row refuses it.
   `test/site.test.js` takes the exception from `START_FIELDS` rather than
   restating it, so a start field that gains or loses its range fails rather than
   leaving the paragraph offering a figure at a row that refuses one.
-
-## [1.0.0-alpha.1.27.0] - 2026-10-19
-
-Four questions the game answered for the pilot now have rows. Whether the
-device is flown with was the machine's own answer, asked once at start-up and
-settled; how far it has to be turned was a constant nothing passed; a figure a
-pilot already knows was a number to be stepped to a press at a time; and the
-beam across a canyon cut was drawn by a rule no test in the folder reached.
-
-### Added
-
-- **Which machines are flown by tilt is the pilot's answer, not the machine's.**
-  `createTiltState(enabled)` always took the answer and `js/main.js` handed it
-  `isTouchOnly()` once at start-up with nothing able to change it afterwards, so
-  a tablet with a keyboard could not turn tilt on and a phone could not turn it
-  off, though both are perfectly capable of the other. `FLY BY TILT` in the
-  control settings holds three answers rather than two: `WITH NO KEYS` is the
-  machine's own, which is still right for almost every machine and is the only
-  one that can be the default, and `ALWAYS` and `NEVER` overrule it in whichever
-  direction it got wrong. What the row holds is what was asked for rather than
-  what is happening - a browser can refuse the sensor and a device with no
-  gyroscope answers yes and then reports nothing - so `tiltFlying` goes on
-  telling those two apart and the pads stay on the glass for a tilt that never
-  arrived. `syncTilt` carries a change of mind to the sensor on the frame it is
-  made, and does nothing at all where the answer has not changed: starting is
-  asking, and the gesture it has is the press or the click that chose the row.
-- **How far the device is turned before it asks for anything is a setting.**
-  `TILT_DEADZONE` was seven degrees and `tiltToInput` took it as an argument
-  nothing passed. How still a hand is varies more between two pilots than almost
-  anything else the panel asks about, and a deadzone too narrow for the hand
-  holding it is an aircraft that will not fly straight. `TILT DEADZONE` offers
-  `FINE`, `NARROW`, `NORMAL`, `WIDE` and `VERY WIDE` - five labelled positions
-  rather than a range of degrees, the way every other number in both panels is
-  offered, so no combination of keys can land it between two readings. `NORMAL`
-  is the module's own constant rather than the same figure written out again, so
-  the default cannot drift from what the simulator shipped with.
-- **A `TILT` heading, which the two rows above sit under.** `TILT READS AXES`
-  stays under `AXES`, where its note points at the two rows above it, and the new
-  heading goes in directly below - so the three tilt rows are adjacent on screen
-  while each is asked about under the heading it belongs to.
-- **A number can be typed into a row rather than stepped to.** Every value in the
-  settings panel and the element editor was moved by a key or a click, which is
-  the right way to offer a position on a dial and the wrong way to offer a figure
-  the pilot already knows: a start altitude of 1390 feet is 139 presses at ten
-  feet a press, and a snow line is forty presses from wherever the preset left
-  it. A digit at a row holding a figure starts one, the row reads what has been
-  typed with a `_` after it, `Enter` takes it, `Backspace` erases a character,
-  and `Esc` or a reach for the mouse gives up and leaves the row on the value it
-  had. A row holding one of a list of settings cannot be typed into, because what
-  a list offers is positions rather than figures - nobody has a number in mind
-  for `CLEAR`.
-- **`js/typed-value.js`, which both panels read a typed figure through.** It
-  holds the keyboard half - which key types what, how the characters accumulate,
-  what the accumulated text comes to as a number - and each panel keeps the part
-  that is actually different: which of its rows hold figures, what range each is
-  held to, and where an accepted one is written. One module rather than a keypad
-  in each, because a figure allowed in one panel and refused in the other is two
-  readings of the same idea.
-- **A typed figure goes through the validator the stepping goes through.** In the
-  settings panel that is `isOptionValue`, so a figure between two steps is
-  refused rather than snapped: the panel offers an airspeed every five knots, 83
-  is not one of them, and the row says what is allowed where the reading sits -
-  `0 KTS TO 200 KTS BY 5`, the range and the step both, because the range alone
-  would be a refusal with no reason on screen. In the element editor it is the
-  bounds `moveValue` already clamps every press into, with the figure rounded to
-  the places the step moves in. A refused figure leaves the row taking
-  characters, so the next press carries on from what is there rather than
-  starting again from nothing.
-- **A gradient end is typed in the percentages it reads in.** The row reads
-  `150%` and holds a shade of 1.5, so `150` typed at it means the shade it looks
-  like. The figure the pilot answers is the figure on screen.
-- **The beam across a canyon cut, and the span the posts stand on, are pinned.**
-  Nothing in `test/` reached `js/walls.js` - it imports Three.js and cannot be
-  constructed in Node - so the beam, which was got wrong once, had only a
-  screenshot and a browser reading the quaternion off the live scene standing
-  behind it. Two readings are held off its source now, in the idiom
-  `test/page.test.js` already uses for `js/rings.js` and `js/guidance.js`: that
-  `buildBeam` turns the cylinder with `quaternion.setFromUnitVectors` from
-  `(0, 1, 0)` to the across vector rather than by a pair of Euler angles, which
-  the module's own comment says does not compose in the order Three.js applies
-  them here, and that `buildCut` takes `acrossX = section.dirZ` and
-  `acrossZ = -section.dirX` with both posts set out along that span. The second
-  is the one with teeth: a corridor that flipped its offset convention would
-  draw its walls on one axis while `corridorCrossing` tested another, with the
-  suite still green. The rule's own span is read back out of `js/corridor.js`,
-  so the pair is held together rather than each held to the convention written
-  out twice.
-
-### Changed
-
-- **The element editor's rebuilt rows are handed to the menu they are drawn
-  from when a figure is given up on.** It is the one panel whose rows come and
-  go, so `syncEditorEntries` builds a new set rather than writing over the one
-  the panel had, and the menu holds that array rather than the panel. A pointer
-  that only crossed onto a row gives up on the figure and chooses nothing, so
-  nothing below it redrew: the row went on reading its caret for a figure
-  already given up on, and the next `Enter` stepped the row rather than taking
-  a figure. The settings panel wants none of this, `syncSettingsEntries` writing
-  over the rows it already has.
-- **Both spans are bounded by counting braces rather than by `[^}]*?`.** That
-  bound is what `test/input-map.test.js` uses, and it is not usable on either of
-  these functions: both open a brace of their own before the line being looked
-  for - `buildBeam` builds a material from an object literal two lines above the
-  turn - so a span stopped at the first `}` never reaches the assertion at all.
-  Counting the braces gets the same guarantee the bound exists for, which is that
-  a span cannot run past the function it is anchored on, out of a body that has
-  braces in it.
-- **One function writes a range in the element editor, whichever way the pilot
-  arrived at the figure.** `adjustEditorRange` held the span rule, the gradient
-  shading and the plain write inline, and a typed figure that skipped the span
-  rule would have been a way of writing a crossed-over range that stepping cannot
-  produce. Both routes end in `writeRowValue` now.
-- **The stale halves of three comments.** `js/tilt-controls.js` said tilt was
-  "offered only where there is nothing better" and that the deadzone was the
-  figure rather than the middle of five; the controls page said a machine with
-  keys "is never offered it". All three were true until this release and would
-  have read as the behaviour afterwards.
-- **The documentation for both panels, the cheatsheet in both its forms, and the
-  README.** The settings page and the terrain page describe the typed route and
-  what refuses a figure; the control settings page carries a `TILT` section; the
-  project structure page lists the new module; the testing page names what is
-  covered.
