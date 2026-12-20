@@ -511,7 +511,14 @@ test('INSERT PLANE\'s panel is SELECT PLANE\'s cards and SELECT STARTING POINT\'
     assert.deepEqual(start.rows, [], 'nothing to write out before a click');
     assert.deepEqual(start.status, { text: START_HINT });
     assert.ok(!START_HINT.includes('ground under'), 'the hint says how to place one, not what a height it has not written means');
-    assert.deepEqual(shown.actions, [{ ...DOCK_CLEAR_START, disabled: true }], 'CLEAR there to see, with nothing to take');
+    // Not on the panel's own bar: that bar is pinned and is only ever what
+    // settles a draft, and `CLEAR` settles none - it takes away a point the
+    // section's rows write out. Pinned, it cost the rows 55px of the dock's
+    // 136 at 320 x 560 on every window, this one included, where it cannot be
+    // pressed at all.
+    assert.deepEqual(shown.actions, [], 'nothing pinned, so the panel keeps its heading and the rows keep the 55px');
+    assert.deepEqual(start.actions, [{ ...DOCK_CLEAR_START, disabled: true }],
+        'CLEAR there to see among the rows it clears, with nothing to take');
 });
 
 test('with a start point, its rows are written out in the unit asked for, and CLEAR can be pressed', () => {
@@ -530,7 +537,8 @@ test('with a start point, its rows are written out in the unit asked for, and CL
     assert.match(START_HEIGHT_NOTE, /height/i, 'which is what the note is about');
     assert.match(START_HEIGHT_NOTE, /ground under the point/,
         'the settings\' START ALTITUDE being the other figure, measured from sea level');
-    assert.deepEqual(feet.actions, [{ ...DOCK_CLEAR_START, disabled: false }]);
+    assert.deepEqual(feet.actions, [], 'still nothing pinned once a point is placed');
+    assert.deepEqual(start.actions, [{ ...DOCK_CLEAR_START, disabled: false }]);
     assert.deepEqual(feet.sections[0].shapes[0].tools.filter(card => card.live).map(card => card.id), ['jet']);
 
     const meters = dockContent(state, { altitude: 'meters' }).sections[1];

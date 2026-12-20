@@ -36,57 +36,6 @@ from, so its context survives being archived.
   as a paint program's smudge drags colour
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### Code Review Override - the plane's pinned CLEAR
-
-#### Found Issues
-
-- [ ] **Plane's pinned CLEAR**: Insert Plane pins an answer that settles
-  nothing, which is the one thing the rule written into `index.html` this run
-  says a panel must not do
-  - **Issue**: `planeContent` in `js/build-panel.js:636` returns
-    `actions: [{ ...DOCK_CLEAR_START, disabled: point == null }]`, so Insert
-    Plane pins the dock's answers bar on every window whether or not a start
-    point is placed. The comment this run wrote above
-    `@media (max-width: 640px) and (max-height: 597px)` in `index.html` states
-    "What a panel must not do is pin a bar for answers that settle nothing:
-    `SAVE / LOAD`'s five are its sections' own for that reason", and two
-    sentences earlier names "the plane's `CLEAR`, which is offered with no
-    start point placed" among those paying the same 55px. `CLEAR` settles no
-    draft - it takes away a start point that the `SELECT STARTING POINT`
-    section writes out - so the comment states an absolute rule and names, just
-    above it, the one panel on a canvas still breaking it, without reconciling
-    the two. A reader sizing the next panel meets a prohibition the codebase
-    visibly does not keep. The cost is the one that rule exists to prevent:
-    `PanelView.answering` writes `dock-answering` for
-    `(content.actions ?? []).length > 0`, which counts a disabled answer, so at
-    320 x 560 Insert Plane folds its heading and spends 55px of its rows on
-    `CLEAR` even with nothing to clear - the state a pilot is in before placing
-    a point, when it cannot be pressed at all. The rows are 49px there rather
-    than the 104px giving the bar back would leave. This is not the
-    `Nothing names the lasso` defect over again: `SELECT PLANE` does stand
-    whole in the 49px, so what it costs is the cards under it, not the panel's
-    name. The run stated the principle it is measured against in
-    `starterSection` in the same file - "an answer that could never be pressed
-    is not an answer", which is why `LOAD STARTER` is absent where no worlds
-    ship - and then left a permanently pinned, often unpressable `CLEAR` alone.
-  - **Goal**: settle which of the two the project means, and say it once.
-    Either move `CLEAR` under `SELECT STARTING POINT`, the section whose work
-    it is, exactly as `LOAD STARTER` moved under `STARTER WORLDS` - `start` is
-    already built by `dockSection`, so it takes an `actions` line and
-    `planeContent`'s own `actions` becomes `[]`, and the panel then pins
-    nothing and keeps its heading - or, if an answer about a placed point does
-    belong on the bar where five answers about files do not, say why in
-    `index.html` and drop the absolute "must not", which is the sentence doing
-    the damage. Moving it is the smaller change and matches every other answer
-    offered with nothing in hand. Either way `planeContent`'s own docstring
-    states `CLEAR`'s behaviour and is where the reason goes. Moving it rewrites
-    three assertions in `test/insert-plane.test.js` - lines 514 and 533 read
-    `shown.actions`, and 846 pins the `onDockAction` branch, which does not
-    move - and wants the dock measured at 320 x 560 the way
-    `.claude/ui-ux-verify-71-3.log` measured SAVE / LOAD, since whether the
-    heading stands is the whole point of it.
-  - From: Code Review Override - the plane's pinned CLEAR
-
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -860,23 +809,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 517 earlier items in `TODO-archive.md`, newest last.
+> 518 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Flatten**: the brush levels the ground to one height - the height
-  under the stroke's first point, or one typed or picked from the ground -
-  blended into the ground round it by the falloff
-  - **Settled**: two rows, `LEVEL FROM` and `LEVEL`. At `STROKE` the level is
-    the ground under the point the stroke began at, read as the stroke is drawn
-    onto each tile rather than written into the placement, since every tile has
-    different ground under the same canvas coordinate; at `FIGURE` it is the
-    row below, held to the extrusion element's own `-2000` to `4000`, and that
-    row is drawn dead until it is the one in use. `PICK LEVEL` on the dock arms
-    the eye dropper's own slot - so the cell cursor, the rings standing down
-    and `Esc` all follow for nothing - and the click fills `LEVEL` and switches
-    `LEVEL FROM` to it. `framePoint` was added to the region vocabulary so a
-    stroke the gumball has moved says where it begins now.
-  - After: Smooth
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Dock Room Figure**: **Flatten's panel carries an answers bar with
   nothing in hand, and at a 560px window that leaves its rows 8px**
   - **Issue**: `PICK LEVEL` is offered whenever Flatten is live, so
@@ -1166,3 +1100,64 @@ how the simulator got here rather than as a list still to be worked.
     with nothing in hand, or leave that to the two items above, which are the
     ones that fix it.
   - From: UI/UX Override - the dock's heading folded with a draft in hand
+- [x] **Plane's pinned CLEAR**: Insert Plane pins an answer that settles
+  nothing, which is the one thing the rule written into `index.html` this run
+  says a panel must not do
+  - **Issue**: `planeContent` in `js/build-panel.js:636` returns
+    `actions: [{ ...DOCK_CLEAR_START, disabled: point == null }]`, so Insert
+    Plane pins the dock's answers bar on every window whether or not a start
+    point is placed. The comment this run wrote above
+    `@media (max-width: 640px) and (max-height: 597px)` in `index.html` states
+    "What a panel must not do is pin a bar for answers that settle nothing:
+    `SAVE / LOAD`'s five are its sections' own for that reason", and two
+    sentences earlier names "the plane's `CLEAR`, which is offered with no
+    start point placed" among those paying the same 55px. `CLEAR` settles no
+    draft - it takes away a start point that the `SELECT STARTING POINT`
+    section writes out - so the comment states an absolute rule and names, just
+    above it, the one panel on a canvas still breaking it, without reconciling
+    the two. A reader sizing the next panel meets a prohibition the codebase
+    visibly does not keep. The cost is the one that rule exists to prevent:
+    `PanelView.answering` writes `dock-answering` for
+    `(content.actions ?? []).length > 0`, which counts a disabled answer, so at
+    320 x 560 Insert Plane folds its heading and spends 55px of its rows on
+    `CLEAR` even with nothing to clear - the state a pilot is in before placing
+    a point, when it cannot be pressed at all. The rows are 49px there rather
+    than the 104px giving the bar back would leave. This is not the
+    `Nothing names the lasso` defect over again: `SELECT PLANE` does stand
+    whole in the 49px, so what it costs is the cards under it, not the panel's
+    name. The run stated the principle it is measured against in
+    `starterSection` in the same file - "an answer that could never be pressed
+    is not an answer", which is why `LOAD STARTER` is absent where no worlds
+    ship - and then left a permanently pinned, often unpressable `CLEAR` alone.
+  - **Goal**: settle which of the two the project means, and say it once.
+    Either move `CLEAR` under `SELECT STARTING POINT`, the section whose work
+    it is, exactly as `LOAD STARTER` moved under `STARTER WORLDS` - `start` is
+    already built by `dockSection`, so it takes an `actions` line and
+    `planeContent`'s own `actions` becomes `[]`, and the panel then pins
+    nothing and keeps its heading - or, if an answer about a placed point does
+    belong on the bar where five answers about files do not, say why in
+    `index.html` and drop the absolute "must not", which is the sentence doing
+    the damage. Moving it is the smaller change and matches every other answer
+    offered with nothing in hand. Either way `planeContent`'s own docstring
+    states `CLEAR`'s behaviour and is where the reason goes. Moving it rewrites
+    three assertions in `test/insert-plane.test.js` - lines 514 and 533 read
+    `shown.actions`, and 846 pins the `onDockAction` branch, which does not
+    move - and wants the dock measured at 320 x 560 the way
+    `.claude/ui-ux-verify-71-3.log` measured SAVE / LOAD, since whether the
+    heading stands is the whole point of it.
+  - **Settled**: the smaller of the two, as the goal recommends. `CLEAR` is
+    `SELECT STARTING POINT`'s own answer - `start.actions` beside the
+    `dockSection` call - and `planeContent`'s own `actions` is `[]`, so the
+    panel pins nothing and keeps `INSERT PLANE` at 320 x 560, where the rows
+    come to 73px against the 49 the fold left them. The goal's "104px" is the
+    one figure corrected: the fold is keyed on `dock-answering`, so a panel
+    that pins nothing is a panel whose heading stands, and 73 rather than 104
+    is what `.claude/ui-ux-verify-71-3.log` already measured on SAVE / LOAD.
+    `planeContent`'s docstring carries the reason. The absolute "must not" in
+    `index.html` stands as written, with `DESELECT` named as the one answer
+    still pinned by something other than a draft and drawn only while there is
+    a selection to drop; `docs/terrain.html` and a comment in
+    `test/panel-view.test.js` named the old pair and are brought in step.
+    Measured in 24 Chromium checks (`.claude/ui-ux-verify-71-4.log`) and held
+    by 6 mutants, 6 caught (`.claude/mutate-71-4.log`).
+  - From: Code Review Override - the plane's pinned CLEAR

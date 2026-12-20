@@ -5,7 +5,60 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 60 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 61 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.71.4] - 2026-12-20
+
+The one panel still breaking the rule yesterday's work wrote down. The comment
+above the fold rule states that a panel must not pin a bar for answers that
+settle nothing, and names Insert Plane's `CLEAR` two sentences earlier as an
+answer offered with no start point placed. Both were true, which left a
+prohibition the code visibly did not keep. `CLEAR` moves, so the rule is one
+rule.
+
+### Fixed
+
+- **Insert Plane's `CLEAR` is `SELECT STARTING POINT`'s own answer, so the
+  panel pins no bar and keeps its heading.** `planeContent` returned it on the
+  panel's `actions` with `disabled: point == null`, and `PanelView.answering`
+  writes `dock-answering` for any answer on that bar, a disabled one counted.
+  So Insert Plane spent the bar's 55 pixels on every window, the one a pilot is
+  on before placing a point included, where `CLEAR` cannot be pressed at all.
+  At 320 x 560 the dock is 136 pixels and the fold took the panel's name in
+  exchange, leaving the rows 49: `SELECT PLANE`'s cards stood in that alone,
+  and `SELECT STARTING POINT` and the line saying how to place a point did not.
+  `CLEAR` is now drawn among the section's rows, under the four the point is
+  written out in and over the line that explains them, which is where
+  `LOAD STARTER` and the two file answers went for the same reason. The rows
+  come to 73 pixels, the panel keeps `INSERT PLANE` at 31, and the answer is
+  still there to see and still held shut with nothing to take.
+- **The three documents that named `CLEAR` as a pinned answer say what it is
+  now.** The comment above the fold rule in `index.html` gave it and the
+  lasso's `DESELECT` as the two answers folding the heading with nothing in
+  hand; `DESELECT` is the one left, and it is drawn only while there is a
+  selection to drop, so no panel now pins a bar with nothing in hand for an
+  answer that cannot be pressed. `docs/terrain.html` carried the same pair, and
+  its `SELECT STARTING POINT` paragraph now says where `CLEAR` stands. The
+  comment in `test/panel-view.test.js` named SAVE / LOAD's five there as well,
+  which moved a version ago.
+
+Held in Node by 2,839 tests. `test/insert-plane.test.js` pins both halves -
+the panel's own `actions` empty with a point placed and without one, and
+`CLEAR` on the start section, held shut before a click and pressable after it.
+A mutation run of 6 mutants caught 6, each by the test it names
+(`.claude/mutate-71-4.log`): `CLEAR` back on the bar, pinned as well as drawn,
+dropped from the section, pressable with nothing to take, held shut with a
+point placed, and hung off `SELECT PLANE` instead.
+
+Settled in Chromium in 24 checks over two windows. At 320 x 560 the panel's
+answers bar is off the screen, the dock does not say it is answering, its own
+heading stands at 31 pixels rather than clipped, and the rows are 73 against
+the 49 the pinned `CLEAR` left them - `SELECT PLANE` stands whole in them.
+`CLEAR` carries the attribute the one press handler routes by, is drawn under
+the start rows and over the line, is held shut with no point, and takes the
+point away when pressed from there. At 390 x 844 nothing folds and both section
+headings are on the screen at once (`.claude/ui-ux-verify-71-4.log`, with crops
+of the dock beside each).
 
 ## [1.0.0-alpha.1.71.3] - 2026-12-19
 
@@ -6723,78 +6776,3 @@ branch it meant, which is why nothing failed when the step keys went past it.
 
 The suite is green at 1395, unchanged - everything added this release is an
 assertion or a pinned clause inside a test that already existed.
-
-## [1.0.0-alpha.1.28.0] - 2026-10-20
-
-`1.0.0-alpha.1.27.0` offered a figure at a row holding one and left two presses
-able to take it away without saying so: a key the figure had no room for started
-a fresh figure over it, and the cursor could walk to another row while the one it
-left went on taking digits. The cheatsheet, meanwhile, offered the typed route at
-the one row of the start state that refuses it, and said in the same paragraph
-that such a row refuses it.
-
-### Fixed
-
-- **A press the figure cannot take no longer restarts the figure.**
-  `js/typed-value.js` refuses a minus anywhere but the front and a character past
-  the eight a row holds, and refusing leaves the text as it was - so the press
-  comes back as nothing, which is also how a key the figure has no use for
-  reaches the panel. Both key handlers in `js/main.js` then read that same press
-  a second time: `beginTypedSetting` and `beginTypedEditorValue` ask only whether
-  the key starts a figure and whether the row holds one, and both are true of a
-  minus at an altitude row whether or not a figure is already in hand. Typing
-  `1`, `3`, `9` at `START ALTITUDE` and catching the minus beside `0` on the way
-  to the last digit left the row reading `-_`, and `0` then `Enter` set a start
-  altitude of nothing - three digits gone with nothing on the row to say they had
-  been, and a figure taken that nobody asked for. The eight character ceiling did
-  the same, a ninth digit leaving the row reading `9_`. Both handlers start a
-  figure only where none is in hand, and the refused press still falls through to
-  the panel rather than being swallowed by it.
-- **A figure no longer stays behind on the row the cursor walked off.** Reaching
-  for the mouse already gave up on one - both pointer handlers open by doing
-  exactly that - and walking the cursor with `W`/`S` did not, so the caret sat on
-  one row while the highlight sat on another. Typing `2` at `START ALTITUDE`,
-  pressing `S`, then `5`, `0`, `0` and `Enter` set a start altitude of 2500 feet
-  with the cursor on `START CLIMB`, which is the row the pilot was watching. The
-  highlight is the only thing on either panel saying where a value is being set,
-  so both key handlers give up on the figure where the cursor walks, before it
-  moves, which is the order the pointer handlers already use. The key still
-  reaches the panel and the cursor still moves: it is the figure that does not
-  survive the press.
-- **`RESTORE THE PRESET` answers the keyboard again.** `restoreEditor` gives up
-  on a half typed figure on its way past, and says why, and could not be asked
-  for while one was in hand: the `Enter` that asks for it was taken by the figure
-  still live on the row the cursor had left, so that row took the figure and the
-  world was never put back. Clicking the same entry did restore it, the
-  pointer route having given up on the figure first. With the cursor giving up on
-  the way down the panel, the `Enter` reaches `chooseEditorRow` and every range
-  goes back. `restoreEditor`'s own clearing stays as the belt to that braces.
-- **The cheatsheet offers a typed figure only at the rows that hold one.** The
-  paragraph under the start state table opened "Every row in the table above can
-  be typed into as well as stepped" and closed "A row that steps through a list
-  cannot be typed into". The table's sixth row is `START CAMERA`, which steps
-  through `chase`, `cockpit` and `orbit`, carries `-` in its `Step` column and
-  answers `isTypedSettingRow` with `false` - so a reader taking either sentence
-  at its word was wrong about the other. Both files name the exception the way
-  the settings page already worded it.
-
-### Changed
-
-- **The documentation for both panels says what gives up on a figure.** The
-  settings page, the terrain page and the cheatsheet in both its forms name
-  walking the cursor off a row beside `Esc` and the mouse, and say that a
-  character the figure has no room for costs nothing rather than starting the
-  figure over. The terrain page adds what the first of those buys, which is the
-  restore row being reachable mid-figure at all.
-- **Nine tests, over the modules, the handlers and the pages.**
-  `test/settings.test.js` and `test/element-editor.test.js` pin that a refused
-  character leaves the figure where it was and comes back as something the caller
-  may read itself, that giving up leaves no row anywhere reading a caret, and
-  that the restore row puts every range back under a figure half typed.
-  `test/page.test.js` reads the two handlers off `js/main.js` as source text, the
-  way the handler order beside them is already read, for the guard on starting a
-  figure, for giving up on one before the cursor moves, and for the editor
-  handing the rebuilt rows to the menu its list is drawn from.
-  `test/site.test.js` takes the exception from `START_FIELDS` rather than
-  restating it, so a start field that gains or loses its range fails rather than
-  leaving the paragraph offering a figure at a row that refuses one.

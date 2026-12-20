@@ -494,9 +494,13 @@ test('the dock says it is answering while its pinned bar holds anything, and sto
     assert.equal(view.root.className, 'dock-answering', 'a draft in hand, and the bar is paid for out of the rows');
     assert.equal(view.answers.style.display, 'flex');
 
-    // Every panel that pins a bar, not only a draft: SAVE / LOAD's five, the
-    // plane's CLEAR START and the lasso's DESELECT cost the rows the same 55px.
-    draw(panel({ id: 'start-clear', label: 'CLEAR START' }));
+    // Every panel that pins a bar, not only a draft: the lasso's DESELECT
+    // costs the rows the same 55px. It is the last answer pinned by anything
+    // but a draft - SAVE / LOAD's five and the plane's CLEAR are their
+    // sections' own, having been moved there for this cost - and it is drawn
+    // only while there is a selection to drop, so it is never a bar paid for
+    // by an answer that cannot be pressed.
+    draw(panel({ id: 'deselect', label: 'DESELECT' }));
     assert.equal(view.root.className, 'dock-answering');
 
     draw(panel());

@@ -613,6 +613,21 @@ function assetContent(state, context) {
  * a line saying how to place one. `CLEAR` takes it away, and is there to see
  * but not pressed while there is nothing to take.
  *
+ * `CLEAR` is that section's own answer rather than one on the panel's answers
+ * bar, by the rule `sculptContent` states for Flatten's `PICK LEVEL` and
+ * `filesContent` for SAVE / LOAD's five: the pinned bar is only ever what
+ * settles a draft, and `CLEAR` settles none - it takes away a start point the
+ * rows above it write out. The panel used to pin it, and `PanelView.answering`
+ * writes `dock-answering` for any answer on that bar, a disabled one counted,
+ * so Insert Plane spent 55px of its rows on `CLEAR` on every window - the one
+ * a pilot is on before placing a point included, where it cannot be pressed at
+ * all. At 320 x 560 the dock is 136px and the fold took the panel's heading in
+ * exchange, leaving the rows 49px against the 73px they keep now with the
+ * heading standing - the two figures `.claude/ui-ux-verify-71-3.log` measured
+ * on the lasso and on SAVE / LOAD, and `.claude/ui-ux-verify-71-4.log` on this
+ * panel. Among the rows it scrolls with the figures it clears and costs them
+ * nothing.
+ *
  * Each section carries the mode type it is, off the tool's declaration.
  */
 function planeContent(state, context, altitude) {
@@ -624,6 +639,10 @@ function planeContent(state, context, altitude) {
 
     const start = dockSection(START_SECTION, DOCK_START, 'SELECT STARTING POINT', point ? startRanges(altitude) : {}, holder, context);
     start.mode = modes.find(type => modeIs(type, 'insert', 'config', 'flight:start-point')) ?? null;
+    // Under the rows it clears and above the line that says which ground the
+    // height is measured from, which is where `drawSectionAnswers` puts a
+    // section's answers: it acts on what is above it and is explained below.
+    start.actions = [{ ...DOCK_CLEAR_START, disabled: point == null }];
     start.status = { text: point ? START_HEIGHT_NOTE : START_HINT };
 
     return {
@@ -633,7 +652,7 @@ function planeContent(state, context, altitude) {
         holder: { config: {} },
         rows: [],
         nudges: [],
-        actions: [{ ...DOCK_CLEAR_START, disabled: point == null }],
+        actions: [],
         sections: [
             {
                 id: PLANE_SECTION, kind: DOCK_PLANE, heading: 'SELECT PLANE', folds: false, open: true,
