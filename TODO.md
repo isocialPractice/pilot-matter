@@ -57,6 +57,38 @@ from, so its context survives being archived.
     unaffected. Seen in `.claude/ui-shots/tester-72-0/g-smudge-by-eye.png`.
   - **Goal**: Resolve to [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md)
   - From: Interactive Build Mode `->` Sculpt Environment
+- [ ] **Sharpen Multiple 1**: two places say `SHARPEN` at 4 quadruples a
+  crest's stand, where the arithmetic makes it five times
+  - **Issue**: `pinchGround` writes
+    `was[i] + (was[i] - total / count) * amount * weight`, so the figure is what
+    the stand is multiplied by and pushed back *on top of* the stand already
+    there: a vertex standing `d` over the mean of its four neighbours ends up
+    standing `(1 + sharpen) * d` over it. At 1 that is `2d`, which is why
+    "doubles" is right; at the 4 the row reaches it is `5d`, not `4d`. Measured
+    rather than reasoned, on a ridge whose crest stands 100 over flanks at 0 and
+    so 50 over the mean of its four neighbours: at `sharpen: 1` the crest reads
+    150, a stand of 100 - twice 50 - and at `sharpen: 4` it reads 300, a stand
+    of 250, which is five times 50. The same probe on a lone peak reads 200 and
+    500 against the 0 mean of its four neighbours. Two sentences state the 4:
+    `pinchGround`'s docstring at `js/environment/sculpt.js:840`, "at 1 a crest
+    doubles its stand over the ground either side of it, and at the top of the
+    row it quadruples it", which gets the 1 right and the 4 wrong in one
+    sentence; and
+    `docs/features.html:125`, "its `SHARPEN` reaching to four times the stand a
+    crest already has". Nothing fails - the suite holds the arithmetic itself,
+    at `test/sculpt.test.js` on the 150 and the -25, and never the multiple the
+    prose names - so this is two sentences telling a reader, or a model reading
+    the module to extend it, a figure the code does not produce. The copy in
+    `CHANGELOG.md` is corrected in place, a release note's prose not being
+    queued.
+  - **Goal**: Say five times at the 4 in both, keeping the "doubles at 1" that
+    is already right, and name what the multiple is measured against - the mean
+    of the four neighbours, which is what the code subtracts, rather than "the
+    ground either side of it", which is the flank and moves in the same stroke -
+    in that ridge the crest ends 175 over its flank rather than 200, the flank
+    having been pushed to -25 in the same pass. The row's own comment at
+    `js/environment/sculpt.js:202` names no 4 and needs only that second half.
+  - From: Interactive Build Mode `->` Sculpt Environment
 
 #### Found Issues
 
@@ -77,6 +109,37 @@ from, so its context survives being archived.
     tools, which have no spacing row, keep the pixel rule. Settled together
     with **Ribbed Smear 1**; see
     [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md).
+  - From: UI/UX Override - the sculpt group's last five brush tools
+- [ ] The new passes carry the guards this release says it took out
+  - **Issue**: the release's own **Changed** entry makes a principle of it -
+    "Two figures are held by their rows rather than by a guard in the pass...
+    The guards that were written in the passes were arithmetic that never ran,
+    which is what the floor `sculptRings` used to carry was, and they went the
+    same way" - and the same diff adds five more of exactly that kind, because
+    `sculptConfig` resolves every figure against its row before a pass reads it.
+    `thermalGround` clamps `repose` to `[0, 89]` against a row of `[5, 60]`
+    (`js/environment/sculpt.js:1053`) and floors `passes` at 1 against a row of
+    `[1, 20]` (1048); `noiseGround` rounds and floors `octaves` at 1 against a
+    row of `[1, 8]` (1001) and falls back to `GROUND_STEP` for `scale` (1000) on
+    the line whose own comment just above it says a guard here "would be a term
+    that never reached the answer"; and `pinchGround` floors `sharpen` at 0
+    against a row of `[0.1, 4]` (852). None of them is reachable: `applySculpt`
+    is the only route to `SCULPT_PASSES`, it calls `sculptConfig`, and
+    `clampNumber` in `js/environment/elements.js` substitutes the declared
+    default for anything not finite and then clamps into the bounds, which
+    `test/sculpt.test.js` already measures for `bench` and `scale`. Nothing
+    fails and nothing can - that is the point. What it costs is that the two
+    terraces of the same module now read as though some figures are trusted from
+    the row and others are not, and the next tool's author has no way to tell
+    from the code which rule this group follows.
+  - **Goal**: either take the five out, as Terrace's bench and Noise's scale
+    were, leaving the row bounds and their test as the single place a figure is
+    held; or keep them and strike the **Changed** entry's claim, saying instead
+    that a pass guards its own arithmetic whatever the row says. One or the
+    other, stated once where a tool author will read it - the comment above
+    `SCULPT_PASSES` is where the group's rules already sit. `heldStrength` is
+    not in scope: it is the brush's own figure, shared with the `Shift` pass,
+    and its docstring gives it a reason of its own.
   - From: UI/UX Override - the sculpt group's last five brush tools
 
 ## Game UI/UX
@@ -1040,9 +1103,9 @@ how the simulator got here rather than as a list still to be worked.
     below it rather than standing as a wall of the tool's own making. `Ctrl` is
     nothing to it.
   - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Pinch and sharpen**: the brush drawing the ground toward its middle
-  and sharpening the peaks and ridges it passes over, for crags no smoothing
-  tool can make
+- [x] **Sharpen Multiple**: **Pinch and sharpen**: the brush drawing the ground
+  toward its middle and sharpening the peaks and ridges it passes over, for
+  crags no smoothing tool can make
   - **Settled**: one row, `SHARPEN`, and one arithmetic - `smoothGround` run
     the other way, a vertex pushed further from the mean of its four
     neighbours. On a heightfield that is both halves of the tool at once: the
