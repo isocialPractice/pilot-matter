@@ -17,24 +17,67 @@ The work queued for the next run, moved here from the roadmap sections
 below. Each item carries a nested `From:` line recording the section it came
 from, so its context survives being archived.
 
-- [ ] **Terrace**: the ground under the brush stepped into level benches of a
-  set height, its sharpness running from soft contours to cut steps
+- [ ] **Dig**: a region dug into a pit of a set depth, with a flat floor and
+  walls at a set slope, and the choice to fill it with water to a set level
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Noise**: the brush roughening the ground with fractal noise - its
-  scale, octaves, height and seed - for ground that reads as weathered rather
-  than smoothed
+- [ ] **Hills**: a region filled with rolling hills - how many, their heights
+  and widths as ranges, and a seed - lower, rounder and more of them than
+  Mountain's one peak
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Thermal erosion**: the brush slumping every slope steeper than a set
-  angle of repose, ground moving downhill until it rests, over a set number of
-  passes
+- [ ] **Plateau**: a region raised flat-topped to a set height, with steep
+  walls and a scree slope at their feet - a mesa, or a shelf on a mountainside
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Pinch and sharpen**: the brush drawing the ground toward its middle
-  and sharpening the peaks and ridges it passes over, for crags no smoothing
-  tool can make
+- [ ] **Dunes**: a region of sand ridged across a wind heading - the dunes'
+  spacing, height and how far they wander - laid with sand as it is drawn
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Smudge**: the brush dragging the ground it starts on along the stroke,
-  as a paint program's smudge drags colour
+- [ ] **Coastline**: a region kept as land and the ground beyond it lowered
+  under the sea, with a beach of a set width falling to the water and sand laid
+  on it, so an island is one stroke
   - From: Interactive Build Mode `->` Sculpt Environment
+
+### UI/UX Override - the sculpt group's last five brush tools
+
+#### Resolve Issues
+
+- [ ] **Ribbed Smear 1**: a Smudge drag at an ordinary canvas zoom leaves a
+  ribbed sawtooth rather than a smear
+  - **Issue**: over a ridge 1,500 units tall, a 340 pixel drag across its near
+    flank left ground alternating up and down by 100 to 280 units from one
+    vertex to the next - the tallest step between two neighbours 282.7 units -
+    where the ground before the stroke read a flat 0 to 4. `smudgeGround` reads
+    each vertex's ground from `nearestOnPath`, the nearest of the stroke's
+    gathered points, so every vertex in one band reads from the same offset and
+    the offset jumps a whole band at each boundary. `nearestOnPath` says it may
+    snap to a point because "the path is already walked at `sculptSpacing`",
+    and nothing walks it at `sculptSpacing`: `dragStroke` in `js/main.js`
+    gathers every `STROKE_SAMPLE_PIXELS`, a flat 6 screen pixels, which was 155
+    world units at the view the reading was taken at, against a ground sampled
+    every 80. Six wheel turns in, where 6 pixels is 3 units, the ribbing is
+    gone. The other four tools read the ground at the vertex itself and are
+    unaffected. Seen in `.claude/ui-shots/tester-72-0/g-smudge-by-eye.png`.
+  - **Goal**: Resolve to [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md)
+  - From: Interactive Build Mode `->` Sculpt Environment
+
+#### Found Issues
+
+- [ ] The sculpt brush's `SPACING` row changes nothing
+  - **Issue**: `SPACING` is declared on `SCULPT_BRUSH`, drawn on every brush
+    tool's panel, stepped, typed and read back, written onto the stroke and
+    saved into the environment file - and no stroke is laid any differently for
+    it. Three Smudge strokes drawn identically at 5%, 25% and 100% left ground
+    **0.00 units apart**, and each recorded the same 57 path points 153 units
+    apart. `sculptSpacing` is the only function that reads the figure, and
+    nothing in `js/` outside `js/environment/sculpt.js` calls it; the live drag
+    gathers by screen pixels instead. A row that reads back and does nothing is
+    worse than no row, and it is the control that would have prevented
+    **Ribbed Smear 1**.
+  - **Goal**: make `dragStroke` gather a sculpt brush's stroke at
+    `sculptSpacing` rather than at `STROKE_SAMPLE_PIXELS` - it already keeps
+    the `scale` needed to read the threshold in world units, and the cover
+    tools, which have no spacing row, keep the pixel rule. Settled together
+    with **Ribbed Smear 1**; see
+    [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md).
+  - From: UI/UX Override - the sculpt group's last five brush tools
 
 ## Game UI/UX
 
@@ -358,13 +401,16 @@ group, its brush, its rows in the dock and Raise and lower - the tool the
 others are measured against - were built on 12.13.2026, so every tool after
 them has the three it needs. The rest are in the order they are most used, and
 what bounds a run of them is the gesture each is drawn with: Smooth and
-Flatten, built on 12.16.2026, are brush tools and needed nothing the brush did
-not already do, while Dig and the region tools under it, Canyon and the paths,
-Slope and the lines, and Crater and the clicks each bring a gesture of their
-own with them - which is the work the items below are in the order of.
+Flatten, built on 12.16.2026, and Terrace, Pinch and sharpen, Smudge, Noise and
+Thermal erosion, built on 12.21.2026, are brush tools and needed nothing the
+brush did not already do - with those five every tool declared with
+`gesture: 'brush'` works - while Dig and the region tools under it, Canyon and
+the paths, Slope and the lines, and Crater and the clicks each bring a gesture
+of their own with them, which is the work the items here are in the order of.
+Dig, Hills, Plateau, Dunes and Coastline were queued into `## Current` on
+12.21.2026 as the region gesture's own phase, Dig bringing the gesture; the
+items left below are the ones after them.
 
-- [ ] **Dig**: a region dug into a pit of a set depth, with a flat floor and
-  walls at a set slope, and the choice to fill it with water to a set level
 - [ ] **Canyon**: a path drawn on the ground carved into a channel - its floor
   width, depth, wall steepness and how far its walls wander - the floor falling
   gently along the path
@@ -376,11 +422,6 @@ own with them - which is the work the items below are in the order of.
 - [ ] **Slope**: a ramp between two points clicked, the ground between them
   graded evenly from the first height to the second over a set width and
   blended into the ground beside it, as engines' ramp tools do
-- [ ] **Hills**: a region filled with rolling hills - how many, their heights
-  and widths as ranges, and a seed - lower, rounder and more of them than
-  Mountain's one peak
-- [ ] **Plateau**: a region raised flat-topped to a set height, with steep
-  walls and a scree slope at their feet - a mesa, or a shelf on a mountainside
 - [ ] **Crater**: a click making a bowl of a set width and depth with a raised
   rim and its spoil thrown out round it, under a seed so no two are alike
 - [ ] **Cliff**: a line drawn on the ground made into a drop of a set height,
@@ -397,8 +438,6 @@ own with them - which is the work the items below are in the order of.
   - The costliest tool: work it once per stroke over the stroke's region and
     keep the answer, rather than raining again for every tile.
   - After: Thermal erosion
-- [ ] **Dunes**: a region of sand ridged across a wind heading - the dunes'
-  spacing, height and how far they wander - laid with sand as it is drawn
 - [ ] **Grade to a road**: a road or runway over uneven ground, with the
   ground under it levelled along its length and sloped into the ground beside
   it at a set angle, as engines' landscape splines do, so a road no longer
@@ -408,9 +447,6 @@ own with them - which is the work the items below are in the order of.
 - [ ] **Stamps**: a library of landforms made by algorithm - a volcano, a
   butte, an atoll, a dune field and a crater field - placed by a click and
   scaled, turned and lifted by the gumball
-- [ ] **Coastline**: a region kept as land and the ground beyond it lowered
-  under the sea, with a beach of a set width falling to the water and sand laid
-  on it, so an island is one stroke
 - [ ] **Copy, paste and mirror ground**: a region's ground copied and pasted
   elsewhere, turned, or mirrored across a line, as engines' region tools do
   - After: Duplicate, copy and paste, under Editor Workflow, whose keys it
@@ -809,199 +845,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 518 earlier items in `TODO-archive.md`, newest last.
+> 523 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Dock Room Figure**: **Flatten's panel carries an answers bar with
-  nothing in hand, and at a 560px window that leaves its rows 8px**
-  - **Issue**: `PICK LEVEL` is offered whenever Flatten is live, so
-    `#build-dock-actions` is drawn with no draft pending and takes 55px of the
-    dock. Read in Chromium under touch emulation at 320 x 560 - the shortest
-    window the palette column stands whole on - the dock is 136px and its
-    scrolling fields are 8px with Flatten live, against 63px with Raise and
-    lower or Smooth, for 551px of content. Nothing of the panel is reachable
-    there: not the SHAPE cards, not BRUSH, not Flatten's own LEVEL FROM and
-    LEVEL, so the tool cannot be configured at all on a short phone. At
-    390 x 844 the same bar costs 255px to 200px, which reads well. What the
-    dock itself is left at that window is already pinned at 134px in
-    `test/page.test.js`; what a panel spends inside it is not.
-  - **Goal**: Keep the rows reachable at the shortest window - either a floor
-    on the scrolling fields in the dock's narrow rule, or `PICK LEVEL` drawn
-    inside the FLATTEN section as the row's own answer rather than a bar the
-    panel carries with nothing in hand - and pin what a panel's own bar leaves
-    its rows at 560px beside the dock figures that test already holds.
-  - **Settled**: the second of the two. A dock section may now carry `actions`
-    of its own, drawn into the scrolling fields as a `.dock-section-answers`
-    row of the same `.dock-action` buttons the bar holds, and `PICK LEVEL` is
-    the FLATTEN section's, under the two rows it fills. A floor on the fields
-    was refused: the dock's height is fixed by the narrow rule's `top` and
-    `bottom`, so a floor would push the pinned answers below its foot rather
-    than making room. Read back in Chromium at 320 x 560 the fields are 73px
-    with Flatten live - what Raise and lower and Smooth read - and all eleven
-    parts of the panel are reachable by scrolling (`.claude/verify-71-1.log`).
-    The bar's 55px and what it leaves the rows, 18px against 73px, are derived
-    from the stylesheet beside the dock's own room in `test/page.test.js`.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
-- [x] **Constant Order Claim**: **The level picker restates the tool id the new
-  constant was declared to stop being restated**
-  - **Issue**: `FLATTEN_TOOL` is declared in `js/environment/sculpt.js` with a
-    docstring saying it is named there "so neither restates the string" - the
-    dock's offer to pick the level, and the session that arms the picker. The
-    session is the one that does: `takeLevelPick` reads
-    `sculptRanges('flatten').level` at `js/build-mode.js:1940`, in a module
-    that already imports `FLATTEN_TOOL` and uses it two functions above in
-    `levelPickOffered`. Nothing fails today, since both spell the same word;
-    what is wrong is that the docstring claims a thing its own module
-    disproves, so a reader who trusts it stops looking for the literal.
-  - **Goal**: Read the range through the constant, and keep the two
-    declarations in `js/environment/sculpt.js` - the tool's own `id` and its
-    entry on `BUILT_SCULPT_TOOLS` - as the only places the string is written,
-    since the constant is declared below both and cannot be read by either.
-  - **Settled**: `takeLevelPick` reads `sculptRanges(FLATTEN_TOOL).level`, and
-    the constant's docstring names the two declarations above it that still
-    write the string and says why they must. A test in `test/sculpt.test.js`
-    counts the writes - three in `js/environment/sculpt.js` with the comments
-    stripped, none in `js/build-mode.js`, `js/build-panel.js` or `js/sculpt.js`
-    - so the docstring's claim is now held rather than asserted.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
-- [x] **A draft in hand leaves the dock's rows 18px at the shortest window, and
-  8px under touch**
-  - **Issue**: `#build-dock-actions` costs the dock 55px whenever it holds
-    anything, and with a draft in hand it holds `ACCEPT` and `CANCEL` for every
-    tool. Read in Chromium at 320 x 560 - the shortest window the palette
-    column stands whole on - the dock is 136px and its scrolling fields fall
-    from the 73px they keep with nothing in hand to 18px the moment a stroke is
-    laid; under touch emulation, from 63px to 8px. Nothing of the panel can be
-    read in that slit: the 36px answer `1.0.0-alpha.1.71.1` moved into the
-    `FLATTEN` section shows 18px of itself at the end of the scroll and 8px
-    under touch, and every row above it - the `SHAPE` cards, the four `BRUSH`
-    rows, `LEVEL FROM` and `LEVEL` - is behind a window narrower than one row.
-    What still works is the draft itself: the two pinned answers are whole and
-    reachable, and a press on the sliver of `PICK LEVEL` that shows does arm
-    the picker with the draft still in hand. What cannot be done at that window
-    is reading or changing any figure while a draft is held. This is
-    pre-existing and is not Flatten's: Raise and lower and Smooth fall to the
-    same 18px, because the bar is the same bar. Measured at five windows in
-    `.claude/ui-ux-verify-71-1.log`.
-  - **Goal**: Give the rows a floor with a draft in hand, as this version gave
-    them one with nothing in hand. A floor on the fields alone was already
-    refused and the reason stands: the narrow rule fixes the dock's height by
-    its `top` and `bottom`, so a floor pushes the pinned answers below the
-    dock's foot rather than making room. So the room has to come from one of
-    the three parts above the fields that do not scroll - the dock's heading,
-    the session bar of `UNDO`, `REDO` and the two snaps, or the answers bar's
-    own 8 and 10 of padding - folded or shortened only while a draft is in hand
-    at a window this short. Weigh them, take one, and pin what a panel's rows
-    are left at with a draft in hand beside the 73px and 18px figures
-    `test/page.test.js` already derives from the sheet.
-  - **Settled**: the heading is the part that goes, clipped rather than removed
-    while the answers bar is drawn at a window no taller than 597px and no wider
-    than 640. The other two were weighed and refused in the sheet's own comment:
-    the session bar is four controls and two of them are switches that change
-    what a drag does, so they are wanted while the draft is held; the answers
-    bar's 8 and 10 of padding is 18px and is the clearance under the one answer
-    a mis-press costs the draft, and all of it would still leave the rows 36px
-    and 26px, under a section heading either way. The heading is 31px - its 10
-    and 6 round a 13px line of Courier - and nothing is pressed on it, so the
-    rows come to 49px and 39px: a section heading and a row above it for a
-    mouse, a heading all but six pixels for a finger. Clipping rather than
-    `display: none` keeps the panel's name for a screen reader, which is the
-    only thing the heading was doing. `js/panel-view.js` writes a
-    `dock-answering` class whenever the bar is drawn, so the three other panels
-    that pin one - `SAVE / LOAD`, the plane's starting point and the lasso's
-    deselect - are given the same room rather than only a draft. The 597 is
-    derived in `test/page.test.js` from the coarse floor a bar answer and a
-    folding heading stand at: a mouse affords a heading from 586 and a finger
-    from 598, and the larger of the two is one bound rather than two. The 49,
-    the 8 and the 39 are pinned there beside the 73 and the 18, with the clip
-    and the bound read off the sheet; seven mutants are caught
-    (`.claude/mutate-71-2.log`), and seven windows were read in Chromium
-    (`.claude/probe-71-2-dock-heading.log`).
-  - From: UI/UX Override - the room a draft in hand leaves the dock's rows
-- [x] Dock Room Figure 1
-  - **Issue**: six places this version writes say the narrow rule leaves the
-    dock 134px at 320 x 560. At that window it is 136px. The 134 is two other
-    things: the dock's height at every height *below* 560, measured in Chromium
-    and recorded in `CHANGELOG.md` for `1.0.0-alpha.1.70.0` - "The dock is
-    134 px at every height below 560 and 136 px at 560" - and separately the
-    floor `test/page.test.js` holds `room(560)` above, since that assertion is
-    `room(window) >= before` and not an equality. The completed item's own
-    **Issue** kept the two apart, reading "the dock is 136px" and "already
-    pinned at 134px in `test/page.test.js`" in consecutive sentences; the
-    release note and the comments collapsed them into one number. Each comment
-    then gives arithmetic that only follows from 136: the fields are
-    `room(560)` less the dock's 2px of border and the 61px of heading and
-    session bar above them, which is the 73 they quote, and 73 - 55 is the 18
-    they quote. From 134 those are 71 and 16, so a reader who re-derives the
-    pair from the number printed beside it gets neither. `test/page.test.js`
-    proves 136: `fieldsAt(SHORTEST) === 73` passes, and `fieldsAt` is
-    `room(window) - 2 * dockEdge - ABOVE`. Nothing fails - every figure the
-    suite holds is derived from the sheet rather than from these sentences -
-    but five comments now tell a reader the dock is a height it is not. Left
-    at `index.html:1780`, `js/build-panel.js:1248`, `js/panel-view.js:409`,
-    `test/sculpt.test.js:997` and `test/panel-view.test.js:378`; the three in
-    `CHANGELOG.md` are corrected in place, a release note's prose not being
-    queued.
-  - **Goal**: Read 136px at 320 x 560 in all five, and leave the 73, 18 and 55
-    beside it alone - those follow from 136 and are already derived from the
-    stylesheet. Where a comment wants the 134 as well, name which 134 it means:
-    the dock's height below 560, or the floor the test holds it above.
-  - **Settled**: all five now read 136px at 320 x 560 - `index.html`,
-    `js/build-panel.js`, `js/panel-view.js`, `test/sculpt.test.js` and
-    `test/panel-view.test.js` - with the 73, the 18 and the 55 beside them
-    untouched, those following from 136 and being derived from the sheet
-    already. The one 134 left is `test/page.test.js`'s own floor, which is
-    right: that assertion is `room(window) >= before`. Its comment now says
-    which 134 it is and names the other two - the dock's height below 560 and
-    the floor itself - and records that five comments once collapsed the three
-    into one number and then derived 71 and 16 from it.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
-- [x] Constant Order Claim 1
-  - **Issue**: `FLATTEN_TOOL` is declared at `js/environment/sculpt.js:220`,
-    with `SCULPT_TOOLS`' `id: 'flatten'` at 173 above it and
-    `BUILT_SCULPT_TOOLS` at 227 below it. Its new docstring says "Two places
-    above still write it and have to: the tool's own `id` on `SCULPT_TOOLS`,
-    and its entry on `BUILT_SCULPT_TOOLS` below. Both are declared before this
-    constant and so cannot read it" - which puts one of the two above and below
-    in the same sentence, and then gives it a reason that is false: a `const`
-    initialized at 220 is readable at 227, so
-    `Object.freeze(['raise', 'smooth', FLATTEN_TOOL])` evaluates there. Checked
-    on a module carrying the same three declarations in the same order, which
-    froze `["raise","smooth","flatten"]` with no temporal dead zone.
-    `test/sculpt.test.js:167` repeats the claim - "the constant itself, which
-    is declared below both and so cannot be read by either" - and the test
-    below it holds the count of writes at three, so a reader who notices the
-    built list could read the constant is stopped by an assertion whose own
-    comment tells them it cannot. Nothing fails at runtime: all three spell the
-    same word. What makes it worth a line is that the item this came from was
-    itself about a docstring claiming what its own module disproved, and the
-    sentence written to replace it claims something else the same module
-    disproves - the premise came in with the item's **Goal**, which read "the
-    constant is declared below both and cannot be read by either".
-  - **Goal**: Say what is true of each of the three writes: the `id` at 173 is
-    above the constant and cannot read it, and `BUILT_SCULPT_TOOLS` at 227 is
-    below it and could. Then settle which the repository wants - keep the
-    literal and give its real reason, that the three ids in that list read
-    alike, or have the list read `FLATTEN_TOOL` and bring the count the test
-    holds from three down to two - and make the constant's docstring, the
-    test's docstring and its assertion message say whichever was chosen. The
-    copy in `CHANGELOG.md` is corrected in place.
-  - **Settled**: the literal stays on `BUILT_SCULPT_TOOLS`, and the docstring
-    now gives each of the three writes its own reason rather than one reason for
-    two of them. The `id` at 173 is above the constant and cannot read it - that
-    one is forced. The built list at 227 is below it and could; it keeps the
-    literal by choice, because that list is a row of ids that read alike and
-    `'raise'` stands in it as a literal beside the `DEFAULT_SCULPT_TOOL`
-    declared for it just above, so naming one of three would read as though
-    Flatten were the special one in that list rather than outside the module.
-    The third is the constant's own declaration. Checked rather than reasoned:
-    a module carrying the same four declarations in the same order froze
-    `["raise","smooth","flatten"]`, so there is no dead zone to appeal to. The
-    count the test holds stays at three, and its docstring and its assertion
-    message say so for that reason - the assertion no longer tells a reader the
-    list cannot read a constant it can. The mutation run puts `FLATTEN_TOOL`
-    into the list and the count catches it. The copy in `CHANGELOG.md` was
-    already right and is left alone.
-  - From: UI/UX Override - the room Flatten's answer leaves its rows
 - [x] **Five on one bar**: `SAVE / LOAD` is a bar and an 8px slit on the
   shortest window, because five answers wrap to 97px where the fold was sized
   against 55
@@ -1161,3 +1006,61 @@ how the simulator got here rather than as a list still to be worked.
     Measured in 24 Chromium checks (`.claude/ui-ux-verify-71-4.log`) and held
     by 6 mutants, 6 caught (`.claude/mutate-71-4.log`).
   - From: Code Review Override - the plane's pinned CLEAR
+- [x] **Terrace**: the ground under the brush stepped into level benches of a
+  set height, its sharpness running from soft contours to cut steps
+  - **Settled**: two rows, `BENCH` and `SHARPNESS`. The bench takes Raise and
+    lower's own 10 to 2000 bounds, the two being the same kind of figure. The
+    sharpness is the share of a bench the ground is left to climb across - the
+    **riser** - centred in the bench so its own level is held either side of
+    it: the whole bench at nothing, which eases the ground toward its benches
+    as a hillside's contour lines read, and a thousandth of it at the whole of
+    the row, which is a cut step with dead level ground on both sides. `Ctrl`
+    is nothing to it, as it is to Flatten.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Noise**: the brush roughening the ground with fractal noise - its
+  scale, octaves, height and seed - for ground that reads as weathered rather
+  than smoothed
+  - **Settled**: the same `fbm` the whole procedural world is shaped from,
+    read in the canvas's frame as the region is, with four rows - `SCALE`,
+    `OCTAVES`, `HEIGHT` and `SEED`. The noise is centred, so a stroke moves as
+    much ground down as up and leaves the mean height of what it passes over
+    where it was; `Ctrl` flips it, so the same stroke drawn again takes out
+    exactly what it put in, which is what makes a seed worth carrying.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Thermal erosion**: the brush slumping every slope steeper than a set
+  angle of repose, ground moving downhill until it rests, over a set number of
+  passes
+  - **Settled**: two rows, `REPOSE` in degrees and `PASSES`. A pass sheds half
+    the steepest excess over the angle, shared among the downhill neighbours in
+    proportion to theirs, so a pair comes to rest at exactly the drop the angle
+    allows and a spike with four steep sides takes several passes rather than
+    inverting in one. What leaves a vertex lands where it falls, inside the
+    brush or just past its rim - the one pass in the group that writes a vertex
+    its region does not reach, so a slope at the edge sheds onto the ground
+    below it rather than standing as a wall of the tool's own making. `Ctrl` is
+    nothing to it.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Pinch and sharpen**: the brush drawing the ground toward its middle
+  and sharpening the peaks and ridges it passes over, for crags no smoothing
+  tool can make
+  - **Settled**: one row, `SHARPEN`, and one arithmetic - `smoothGround` run
+    the other way, a vertex pushed further from the mean of its four
+    neighbours. On a heightfield that is both halves of the tool at once: the
+    slopes either side of a crest steepen, so the crest narrows and the ground
+    on its flanks moves toward the line it runs along, while a peak standing
+    over all four of its neighbours is moved by the most of anything. `SHARPEN`
+    goes to 4, which is the crag a strength of 1 cannot reach. `Ctrl` is
+    nothing to it: pulling a vertex toward its neighbours is what `Shift`
+    already reaches, and pulling it past them puts a hollow where the peak was.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Ribbed Smear**: **Smudge**: the brush dragging the ground it starts on
+  along the stroke, as a paint program's smudge drags colour
+  - **Settled**: no rows of its own, as Smooth has none. Every vertex the
+    stroke reaches reads the ground from a point put back by how far along the
+    path it lies - the nearest point of the path, less the point the path began
+    at - so the press itself does not move and the far end of the stroke reads
+    the ground that was under the press. It is the first tool to need the whole
+    path rather than only where it began, which `sculptCanvasPoints` answers.
+    `Ctrl` drags the other way, carrying the ground ahead of the stroke back
+    along it.
+  - From: Interactive Build Mode `->` Sculpt Environment
