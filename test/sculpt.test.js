@@ -15,8 +15,8 @@ import {
     SCULPT_FALLOFFS, SCULPT_FULL_SHARE, BUILT_SCULPT_TOOLS, DEFAULT_SCULPT_TOOL, FLATTEN_TOOL, FLATTEN_LEVELS,
     GROUND_STEP,
     sculptTool, isSculptToolId, sculptToolBuilt, sculptGesture, sculptRanges, sculptConfig, isSculpt,
-    sculptRings, sculptStamp, sculptSpacing, sculptStroke, sculptPoints, sculptFirstPoint, reshapeSculpt,
-    pressedStrength, flattenLevel, applySculpt
+    sculptRings, sculptStamp, sculptSpacing, sculptStroke, sculptPoints, sculptFirstPoint, sculptCanvasPoints,
+    reshapeSculpt, pressedStrength, flattenLevel, applySculpt
 } from '../js/environment/sculpt.js';
 import {
     SCULPT_HEADING, sculptToolArt, sculptToolName, sculptFlyoutTools, sculptGroupCards, sculptTileMark,
@@ -132,17 +132,24 @@ test('every tool declares its group, its gesture and a mode type, and only the b
 });
 
 // A card that does nothing is a card that does nothing with a picture on it.
-test('today the group offers the three shaping tools, and the rest are declared and undrawn', () => {
-    assert.deepEqual(BUILT_SCULPT_TOOLS, ['raise', 'smooth', 'flatten']);
+test('today the group offers six shaping tools and two weathering ones, and the rest are declared and undrawn', () => {
+    assert.deepEqual(BUILT_SCULPT_TOOLS,
+        ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal']);
     assert.equal(DEFAULT_SCULPT_TOOL, 'raise');
     assert.equal(FLATTEN_TOOL, 'flatten');
-    assert.equal(sculptToolBuilt('raise'), true);
-    assert.equal(sculptToolBuilt('smooth'), true);
-    assert.equal(sculptToolBuilt('flatten'), true);
+    for (const id of ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal']) {
+        assert.equal(sculptToolBuilt(id), true, `${id} is drawn`);
+    }
+    // Slope is the one shaping tool still undrawn, and it is a line rather than
+    // a brush - which is why the shape group's cards skip over it.
+    assert.equal(sculptToolBuilt('slope'), false);
     assert.equal(sculptToolBuilt('dunes'), false);
     assert.equal(sculptToolBuilt('hammer'), false);
-    assert.deepEqual(sculptFlyoutTools().map(tool => tool.id), ['raise', 'smooth', 'flatten']);
-    assert.deepEqual(sculptGroupCards().map(group => group.id), ['shape'], 'a group with nothing built is left out');
+    assert.deepEqual(sculptFlyoutTools().map(tool => tool.id),
+        ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal']);
+    assert.deepEqual(sculptGroupCards().map(group => group.id), ['shape', 'weather'],
+        'a group with nothing built is left out');
+    assert.deepEqual(sculptGroupCards().map(group => group.tools.length), [6, 2]);
     // Handed a wider list, the flyout and the cards draw it - which is what
     // lets a tool be tried before it joins the shipped list.
     const all = SCULPT_TOOL_IDS;
@@ -696,6 +703,483 @@ test('ctrl is nothing to Flatten, there being no other way to level ground to a 
     for (let i = 0; i < plain.count; i++) assert.equal(plain.height[i], held.height[i], `vertex ${i}`);
 });
 
+// --- Terrace --------------------------------------------------------------------------
+
+/** A field whose ground climbs `rise` units a vertex eastward, for a tool that reads a slope. */
+function rampField(rise = 20) {
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) field.height[i] = (fieldX(field, i) - field.originX) / GROUND_STEP * rise;
+    return field;
+}
+
+/** One of the group's strokes laid over a field, in one line. */
+function sculptAt(field, tool, config, points = [[0, 0]], extra = {}) {
+    return applySculpt(field, {
+        type: SCULPT_TYPE, tool, config: { ...config, ...extra }, footprint: sculptStroke(points, config)
+    });
+}
+
+test('Terrace\'s rows are the brush, how tall a bench is, and how sharp its steps are', () => {
+    assert.deepEqual(Object.keys(sculptRanges('terrace')), [...SCULPT_BRUSH_ROWS, 'bench', 'sharpness']);
+    assert.equal(sculptGesture('terrace'), 'brush');
+    // The bench is Raise and lower's own bounds, the two being the same kind of
+    // thing - a distance the ground moves vertically.
+    assert.equal(sculptRanges('terrace').bench.low, sculptRanges('raise').height.low);
+    assert.equal(sculptRanges('terrace').bench.high, sculptRanges('raise').height.high);
+    assert.equal(sculptRanges('terrace').sharpness.percent, true, 'and the sharpness reads as a share');
+});
+
+test('Terrace at its sharpest cuts the ground into benches of its own height, and leaves the floors where they are', () => {
+    const config = { radius: 4000, strength: 1, falloff: 'linear', bench: 100, sharpness: 1 };
+    // A ramp climbing 20 units a vertex, so a 100 unit bench is five vertices
+    // across and no vertex lands halfway up a riser.
+    const field = rampField(20);
+    const was = Float32Array.from(field.height);
+    assert.ok(sculptAt(field, 'terrace', config) > 0);
+
+    // Inside the inner ring - half the reach - every vertex is at full weight.
+    for (let x = -1600; x <= 1600; x += GROUND_STEP) {
+        const height = heightAt(field, x, 0);
+        assert.equal((height / 100 - Math.round(height / 100)).toFixed(4), '0.0000', `${x} is on a bench`);
+        assert.ok(Math.abs(height - heightAt(rampField(20), x, 0)) <= 60, `${x} moved to its nearest bench and no further`);
+    }
+    // A vertex already on a bench floor has nowhere to go.
+    const onAFloor = [...was].findIndex((height, i) => Math.abs(fieldZ(field, i) - field.originZ) < 1 && height % 100 === 0);
+    assert.ok(onAFloor > 0);
+    assert.equal(field.height[onAFloor], was[onAFloor], 'ground already level with a bench is left alone');
+});
+
+test('Terrace at its softest contours the ground toward its benches rather than cutting it', () => {
+    const soft = { radius: 4000, strength: 1, falloff: 'linear', bench: 100, sharpness: 0 };
+    const field = rampField(20);
+    const bare = rampField(20);
+    sculptAt(field, 'terrace', soft);
+
+    let moved = 0;
+    let cut = 0;
+    for (let x = -1600; x <= 1600; x += GROUND_STEP) {
+        const height = heightAt(field, x, 0);
+        const before = heightAt(bare, x, 0);
+        if (Math.abs(height - before) > 0.01) moved++;
+        if (Math.abs(height / 100 - Math.round(height / 100)) < 0.0001) cut++;
+        // Every vertex is drawn toward the bench it was nearest rather than past it.
+        assert.ok(Math.abs(height - before) <= 50.01, `${x} moved no further than half a bench`);
+    }
+    assert.ok(moved > 20, 'the ground is contoured');
+    assert.ok(cut < moved, 'and not stepped - most of it is still between its benches');
+
+    // Half the strength takes the ground half of the way onto its bench.
+    const half = rampField(20);
+    sculptAt(half, 'terrace', { ...soft, sharpness: 1, strength: 0.5 });
+    const whole = rampField(20);
+    sculptAt(whole, 'terrace', { ...soft, sharpness: 1 });
+    const at = 1640;
+    assert.equal(
+        ((heightAt(half, at, 0) - heightAt(bare, at, 0)) * 2).toFixed(2),
+        (heightAt(whole, at, 0) - heightAt(bare, at, 0)).toFixed(2));
+});
+
+/**
+ * The riser cannot be nothing wide, which is what the sharpness at the whole of
+ * its range asks for: a vertex exactly halfway up a riser of nothing divides
+ * nothing by nothing, and the ground it writes is NaN - a field of NaN heights,
+ * which draws as nothing at all and says nothing about why.
+ *
+ * A ramp climbing half a bench a vertex is where that happens, and no ramp in
+ * the tests above does: at 20 units a vertex against a 100 unit bench a vertex
+ * lands at a fifth of the way up and never at the middle.
+ */
+test('a vertex exactly halfway up a riser is written a height rather than a NaN', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'linear', bench: 100, sharpness: 1 };
+    const field = rampField(50);
+    assert.ok(sculptAt(field, 'terrace', config) > 0);
+    for (let i = 0; i < field.count; i++) {
+        assert.equal(Number.isFinite(field.height[i]), true, `vertex ${i} is a height`);
+    }
+    // And the middle of the riser is the one place the ground stays put, the
+    // two benches being as far from it as each other.
+    assert.equal(heightAt(field, GROUND_STEP, 0).toFixed(2), '50.00');
+});
+
+/**
+ * Neither pass guards against a figure of nothing, and neither needs to: a
+ * stroke's figures are resolved against the row's own bounds before a pass ever
+ * reads them. A bench of nothing would divide by nothing and write a field of
+ * NaN; a noise scale of nothing would do the same. The bounds are where that is
+ * prevented, so the bounds are what is measured.
+ */
+test('a bench and a noise scale of nothing are held to their rows\' lowest before any pass reads them', () => {
+    assert.equal(sculptConfig({ tool: 'terrace', config: { bench: 0 } }).bench, 10);
+    assert.equal(sculptConfig({ tool: 'terrace', config: { bench: -500 } }).bench, 10);
+    assert.equal(sculptConfig({ tool: 'noise', config: { scale: 0 } }).scale, GROUND_STEP);
+    assert.equal(sculptConfig({ tool: 'noise', config: { scale: 1 } }).scale, GROUND_STEP);
+
+    // And a stroke that asked for one writes heights rather than NaN.
+    for (const [tool, config] of [
+        ['terrace', { radius: 1600, strength: 1, falloff: 'linear', bench: 0, sharpness: 1 }],
+        ['noise',   { radius: 1600, strength: 1, falloff: 'linear', scale: 0, height: 100, seed: 1 }]
+    ]) {
+        const field = rampField(20);
+        assert.ok(sculptAt(field, tool, config) > 0, `${tool} reached ground`);
+        for (let i = 0; i < field.count; i++) {
+            assert.equal(Number.isFinite(field.height[i]), true, `${tool}: vertex ${i} is a height`);
+        }
+    }
+
+    // A bench of 10 is a bench, so the ground comes out stepped at 10 rather
+    // than at whatever a pass that kept its own figure would step it at.
+    const stepped = rampField(20);
+    sculptAt(stepped, 'terrace', { radius: 4000, strength: 1, falloff: 'linear', bench: 0, sharpness: 1 });
+    for (let x = -800; x <= 800; x += GROUND_STEP) {
+        const height = heightAt(stepped, x, 0);
+        assert.equal((height / 10 - Math.round(height / 10)).toFixed(4), '0.0000', `${x} is on a 10 unit bench`);
+    }
+});
+
+test('ctrl is nothing to Terrace', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'smooth', bench: 100, sharpness: 1 };
+    const plain = rampField(20);
+    const held = rampField(20);
+    sculptAt(plain, 'terrace', config);
+    sculptAt(held, 'terrace', config, [[0, 0]], { invert: true });
+    for (let i = 0; i < plain.count; i++) assert.equal(plain.height[i], held.height[i], `vertex ${i}`);
+});
+
+// --- Pinch and sharpen -----------------------------------------------------------------
+
+test('Pinch and sharpen declares one figure, and it goes above 1', () => {
+    assert.deepEqual(Object.keys(sculptRanges('pinch')), [...SCULPT_BRUSH_ROWS, 'sharpen']);
+    assert.equal(sculptGesture('pinch'), 'brush');
+    assert.ok(sculptRanges('pinch').sharpen.high > 1, 'a crag stands further than a strength can push it');
+    assert.ok(sculptRanges('pinch').sharpen.low > 0, 'and a sharpen of nothing would be a tool that does nothing');
+});
+
+test('Pinch and sharpen pushes a ridge further from its flanks, which is the smoothing run the other way', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'linear', sharpen: 1 };
+    const ridge = () => {
+        const field = flatField();
+        for (let i = 0; i < field.count; i++) {
+            if (Math.abs(fieldX(field, i) - field.originX) < 1) field.height[i] = 100;
+        }
+        return field;
+    };
+
+    const sharp = ridge();
+    assert.ok(sculptAt(sharp, 'pinch', config) > 0);
+    // The crest stands over two flanks at 0 and two neighbours of its own at
+    // 100, so it is half a crest above the mean of the four and is pushed that
+    // far again; the flank beside it is a quarter below its own mean.
+    assert.equal(heightAt(sharp, 0, 0).toFixed(2), '150.00');
+    assert.equal(heightAt(sharp, GROUND_STEP, 0).toFixed(2), '-25.00');
+    assert.ok(heightAt(sharp, 0, 0) - heightAt(sharp, GROUND_STEP, 0) > 100, 'so the ridge stands further than it did');
+
+    // The same stroke with `Shift` held is the same arithmetic the other way:
+    // every vertex moves by exactly as much, in the opposite direction.
+    const smoothed = ridge();
+    sculptAt(smoothed, 'pinch', { ...config, smooth: true });
+    const bare = ridge();
+    for (let i = 0; i < bare.count; i++) {
+        assert.equal((sharp.height[i] - bare.height[i]).toFixed(3),
+            (bare.height[i] - smoothed.height[i]).toFixed(3), `vertex ${i}`);
+    }
+});
+
+test('a higher sharpen pushes further, and ctrl is nothing to Pinch and sharpen', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'linear', sharpen: 1 };
+    const peak = () => {
+        const field = flatField();
+        field.height[field.stride * Math.floor(field.stride / 2) + Math.floor(field.stride / 2)] = 100;
+        return field;
+    };
+
+    const once  = peak();
+    const twice = peak();
+    sculptAt(once, 'pinch', config);
+    sculptAt(twice, 'pinch', { ...config, sharpen: 2 });
+    assert.ok(Math.max(...twice.height) > Math.max(...once.height), 'twice the figure is twice the push');
+
+    const plain = peak();
+    const held  = peak();
+    sculptAt(plain, 'pinch', config);
+    sculptAt(held, 'pinch', config, [[0, 0]], { invert: true });
+    for (let i = 0; i < plain.count; i++) assert.equal(plain.height[i], held.height[i], `vertex ${i}`);
+});
+
+// --- Smudge ----------------------------------------------------------------------------
+
+/**
+ * A path drawn east, as a drag over the ground comes to.
+ *
+ * It begins at 800 rather than at the middle of the canvas on purpose: the drag
+ * is measured from where the stroke **began**, and a stroke beginning at the
+ * origin cannot tell that apart from a drag measured from the nearest point of
+ * the path, the two being the same arithmetic when the start is nothing.
+ */
+const EAST = [[800, 0], [1200, 0], [1600, 0], [2000, 0], [2400, 0]];
+
+test('Smudge declares nothing of its own, as Smooth does', () => {
+    assert.deepEqual(Object.keys(sculptRanges('smudge')), SCULPT_BRUSH_ROWS);
+    assert.equal(sculptGesture('smudge'), 'brush');
+    assert.deepEqual(sculptPanelRows('smudge').own, {});
+});
+
+test('a stroke says every point it covers in the canvas\'s frame, and a frame it was set down in moves them', () => {
+    const config = { radius: 400, strength: 1, falloff: 'linear' };
+    const stroke = sculptStroke(EAST, config);
+    assert.deepEqual(sculptCanvasPoints(stroke), EAST);
+    assert.equal(sculptCanvasPoints(null), null);
+    assert.equal(sculptCanvasPoints({ kind: 'rect', x: 0, z: 0, width: 10, depth: 10 }), null);
+    assert.equal(sculptCanvasPoints(sculptStroke([], config)), null, 'and a stroke of no points covers none');
+
+    // Set down in a frame, every point is answered where it stands now - the
+    // first of them being what `sculptFirstPoint` already answers.
+    const placed = placeFootprint(stroke);
+    assert.deepEqual(sculptCanvasPoints(placed), EAST, 'a frame nothing has moved stands the stroke where it stood');
+
+    const moved = { ...placed, x: placed.x + 2000, z: placed.z - 500 };
+    const taken = sculptCanvasPoints(moved);
+    assert.deepEqual(taken[0], sculptFirstPoint(moved));
+    assert.deepEqual(taken.map(point => point.map(Math.round)), EAST.map(([x, z]) => [x + 2000, z - 500]));
+
+    // A point that is no point is left out rather than answered in place, and a
+    // stroke whose first point is unreadable still says it begins nowhere.
+    const broken = { ...stroke, points: [['west', 0], [400, 0]] };
+    assert.deepEqual(sculptCanvasPoints(broken), [[400, 0]]);
+    assert.equal(sculptFirstPoint(broken), null);
+});
+
+test('Smudge carries the ground the stroke starts on along the stroke', () => {
+    const config = { radius: 400, strength: 1, falloff: 'linear' };
+    // A ramp climbing 10 units a vertex, so the ground under each point of the
+    // path is a different height and a drag has something to carry.
+    const field = rampField(10);
+    const bare = rampField(10);
+    assert.ok(sculptAt(field, 'smudge', config, EAST) > 0);
+
+    assert.equal(heightAt(bare, 2400, 0).toFixed(2), '300.00', 'the ramp stood 300 at the far end');
+    assert.equal(heightAt(bare, 800, 0).toFixed(2), '100.00', 'and 100 where the stroke was pressed');
+    assert.ok(Math.abs(heightAt(field, 2400, 0) - heightAt(bare, 800, 0)) < 15,
+        `the far end now reads the ground the stroke was pressed on, not its own (${heightAt(field, 2400, 0).toFixed(2)})`);
+    assert.equal(heightAt(field, 800, 0).toFixed(2), heightAt(bare, 800, 0).toFixed(2), 'the press itself does not move');
+    assert.equal(heightAt(field, 5600, 0).toFixed(2), heightAt(bare, 5600, 0).toFixed(2), 'and nothing past the reach does');
+
+    // Half the strength blends half of the carried ground in.
+    const half = rampField(10);
+    sculptAt(half, 'smudge', { ...config, strength: 0.5 }, EAST);
+    const whole = heightAt(field, 2400, 0) - heightAt(bare, 2400, 0);
+    assert.equal(((heightAt(half, 2400, 0) - heightAt(bare, 2400, 0)) * 2).toFixed(1), whole.toFixed(1));
+});
+
+test('Smudge with ctrl held carries the ground ahead of the stroke back along it, and one point is no drag', () => {
+    const config = { radius: 400, strength: 1, falloff: 'linear' };
+    const held = rampField(10);
+    const bare = rampField(10);
+    sculptAt(held, 'smudge', config, EAST, { invert: true });
+    assert.ok(heightAt(held, 2400, 0) > heightAt(bare, 2400, 0),
+        'the far end reads ground from further on, which on a climbing ramp stands higher');
+
+    const one = rampField(10);
+    assert.ok(sculptAt(one, 'smudge', config, [[800, 0]]) > 0, 'the region still reaches ground');
+    for (let i = 0; i < one.count; i++) assert.equal(one.height[i], bare.height[i], `vertex ${i}`);
+});
+
+// --- Noise ------------------------------------------------------------------------------
+
+test('Noise\'s rows are the brush, then its scale, octaves, height and seed', () => {
+    assert.deepEqual(Object.keys(sculptRanges('noise')), [...SCULPT_BRUSH_ROWS, 'scale', 'octaves', 'height', 'seed']);
+    assert.equal(sculptGesture('noise'), 'brush');
+    assert.equal(sculptRanges('noise').scale.low, GROUND_STEP, 'noise finer than the sampling cannot be drawn');
+    assert.equal(sculptRanges('noise').octaves.step, 1, 'and octaves and seeds are counted, not measured');
+    assert.equal(sculptRanges('noise').seed.step, 1);
+});
+
+test('Noise roughens the ground both ways without raising it, and never past its own height', () => {
+    const config = { radius: 4000, strength: 1, falloff: 'linear', scale: 400, octaves: 4, height: 100, seed: 1 };
+    const field = flatField();
+    assert.ok(sculptAt(field, 'noise', config) > 0);
+
+    const moved = [...field.height].filter(height => height !== 0);
+    assert.ok(moved.length > 500, 'the stroke reached a lot of ground');
+    assert.ok(Math.max(...moved) > 10, 'some of it went up');
+    assert.ok(Math.min(...moved) < -10, 'and some of it came down');
+    assert.ok(Math.max(...moved.map(Math.abs)) <= 100.001, 'none of it further than the height says');
+    const mean = moved.reduce((sum, height) => sum + height, 0) / moved.length;
+    assert.ok(Math.abs(mean) < 25, `the ground is left about where it was, not raised (${mean.toFixed(1)})`);
+});
+
+test('the same seed is the same roughening, a different seed is different ground, and ctrl takes out what it put in', () => {
+    const config = { radius: 2000, strength: 1, falloff: 'linear', scale: 400, octaves: 4, height: 100, seed: 1 };
+    const once = flatField();
+    const again = flatField();
+    sculptAt(once, 'noise', config);
+    sculptAt(again, 'noise', config);
+    for (let i = 0; i < once.count; i++) assert.equal(once.height[i], again.height[i], `vertex ${i}`);
+
+    const other = flatField();
+    sculptAt(other, 'noise', { ...config, seed: 2 });
+    let differs = 0;
+    for (let i = 0; i < once.count; i++) if (Math.abs(once.height[i] - other.height[i]) > 1) differs++;
+    assert.ok(differs > 200, `another seed is another noise (${differs} vertices)`);
+
+    const down = flatField();
+    sculptAt(down, 'noise', config, [[0, 0]], { invert: true });
+    for (let i = 0; i < once.count; i++) {
+        assert.equal(down.height[i].toFixed(4), (-once.height[i]).toFixed(4), `vertex ${i}`);
+    }
+});
+
+test('more octaves are more detail on the same ground, and a scale under the sampling reads as the sampling', () => {
+    const config = { radius: 2000, strength: 1, falloff: 'linear', scale: 800, octaves: 1, height: 100, seed: 3 };
+    const plain = flatField();
+    const detailed = flatField();
+    sculptAt(plain, 'noise', config);
+    sculptAt(detailed, 'noise', { ...config, octaves: 8 });
+
+    // The same lattice underneath, so the two agree on where the ground rises;
+    // the octaves above it are what tell them apart.
+    let differs = 0;
+    for (let i = 0; i < plain.count; i++) if (Math.abs(plain.height[i] - detailed.height[i]) > 1) differs++;
+    assert.ok(differs > 200, 'the octaves show');
+
+    const floored = flatField();
+    const sampled = flatField();
+    sculptAt(floored, 'noise', { ...config, scale: 1 });
+    sculptAt(sampled, 'noise', { ...config, scale: GROUND_STEP });
+    for (let i = 0; i < floored.count; i++) assert.equal(floored.height[i], sampled.height[i], `vertex ${i}`);
+});
+
+// --- Thermal erosion ----------------------------------------------------------------------
+
+test('Thermal erosion\'s rows are the brush, the angle a slope rests at and how many passes it takes', () => {
+    assert.deepEqual(Object.keys(sculptRanges('thermal')), [...SCULPT_BRUSH_ROWS, 'repose', 'passes']);
+    assert.equal(sculptGesture('thermal'), 'brush');
+    assert.equal(sculptRanges('thermal').passes.step, 1, 'passes are counted');
+    assert.ok(sculptRanges('thermal').repose.low > 0 && sculptRanges('thermal').repose.high < 90,
+        'and the angle is one a slope can stand at');
+});
+
+test('Thermal erosion slumps a slope steeper than its angle of repose and leaves a gentler one alone', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'linear', repose: 34, passes: 1 };
+    // A wall: the east half of the canvas 1000 units above the west half, which
+    // is far steeper than anything rests at over one 80 unit sample.
+    const wall = () => {
+        const field = flatField();
+        for (let i = 0; i < field.count; i++) {
+            if (fieldX(field, i) - field.originX > 0) field.height[i] = 1000;
+        }
+        return field;
+    };
+
+    const slumped = wall();
+    const bare = wall();
+    assert.ok(sculptAt(slumped, 'thermal', config) > 0);
+    assert.ok(heightAt(slumped, GROUND_STEP, 0) < heightAt(bare, GROUND_STEP, 0), 'the top of the wall came down');
+    assert.ok(heightAt(slumped, 0, 0) > heightAt(bare, 0, 0), 'and the foot of it came up');
+
+    // Whatever leaves a vertex lands on another, so the ground is moved and
+    // never made or lost.
+    const was = [...bare.height].reduce((sum, height) => sum + height, 0);
+    const now = [...slumped.height].reduce((sum, height) => sum + height, 0);
+    assert.ok(Math.abs(now - was) < Math.abs(was) * 1e-4, `the ground is conserved (${(now - was).toFixed(2)})`);
+
+    // A slope the angle allows is left where it is: 10 units over an 80 unit
+    // sample is about 7 degrees, and sand rests at 34.
+    const gentle = rampField(10);
+    const untouched = rampField(10);
+    sculptAt(gentle, 'thermal', config);
+    for (let i = 0; i < gentle.count; i++) assert.equal(gentle.height[i], untouched.height[i], `vertex ${i}`);
+});
+
+/**
+ * What one pass moves is **half** the steepest excess, not the whole of it and
+ * not the sum of every steep side: the vertex it leaves falls by as much as the
+ * vertex it lands on rises, so the drop between the two closes by twice what
+ * moved, and a pair that shed the whole excess would swap places.
+ *
+ * Both halves of that are measured here, because each fails in a way the other
+ * does not catch. A wall has one steep side, so the whole-excess defect shows in
+ * the drop it comes to rest at; a spike has four, so the sum-of-every-side
+ * defect shows in a spike that ends up a hollow.
+ *
+ * What is shed is shared out among the steep sides rather than given to each of
+ * them, which is why a spike takes several passes to rest while a wall takes
+ * one: a quarter of half the excess down each of four sides closes a quarter of
+ * what one side needed. That is the figure `PASSES` is there to spend.
+ */
+test('one pass brings a pair to rest at the angle, and a spike sheds on every side without inverting', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'linear', repose: 34, passes: 1 };
+    const rest = Math.tan(34 * Math.PI / 180) * GROUND_STEP;
+
+    const wall = flatField();
+    for (let i = 0; i < wall.count; i++) {
+        if (fieldX(wall, i) - wall.originX > 0) wall.height[i] = 1000;
+    }
+    sculptAt(wall, 'thermal', config);
+    assert.equal((heightAt(wall, GROUND_STEP, 0) - heightAt(wall, 0, 0)).toFixed(2), rest.toFixed(2),
+        'the pair rests at exactly the drop the angle allows');
+
+    const spiked = passes => {
+        const field = flatField();
+        const peak = field.stride * Math.floor(field.stride / 2) + Math.floor(field.stride / 2);
+        field.height[peak] = 1000;
+        sculptAt(field, 'thermal', { ...config, passes });
+        return { field, peak };
+    };
+
+    const once = spiked(1);
+    assert.ok(once.field.height[once.peak] < 1000, 'the spike has shed');
+    assert.ok(once.field.height[once.peak] > once.field.height[once.peak + 1],
+        'and is still a spike rather than the hollow shedding every side at once would leave');
+    for (const beside of [once.peak - 1, once.peak + 1, once.peak - once.field.stride, once.peak + once.field.stride]) {
+        assert.equal(once.field.height[beside].toFixed(2), once.field.height[once.peak + 1].toFixed(2),
+            'every side took the same share of it');
+    }
+
+    // What is shed is shared among the four sides, so a spike comes to rest over
+    // several passes where a wall rests in one.
+    const stood = once.field.height[once.peak] - once.field.height[once.peak + 1];
+    const many = spiked(20);
+    const settled = many.field.height[many.peak] - many.field.height[many.peak + 1];
+    assert.ok(settled < stood, `twenty passes rest it further (${settled.toFixed(2)} under ${stood.toFixed(2)})`);
+    assert.ok(settled > rest * 0.9, 'and never past the angle, which is where the slumping stops');
+});
+
+test('more passes carry the slumping further down the slope, and ctrl is nothing to it', () => {
+    const config = { radius: 4000, strength: 1, falloff: 'linear', repose: 34, passes: 1 };
+    const wall = () => {
+        const field = flatField();
+        for (let i = 0; i < field.count; i++) {
+            if (fieldX(field, i) - field.originX > 0) field.height[i] = 1000;
+        }
+        return field;
+    };
+
+    const once = wall();
+    const several = wall();
+    sculptAt(once, 'thermal', config);
+    sculptAt(several, 'thermal', { ...config, passes: 8 });
+    const bare = wall();
+    const reach = field => {
+        let far = 0;
+        for (let x = GROUND_STEP; x < 3000; x += GROUND_STEP) {
+            if (Math.abs(heightAt(field, -x, 0) - heightAt(bare, -x, 0)) > 0.5) far = x;
+        }
+        return far;
+    };
+    assert.ok(reach(several) > reach(once), `eight passes reach further down the slope (${reach(several)} over ${reach(once)})`);
+
+    // A steeper angle of repose holds more of the wall up.
+    const steep = wall();
+    sculptAt(steep, 'thermal', { ...config, repose: 60 });
+    assert.ok(heightAt(steep, GROUND_STEP, 0) > heightAt(once, GROUND_STEP, 0), 'a steeper rest sheds less');
+
+    const plain = wall();
+    const held = wall();
+    sculptAt(plain, 'thermal', config);
+    sculptAt(held, 'thermal', config, [[0, 0]], { invert: true });
+    for (let i = 0; i < plain.count; i++) assert.equal(plain.height[i], held.height[i], `vertex ${i}`);
+});
+
 test('a tool said to be built before its pass is written lays a stroke that moves nothing', () => {
     const config = { radius: 800, strength: 1, falloff: 'smooth', height: 300 };
     const stroke = { type: SCULPT_TYPE, tool: 'dunes', config, footprint: sculptStroke([[0, 0]], config) };
@@ -789,11 +1273,12 @@ test('the panel leads with the tools as cards, then the brush, then the tool\'s 
     assert.deepEqual(dock.actions, [], 'and nothing is in hand to settle');
 
     assert.deepEqual(dock.sections.map(section => section.id),
-        [sculptSection('shape'), SCULPT_BRUSH_SECTION, SCULPT_TOOL_SECTION]);
-    const [cards, brush, own] = dock.sections;
+        [sculptSection('shape'), sculptSection('weather'), SCULPT_BRUSH_SECTION, SCULPT_TOOL_SECTION]);
+    const [cards, , brush, own] = dock.sections;
     assert.equal(cards.folds, true);
     assert.equal(cards.open, true);
-    assert.deepEqual(cards.shapes.flatMap(row => row.tools.map(tool => tool.id)), ['raise', 'smooth', 'flatten']);
+    assert.deepEqual(cards.shapes.flatMap(row => row.tools.map(tool => tool.id)),
+        ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge']);
     assert.equal(cards.shapes[0].tools[0].live, true, 'the chosen tool lit');
     assert.equal(cards.shapes[0].tools[0].art, 'assets/builder/sculpt-raise.svg');
 
@@ -1171,4 +1656,59 @@ test('a stroke\'s figures are held to the bounds its tool declares when the file
     assert.equal(config.radius, SCULPT_BRUSH.radius.high);
     assert.equal(config.strength, 1);
     assert.equal(config.height, sculptTool('raise').ranges.height.low);
+});
+
+/**
+ * A tool built later brings its own rows, and nothing in the file reader was
+ * told about them: it reads `sculptRanges(tool)` for whichever tool the stroke
+ * names, so the bounds a tool declares are the bounds its figures are held to
+ * when a world is read back. This is the check that the two stay tied together
+ * - a tool whose rows were declared and never reached here would have its
+ * figures dropped or taken whole, and neither shows until a world is opened.
+ */
+test('a tool\'s own rows are read back and held to its own bounds, whatever tool it is', () => {
+    const asked = [
+        ['terrace', { bench: 500, sharpness: 9 },            { bench: 500, sharpness: 1 }],
+        ['pinch',   { sharpen: 99 },                         { sharpen: sculptTool('pinch').ranges.sharpen.high }],
+        ['noise',   { scale: 1, octaves: 6, height: 5000, seed: 77 },
+            { scale: GROUND_STEP, octaves: 6, height: sculptTool('noise').ranges.height.high, seed: 77 }],
+        ['thermal', { repose: 0, passes: 12 },               { repose: sculptTool('thermal').ranges.repose.low, passes: 12 }]
+    ];
+    for (const [tool, config, wanted] of asked) {
+        const read = readEnvironmentDocument(JSON.stringify({
+            format: ENVIRONMENT_FORMAT, version: ENVIRONMENT_VERSION, name: 'Sample Valley', base: 'blank-canvas',
+            elements: [],
+            placements: [{ type: SCULPT_TYPE, tool, config, footprint: sculptStroke([[0, 0], [400, 0]], { radius: 400 }) }]
+        }));
+        assert.equal(read.ok, true, `${tool}: ${read.problems.join('; ')}`);
+        const back = read.world.placements[0];
+        assert.equal(back.tool, tool);
+        for (const [name, value] of Object.entries(wanted)) {
+            assert.equal(back.config[name], value, `${tool}'s ${name}`);
+        }
+        // And what the stroke did not write is filled in from the declaration
+        // the moment a pass reads it, so every tool's rows are whole.
+        const filled = sculptConfig(back);
+        for (const name of [...SCULPT_BRUSH_ROWS, ...Object.keys(sculptTool(tool).ranges)]) {
+            assert.ok(name in filled, `${tool} is configured through ${name}`);
+        }
+    }
+
+    // Smudge declares nothing of its own, so a figure another tool declares -
+    // Raise and lower's `height`, say - is no row of its. The file carries it
+    // through untouched, as it carries anything it does not recognise, and it
+    // reaches nothing: a stroke's configuration is the rows its own tool names.
+    const stray = readEnvironmentDocument(JSON.stringify({
+        format: ENVIRONMENT_FORMAT, version: ENVIRONMENT_VERSION, name: 'Sample Valley', base: 'blank-canvas',
+        elements: [],
+        placements: [{
+            type: SCULPT_TYPE, tool: 'smudge', config: { radius: 800, height: 99999 },
+            footprint: sculptStroke([[0, 0], [400, 0]], { radius: 800 })
+        }]
+    }));
+    assert.equal(stray.ok, true, stray.problems.join('; '));
+    assert.equal(stray.world.placements[0].config.height, 99999, 'the file keeps what it does not recognise');
+    assert.deepEqual(Object.keys(sculptConfig(stray.world.placements[0])).sort(),
+        [...SCULPT_BRUSH_ROWS, 'invert', 'smooth'].sort(),
+        'and the stroke is configured through Smudge\'s own rows, which are the brush and nothing else');
 });

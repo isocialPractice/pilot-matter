@@ -24,6 +24,7 @@
 
 import { scalar, choice, resolveConfig, fieldX, fieldZ, sampleHeight, wrapOffset, DEFAULT_SIZE, DEFAULT_SEGMENTS } from './elements.js';
 import { footprintSampler, isFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
+import { fbm } from '../terrain-math.js';
 
 /** The type a sculpt stroke is placed as. Not in the registry, and never applied as an element. */
 export const SCULPT_TYPE = 'sculpt';
@@ -181,8 +182,36 @@ export const SCULPT_TOOLS = Object.freeze([
         })
     },
     { id: 'slope',     label: 'SLOPE',           group: 'shape',   gesture: 'line'   },
-    { id: 'terrace',   label: 'TERRACE',         group: 'shape',   gesture: 'brush'  },
-    { id: 'pinch',     label: 'PINCH AND SHARPEN', group: 'shape', gesture: 'brush'  },
+    {
+        id: 'terrace', label: 'TERRACE', group: 'shape', gesture: 'brush',
+        ranges: Object.freeze({
+            // How tall one bench is, in world units. Raise and lower's own
+            // bounds, because the two figures are the same kind of thing - a
+            // distance the ground moves vertically - so a figure that can be
+            // typed into one can be typed into the other.
+            bench: Object.freeze(scalar(10, 2000, 200, { slider: true })),
+            // Soft contours at nothing and cut steps at the whole of it, which
+            // is the share of a bench the ground is left to climb across. See
+            // `terraceGround` for what the two ends come to.
+            sharpness: Object.freeze(scalar(0, 1, 0.6, { percent: true }))
+        })
+    },
+    {
+        id: 'pinch', label: 'PINCH AND SHARPEN', group: 'shape', gesture: 'brush',
+        ranges: Object.freeze({
+            // How far past its neighbours a vertex is pushed, as a multiple of
+            // how far it already stands from them: at 1 a crest doubles its
+            // stand over the ground either side of it, and the figure goes
+            // above 1 because that is the whole point of the tool - a crag no
+            // amount of smoothing run backwards at a strength would reach.
+            sharpen: Object.freeze(scalar(0.1, 4, 1, { slider: true }))
+        })
+    },
+    // Smudge declares nothing of its own, as Smooth does, and for the same
+    // reason: what it does is carry the ground under the stroke's first point
+    // along the stroke, and the path, the brush's reach and the strength the
+    // carried ground is blended in at already say all of that. A figure for how
+    // far the drag persists would be a second spelling of the path's length.
     { id: 'smudge',    label: 'SMUDGE',          group: 'shape',   gesture: 'brush'  },
     { id: 'dig',       label: 'DIG',             group: 'carve',   gesture: 'region' },
     { id: 'canyon',    label: 'CANYON',          group: 'carve',   gesture: 'path'   },
@@ -190,8 +219,44 @@ export const SCULPT_TOOLS = Object.freeze([
     { id: 'cliff',     label: 'CLIFF',           group: 'carve',   gesture: 'line'   },
     { id: 'river-bed', label: 'RIVER BED',       group: 'carve',   gesture: 'path'   },
     { id: 'crater',    label: 'CRATER',          group: 'carve',   gesture: 'click'  },
-    { id: 'noise',     label: 'NOISE',           group: 'weather', gesture: 'brush'  },
-    { id: 'thermal',   label: 'THERMAL EROSION', group: 'weather', gesture: 'brush'  },
+    {
+        id: 'noise', label: 'NOISE', group: 'weather', gesture: 'brush',
+        ranges: Object.freeze({
+            // How wide the noise's largest feature is, in world units. Floored
+            // at one sample of the ground, under which the lattice is finer
+            // than the field can draw and the roughening reads as dirt on the
+            // vertices rather than as weathering; ceilinged at the brush's own,
+            // past which one stroke is less than a cell of it.
+            scale: Object.freeze(scalar(GROUND_STEP, 4000, 400, { slider: true })),
+            // How many octaves are summed. Each halves the amplitude and
+            // raises the frequency, so the first says where the ground rises
+            // and the last says how gritty it is up close.
+            octaves: Object.freeze({ ...scalar(1, 8, 4), step: 1 }),
+            // How far the ground moves at the loudest point of the noise, up or
+            // down - the noise is centred, so a stroke adds no height to the
+            // ground on average and leaves what it passes over where it was.
+            height: Object.freeze(scalar(1, 600, 60, { slider: true })),
+            // Which noise. The same seed over the same ground is the same
+            // roughening, which is what lets a stroke be read back out of a
+            // file and drawn again exactly as it was.
+            seed: Object.freeze({ ...scalar(0, 9999, 1), step: 1 })
+        })
+    },
+    {
+        id: 'thermal', label: 'THERMAL EROSION', group: 'weather', gesture: 'brush',
+        ranges: Object.freeze({
+            // The angle a loose slope comes to rest at, in degrees: dry sand
+            // rests at about 34 and scree at about 37, and the bounds take in
+            // the near-flat ground a dry lake bed settles to and the slope only
+            // rock holds.
+            repose: Object.freeze(scalar(5, 60, 34, { slider: true })),
+            // How many times the slumping is run. One pass moves material off
+            // every slope past the angle; the ground it lands on may then be
+            // past it in turn, so a slope several vertices long needs a pass
+            // for each of them to come to rest the whole way down.
+            passes: Object.freeze({ ...scalar(1, 20, 5), step: 1 })
+        })
+    },
     { id: 'hydraulic', label: 'HYDRAULIC EROSION', group: 'weather', gesture: 'region' },
     { id: 'dunes',     label: 'DUNES',           group: 'weather', gesture: 'region' },
     { id: 'hills',     label: 'HILLS',           group: 'region',  gesture: 'region' },
@@ -239,7 +304,9 @@ export const FLATTEN_TOOL = 'flatten';
  * it work, exactly as a palette tool joins `BUILT_TOOLS`, so the flyout and
  * the dock never offer a card that does nothing.
  */
-export const BUILT_SCULPT_TOOLS = Object.freeze(['raise', 'smooth', 'flatten']);
+export const BUILT_SCULPT_TOOLS = Object.freeze([
+    'raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal'
+]);
 
 export const SCULPT_TOOL_IDS = Object.freeze(SCULPT_TOOLS.map(tool => tool.id));
 
@@ -415,9 +482,32 @@ export function sculptPoints(footprint) {
  */
 export function sculptFirstPoint(footprint) {
     const points = sculptPoints(footprint);
-    const first = points?.[0];
-    if (!Array.isArray(first) || !Number.isFinite(first[0]) || !Number.isFinite(first[1])) return null;
-    return footprint?.kind === 'placed' ? framePoint(footprint, first) : [first[0], first[1]];
+    return points == null ? null : canvasPoint(footprint, points[0]);
+}
+
+/**
+ * Every point of a stroke in the canvas's frame, for a tool that has to read
+ * the path itself rather than only where it began - Smudge, which carries the
+ * ground along it. Null for a footprint carrying no stroke, and for one whose
+ * points are all unreadable.
+ *
+ * A point that is no point is left out rather than answered as null in place,
+ * so a caller walks a path of points and never a path with holes in it. The
+ * first point is still `sculptFirstPoint`'s, which keeps its own guard: a
+ * stroke whose first point is unreadable says it begins nowhere rather than
+ * saying it begins at its second point.
+ */
+export function sculptCanvasPoints(footprint) {
+    const points = sculptPoints(footprint);
+    if (points == null) return null;
+    const taken = points.map(point => canvasPoint(footprint, point)).filter(point => point != null);
+    return taken.length > 0 ? taken : null;
+}
+
+/** One of a stroke's points taken out of whatever frame it was set down in, or null for a point that is no point. */
+function canvasPoint(footprint, point) {
+    if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
+    return footprint?.kind === 'placed' ? framePoint(footprint, point) : [point[0], point[1]];
 }
 
 // --- What a stroke does to the ground ---------------------------------------------
@@ -539,8 +629,45 @@ const SCULPT_PASSES = Object.freeze({
     // card: one arithmetic, so a ridge taken out by the tool and a ridge taken
     // out by the modifier come out the same shape.
     smooth: (field, weights, config) => smoothGround(field, weights, config.strength),
-    flatten: flattenGround
+    flatten: flattenGround,
+    terrace: terraceGround,
+    pinch: pinchGround,
+    smudge: smudgeGround,
+    noise: noiseGround,
+    thermal: thermalGround
 });
+
+/**
+ * The strength a pass applies, held to the nothing-to-one the row allows. Read
+ * through one function rather than clamped in each pass, so a tool cannot
+ * quietly take a strength of 2 by reading the figure itself.
+ */
+function heldStrength(strength) {
+    return Math.min(Math.max(Number(strength) || 0, 0), 1);
+}
+
+/**
+ * The four vertices beside one, written into `into` and counted back: west,
+ * east, north and south.
+ *
+ * A vertex on the field's own edge is answered with the three or two it has
+ * rather than being wrapped round to the opposite edge. The field is one tile
+ * of the endless world and its two edges are a tile apart in it, not beside
+ * each other, so wrapping would read the ground a whole canvas away as though
+ * it were next door. The tile beside it holds the vertices this one is missing,
+ * and the cost of leaving them out is that the outermost row of a field is
+ * weighed against a neighbour fewer - which is what the smoothing has always
+ * done, and is a vertex at the edge of a 16,000 unit canvas.
+ */
+function neighboursInto(into, index, stride, count) {
+    let found = 0;
+    const column = index % stride;
+    if (column > 0)                 into[found++] = index - 1;
+    if (column < stride - 1)        into[found++] = index + 1;
+    if (index >= stride)            into[found++] = index - stride;
+    if (index + stride < count)     into[found++] = index + stride;
+    return found;
+}
 
 /**
  * Raise and lower: the ground lifted by the tool's height at the middle of the
@@ -575,23 +702,19 @@ function raiseGround(field, weights, config) {
  * to west.
  */
 function smoothGround(field, weights, strength) {
-    const held = Math.min(Math.max(Number(strength) || 0, 0), 1);
+    const held = heldStrength(strength);
     if (held <= 0) return;
 
     const was = Float32Array.from(field.height);
-    const stride = field.stride;
+    const beside = new Int32Array(4);
     for (let i = 0; i < field.count; i++) {
         const weight = weights[i];
         if (weight <= 0) continue;
 
-        const column = i % stride;
-        let total = 0;
-        let count = 0;
-        if (column > 0)            { total += was[i - 1]; count++; }
-        if (column < stride - 1)   { total += was[i + 1]; count++; }
-        if (i >= stride)           { total += was[i - stride]; count++; }
-        if (i + stride < field.count) { total += was[i + stride]; count++; }
+        const count = neighboursInto(beside, i, field.stride, field.count);
         if (count === 0) continue;
+        let total = 0;
+        for (let n = 0; n < count; n++) total += was[beside[n]];
 
         field.height[i] = was[i] + (total / count - was[i]) * held * weight;
     }
@@ -618,12 +741,352 @@ function smoothGround(field, weights, strength) {
  * a modifier's.
  */
 function flattenGround(field, weights, config, placement) {
-    const held = Math.min(Math.max(Number(config.strength) || 0, 0), 1);
+    const held = heldStrength(config.strength);
     if (held <= 0) return;
 
     const level = flattenLevel(field, placement);
     for (let i = 0; i < field.count; i++) {
         const weight = weights[i];
         if (weight > 0) field.height[i] += (level - field.height[i]) * held * weight;
+    }
+}
+
+/**
+ * The narrowest a terrace's riser is allowed to be, as a share of a bench: the
+ * sharpness at the whole of its range would ask for a riser of nothing at all,
+ * which is a division by zero and then a ground of NaN.
+ *
+ * Small enough that the ground climbs it inside one sample at any bench this
+ * tool allows - a thousandth of even the 2000 unit bench is 2 units, against a
+ * sampling of 80 - so the last step of the row reads as the cut step it says it
+ * is rather than as a riser a vertex could land halfway up.
+ */
+const TERRACE_RISER_FLOOR = 0.001;
+
+/**
+ * Terrace: the ground under the brush stepped into level benches of a set
+ * height, its sharpness running from soft contours to cut steps.
+ *
+ * A bench is a band of height `bench` units tall, and a vertex sits somewhere
+ * across the band it falls in - `t`, from nothing at the band's floor to the
+ * whole of it at the next floor up. What the sharpness buys is how much of that
+ * band the ground is left to climb across: the **riser**, the whole band at
+ * nothing and `TERRACE_RISER_FLOOR` of it at the whole of the row, centred so
+ * the bench's own level is held either side of it.
+ *
+ * So the two ends of the row are the two landscapes the item asks for, and the
+ * arithmetic between them is one easing rather than a switch:
+ *
+ *   - **At nothing** the riser is the whole bench and `t` is eased across it by
+ *     the same smoothstep the ground is shaped by everywhere else. The vertices
+ *     at a floor and at a crest stay exactly where they were and the ones
+ *     between them are drawn toward the nearer of the two, which reads as the
+ *     soft contour line of a hillside rather than as a step.
+ *   - **At the whole of it** the riser is a thousandth of the bench at the
+ *     middle of it, so every vertex in the lower half drops to the floor and
+ *     every vertex in the upper half climbs to the next one: a cut step, with
+ *     the ground either side of it dead level.
+ *
+ * Read vertex by vertex off the ground as it stands, as Flatten is, so a second
+ * pass over benched ground moves almost nothing and a pass at half strength
+ * takes the ground half of the way onto its bench.
+ *
+ * `invert` is nothing here, as it is to Flatten. The opposite of stepping
+ * ground into level benches is not another way of stepping it - it is leaving
+ * it alone, or smoothing it, which is what `Shift` already reaches from this
+ * tool as it does from every other.
+ */
+function terraceGround(field, weights, config) {
+    const held  = heldStrength(config.strength);
+    // The bench cannot be nothing, and there is no guard here saying so: a
+    // stroke's figures are resolved against the row's own bounds before they
+    // reach a pass - `sculptConfig` - and the row's lowest is 10 units, so a
+    // bench of 0 asked for by a file or by a panel arrives as 10. A guard would
+    // be arithmetic that never runs, which is what the floor `sculptRings` used
+    // to carry was, and it went for the same reason.
+    const bench = Number(config.bench) || 0;
+    if (held <= 0) return;
+
+    const riser = Math.max(1 - Math.min(Math.max(Number(config.sharpness) || 0, 0), 1), TERRACE_RISER_FLOOR);
+    const foot  = (1 - riser) / 2;
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const was   = field.height[i];
+        const floor = Math.floor(was / bench);
+        const climb = Math.min(Math.max((was / bench - floor - foot) / riser, 0), 1);
+        const onto  = (floor + climb * climb * (3 - 2 * climb)) * bench;
+        field.height[i] = was + (onto - was) * held * weight;
+    }
+}
+
+/**
+ * Pinch and sharpen: the ground drawn toward whatever it stands on and pushed
+ * further from whatever it stands over, which narrows a ridge and sharpens the
+ * peaks the brush passes over.
+ *
+ * It is `smoothGround` run the other way, and that is the whole of it: a vertex
+ * standing above the mean of its four neighbours is pushed further above it, and
+ * one standing below is pushed further below. On a heightfield that *is* the
+ * pinch - the slopes either side of a crest steepen, so the crest narrows and
+ * the ground on both flanks moves toward the line it runs along - and it is the
+ * sharpen in the same stroke, since a peak is a vertex standing over all four of
+ * its neighbours at once and so is moved by the most of anything.
+ *
+ * `sharpen` goes above 1, which is what makes a crag rather than a slightly less
+ * smooth hill: at 1 a crest doubles its stand over the ground either side of it,
+ * and at the top of the row it quadruples it.
+ *
+ * The heights are read from a copy, for the reason `smoothGround` reads from
+ * one: a pass that sharpened against ground it had already sharpened would
+ * answer differently depending on which corner of the field it started from.
+ *
+ * `invert` is nothing here. Pulling a vertex toward its neighbours is what
+ * `Shift` reaches from every tool in the group, and pulling it *past* them -
+ * which is what this arithmetic run backwards at a `sharpen` above 1 comes to -
+ * puts a hollow where the peak was and a peak where the hollow was. That is not
+ * the tool the other way; it is the tool breaking.
+ */
+function pinchGround(field, weights, config) {
+    const amount = heldStrength(config.strength) * Math.max(Number(config.sharpen) || 0, 0);
+    if (amount <= 0) return;
+
+    const was = Float32Array.from(field.height);
+    const beside = new Int32Array(4);
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const count = neighboursInto(beside, i, field.stride, field.count);
+        if (count === 0) continue;
+        let total = 0;
+        for (let n = 0; n < count; n++) total += was[beside[n]];
+
+        field.height[i] = was[i] + (was[i] - total / count) * amount * weight;
+    }
+}
+
+/**
+ * Smudge: the ground the stroke starts on dragged along the stroke, as a paint
+ * program's smudge drags the colour it was pressed on.
+ *
+ * Every vertex the stroke reaches reads the ground from a point put back by how
+ * far along the path that vertex lies: the nearest point of the path, less the
+ * point the path began at. So a vertex at the press reads itself and does not
+ * move, and a vertex at the far end of the stroke reads the ground that was
+ * under the press - which is the drag, and the reason the tool needs the path
+ * rather than only the region the path swept.
+ *
+ * The ground is read from a copy of the heights, through the same bilinear
+ * sampling Flatten reads its level with, so the drag carries the ground as it
+ * stood rather than ground it has already dragged, and carries it from between
+ * the vertices rather than from the nearest one.
+ *
+ * Read at the repeat of the canvas each point falls on, as the region is: a
+ * stroke carried over a seam has points past the canvas's edge, which the field
+ * has no ground at, and the region is still weighed there one repeat over.
+ *
+ * `invert` drags the other way - every vertex reads the ground from a point put
+ * *forward* by how far along the path it lies, so the ground ahead of the stroke
+ * is carried back along it rather than the ground behind it carried on. One
+ * gesture, either direction, which is what `Ctrl` promises on every tool that
+ * has an other way.
+ *
+ * A stroke of one point is no drag at all, and is left alone rather than being
+ * blended with itself.
+ */
+function smudgeGround(field, weights, config, placement) {
+    const held = heldStrength(config.strength);
+    const path = sculptCanvasPoints(placement?.footprint);
+    if (held <= 0 || path == null || path.length < 2) return;
+
+    const was  = Float32Array.from(field.height);
+    const from = { ...field, height: was };
+    const way  = config.invert ? -1 : 1;
+    const [startX, startZ] = path[0];
+
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const x = fieldX(field, i) - field.originX;
+        const z = fieldZ(field, i) - field.originZ;
+        const near = nearestOnPath(path, x, z, field.size);
+        if (near == null) continue;
+
+        // How far along the stroke this vertex lies, which is how far back the
+        // ground it reads for is: the nearest point of the path, less the point
+        // the path began at.
+        const alongX = wrapOffset(near[0] - startX, field.size) * way;
+        const alongZ = wrapOffset(near[1] - startZ, field.size) * way;
+        const readX  = wrapOffset(x - alongX, field.size);
+        const readZ  = wrapOffset(z - alongZ, field.size);
+
+        const dragged = sampleHeight(from, readX + field.originX, readZ + field.originZ);
+        field.height[i] = was[i] + (dragged - was[i]) * held * weight;
+    }
+}
+
+/**
+ * The point of a path nearest a point of the canvas, measured across the
+ * canvas's own wrap so a stroke and a vertex either side of a seam are read as
+ * the neighbours they are. Null for an empty path.
+ *
+ * The nearest **point** rather than the nearest place on the segment between
+ * two of them, because the path is already walked at `sculptSpacing` - a sample
+ * of the ground at its closest - so the segment between two points is shorter
+ * than the distance between two vertices and there is nothing in it to find.
+ */
+function nearestOnPath(path, x, z, wrap = 0) {
+    let best = null;
+    let nearest = Infinity;
+    for (const point of path) {
+        const dx = wrapOffset(point[0] - x, wrap);
+        const dz = wrapOffset(point[1] - z, wrap);
+        const span = dx * dx + dz * dz;
+        if (span < nearest) {
+            nearest = span;
+            best = point;
+        }
+    }
+    return best;
+}
+
+/**
+ * How far one seed moves the noise's lattice, along each axis. Two different
+ * figures rather than one, so the seeds walk a diagonal of the lattice rather
+ * than its leading diagonal, where every seed would read the ground from a
+ * point it shares an x and a z with.
+ *
+ * Added after the coordinates are divided by the scale rather than before, so a
+ * seed moves the lattice by the same number of cells whatever the scale is: a
+ * stride in world units would be a hundred cells at one scale and a tenth of a
+ * cell at another, and two seeds that landed inside one cell would be the same
+ * noise under different numbers.
+ */
+const NOISE_SEED_STRIDE_X = 97.3;
+const NOISE_SEED_STRIDE_Z = 131.7;
+
+/**
+ * Noise: the ground roughened with fractal noise, for ground that reads as
+ * weathered rather than smoothed.
+ *
+ * The same fractal Brownian motion the whole procedural world is shaped from -
+ * `fbm` in `js/terrain-math.js` - so a stroke roughens ground with the grain the
+ * ground already has rather than with a second kind of noise laid over the
+ * first. Its octaves are the tool's own row: one says where the ground rises and
+ * falls, and eight says that and how gritty it is up close.
+ *
+ * The noise is **centred** on nothing - `fbm` answers between nothing and one,
+ * and what is added is that less a half, doubled - so a stroke moves as much
+ * ground down as up and leaves the mean height of what it passes over where it
+ * was. A roughening that only ever added would raise a hill every time the brush
+ * was dragged over it, which is Raise and lower with a texture.
+ *
+ * Read in the canvas's frame, as the region is, so the same stroke roughens the
+ * same ground on every tile of the endless world. `invert` flips the noise, so
+ * the same stroke drawn with `Ctrl` held takes out exactly what it put in -
+ * which is the one thing that makes a seed worth carrying.
+ */
+function noiseGround(field, weights, config) {
+    const reach = (Number(config.height) || 0) * heldStrength(config.strength) * (config.invert ? -1 : 1);
+    if (reach === 0) return;
+
+    // Floored at one sample of the ground by the row's own lowest rather than
+    // here, as Terrace's bench is: `sculptConfig` resolves a stroke's figures
+    // against the row before any pass reads them, so a `max` on this line
+    // would be a term that never reached the answer.
+    const scale   = Number(config.scale) || GROUND_STEP;
+    const octaves = Math.max(Math.round(Number(config.octaves) || 0), 1);
+    const seed    = Number(config.seed) || 0;
+    const shiftX  = seed * NOISE_SEED_STRIDE_X;
+    const shiftZ  = seed * NOISE_SEED_STRIDE_Z;
+
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const x = (fieldX(field, i) - field.originX) / scale + shiftX;
+        const z = (fieldZ(field, i) - field.originZ) / scale + shiftZ;
+        field.height[i] += (fbm(x, z, octaves) - 0.5) * 2 * reach * weight;
+    }
+}
+
+/**
+ * Thermal erosion: every slope under the brush steeper than the angle of repose
+ * slumped, the ground moving downhill until it rests, over a set number of
+ * passes.
+ *
+ * One pass reads the drop from each vertex to its four neighbours. Where a drop
+ * is steeper than the angle allows - `tan(repose)` over one sample of the ground
+ * - the excess is what the slope cannot hold, and **half** of it is moved, since
+ * the vertex it leaves falls by as much as the vertex it lands on rises and the
+ * drop between the two therefore closes by twice what moved. What is shed is
+ * half the steepest excess, shared out among the downhill neighbours in
+ * proportion to theirs, which is what keeps a vertex with three steep sides from
+ * draining three times over.
+ *
+ * Ground that leaves a vertex **lands where it falls**, inside the brush or just
+ * outside it. That is the one thing in the group that writes a vertex the region
+ * does not reach, and it is deliberate: material is conserved, so a slope at the
+ * edge of the brush sheds onto the ground below the edge, which is where it
+ * would go. A pass that refused to write outside the region would leave the
+ * brush's own rim standing as a wall of the tool's making.
+ *
+ * The passes are run one after another off the ground the last one left, which
+ * is the whole reason there is a figure for them: a slope several vertices long
+ * comes to rest one vertex at a time, as the material shed at the top arrives
+ * part of the way down and is itself past the angle.
+ *
+ * `invert` is nothing here. Ground slumping downhill has no other direction to
+ * go, and a pass that carried it back uphill would be a tool for building a
+ * slope steeper than it can hold rather than this one run backwards.
+ */
+function thermalGround(field, weights, config) {
+    const held = heldStrength(config.strength);
+    const passes = Math.max(Math.round(Number(config.passes) || 0), 1);
+    if (held <= 0) return;
+
+    // The drop between two neighbouring vertices a slope at the angle of repose
+    // comes to: the tangent of the angle over the distance between them.
+    const degrees = Math.min(Math.max(Number(config.repose) || 0, 0), 89);
+    const rest = Math.tan(degrees * Math.PI / 180) * field.step;
+
+    const beside = new Int32Array(4);
+    const excess = new Float64Array(4);
+    for (let pass = 0; pass < passes; pass++) {
+        // What the pass decides to move, gathered before any of it is applied,
+        // which is what makes a pass read the ground as it stood: a vertex that
+        // has already shed is not yet any lower when its neighbour is weighed.
+        const moved = new Float64Array(field.count);
+
+        for (let i = 0; i < field.count; i++) {
+            const weight = weights[i];
+            if (weight <= 0) continue;
+
+            const count = neighboursInto(beside, i, field.stride, field.count);
+            let total = 0;
+            let steepest = 0;
+            for (let n = 0; n < count; n++) {
+                const over = field.height[i] - field.height[beside[n]] - rest;
+                excess[n] = over > 0 ? over : 0;
+                total += excess[n];
+                if (excess[n] > steepest) steepest = excess[n];
+            }
+            if (total <= 0) continue;
+
+            const shed = steepest / 2 * held * weight;
+            for (let n = 0; n < count; n++) {
+                if (excess[n] <= 0) continue;
+                const share = shed * (excess[n] / total);
+                moved[i] -= share;
+                moved[beside[n]] += share;
+            }
+        }
+
+        for (let i = 0; i < field.count; i++) {
+            if (moved[i] !== 0) field.height[i] += moved[i];
+        }
     }
 }

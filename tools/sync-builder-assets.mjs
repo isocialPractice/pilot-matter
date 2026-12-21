@@ -107,6 +107,11 @@ export const BUILDER_DRAWN = Object.freeze([
     'sculpt-raise.svg',
     'sculpt-smooth.svg',
     'sculpt-flatten.svg',
+    'sculpt-terrace.svg',
+    'sculpt-pinch.svg',
+    'sculpt-smudge.svg',
+    'sculpt-noise.svg',
+    'sculpt-thermal.svg',
     'tool-flyout.svg'
 ]);
 
