@@ -5,7 +5,133 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 61 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 62 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.72.0] - 2026-12-21
+
+The five brush tools the sculpt group had left, which finishes the gesture:
+Terrace, Pinch and sharpen, Smudge, Noise and Thermal erosion. With them every
+tool `SCULPT_TOOLS` declares with `gesture: 'brush'` works, and the next tool
+after them is the first that has to bring a gesture of its own. The dock leads
+with two folding groups of cards now rather than one - `SHAPE` with six and
+`WEATHER` with two.
+
+### Added
+
+- **Terrace, stepping the ground into level benches.** Two rows: `BENCH`, how
+  tall one bench is, on Raise and lower's own 10 to 2000 bounds since the two
+  are the same kind of figure; and `SHARPNESS`, which is the share of a bench
+  the ground is left to climb across - the **riser** - centred in the bench so
+  the bench's own level is held either side of it. At nothing the riser is the
+  whole bench and the climb is eased across it, which leaves the vertices at a
+  floor and at a crest where they were and draws the ones between them toward
+  the nearer: soft contour lines rather than steps. At the whole of the row it
+  is a thousandth of the bench at its middle, so the lower half of each band
+  drops to its floor and the upper half climbs to the next: a cut step with
+  dead level ground on both sides. Read off the ground as it stands, as Flatten
+  is, so a second pass over benched ground moves almost nothing. `Ctrl` is
+  nothing to it.
+- **Pinch and sharpen, for crags no smoothing can make.** One row, `SHARPEN`,
+  and one arithmetic: `smoothGround` run the other way, a vertex pushed further
+  from the mean of its four neighbours. On a heightfield that is both halves of
+  the tool at once - the slopes either side of a crest steepen, so the crest
+  narrows and the ground on its flanks moves toward the line it runs along,
+  while a peak standing over all four of its neighbours is moved by the most of
+  anything. `SHARPEN` is what the stand is multiplied by and pushed back on top
+  of itself, so at 1 a crest doubles its stand over the mean of its neighbours
+  and at the 4 the row reaches it stands five times as far over them as it did -
+  which is what a strength held to 1 cannot do. `Ctrl` is nothing to it: pulling
+  a vertex toward its neighbours is what `Shift` already reaches, and pulling it
+  past them puts a hollow where the peak was.
+- **Smudge, dragging the ground the stroke starts on.** No rows of its own, as
+  Smooth has none. Every vertex the stroke reaches reads the ground from a
+  point put back by how far along the path that vertex lies - the nearest point
+  of the path, less the point the path began at - so the press itself does not
+  move and the far end of the stroke reads the ground that was under the press.
+  It is the first tool that needs the whole path rather than only where it
+  began, which `sculptCanvasPoints` answers, and it reads the ground through a
+  copy of the heights and the same bilinear sampling Flatten reads its level
+  with, so the drag carries ground as it stood and from between the vertices
+  rather than from the nearest one. `Ctrl` drags the other way, carrying the
+  ground ahead of the stroke back along it.
+- **Noise, roughening the ground with the world's own noise.** Four rows -
+  `SCALE`, `OCTAVES`, `HEIGHT` and `SEED` - over the `fbm` in
+  `js/terrain-math.js` that the whole procedural world is shaped from, so a
+  stroke roughens ground with the grain it already has rather than with a
+  second kind of noise laid over the first. The noise is centred on nothing, so
+  a stroke moves as much ground down as up and leaves the mean height of what
+  it passes over where it was; a roughening that only ever added would be Raise
+  and lower with a texture. Read in the canvas's frame as the region is, so the
+  same stroke roughens the same ground on every tile, and `Ctrl` flips it, so
+  the same stroke drawn again takes out exactly what it put in - which is the
+  one thing that makes a seed worth carrying.
+- **Thermal erosion, slumping a slope to its angle of repose.** Two rows:
+  `REPOSE` in degrees, opening at 34, which is about where dry sand rests; and
+  `PASSES`, because a slope several vertices long comes to rest one vertex at a
+  time. A pass sheds **half** the steepest excess over the angle - the vertex
+  it leaves falls by as much as the vertex it lands on rises, so the drop
+  between the two closes by twice what moved - shared among the downhill
+  neighbours in proportion to theirs, which is what keeps a vertex with three
+  steep sides from draining three times over. So a pair comes to rest at
+  exactly the drop the angle allows in one pass while a spike with four steep
+  sides takes several, rather than inverting into a hollow in one. Ground that
+  leaves a vertex **lands where it falls**, inside the brush or just past its
+  rim: it is the one pass in the group that writes a vertex its region does not
+  reach, and deliberately, because a pass that refused would leave the brush's
+  own rim standing as a wall of the tool's making. `Ctrl` is nothing to it.
+
+### Changed
+
+- **The dock's card groups are two rather than one.** `sculptGroupCards`
+  already left out a group with nothing built in it, so `WEATHER` appears for
+  the first time with Noise and Thermal erosion under it, and the groups still
+  fold one at a time. Nothing in the panel changed for it.
+- **A stroke says every point it covers, not only where it began.**
+  `sculptCanvasPoints` answers a stroke's whole path in the canvas's frame,
+  taken out of whatever frame the gumball set it down in, and
+  `sculptFirstPoint` now shares the point-by-point reading with it rather than
+  restating it. Smudge is what wanted it; a path tool will want it too.
+- **Two passes read the ground round a vertex through one helper.**
+  `neighboursInto` answers the four vertices beside one, with the field's own
+  edges left out rather than wrapped - a field is one tile of the endless world
+  and its two edges are a tile apart in it, so wrapping would read ground a
+  whole canvas away as though it were next door. Smoothing, Pinch and sharpen
+  and Thermal erosion all read it.
+- **Two figures are held by their rows rather than by a guard in the pass.**
+  Terrace's bench and Noise's scale would each divide by nothing and write a
+  field of NaN if they ever arrived as nothing, and neither can: `sculptConfig`
+  resolves a stroke's figures against the row's own bounds before any pass
+  reads them, so a bench of 0 arrives as 10 and a scale of 1 as one sample of
+  the ground. The guards that were written in the passes were arithmetic that
+  never ran, which is what the floor `sculptRings` used to carry was, and they
+  went the same way - with a test on the bounds in their place.
+
+Held in Node by 2,861 tests, 22 of them new: Terrace at both ends of its
+sharpness and at a vertex exactly halfway up a riser, where a riser of nothing
+would write NaN; Pinch and sharpen held to being the smoothing run the other
+way, vertex for vertex; Smudge's drag measured from where the stroke began,
+halved by the strength and reversed by `Ctrl`, and a stroke's whole path taken
+out of a frame moved; Noise centred, bounded by its own height, repeatable by
+its seed, taken out again by `Ctrl` and detailed by its octaves; Thermal
+erosion bringing a pair to rest at exactly the drop its angle allows, a spike
+shedding on four sides without inverting, the ground conserved, a gentle slope
+left alone and more passes carrying further; and each tool's own rows read back
+out of a file and held to its own bounds, in `test/sculpt.test.js`; with the
+eight marks and the drawn list in `test/build-art.test.js`. A mutation run of
+25 mutants caught 25 (`.claude/mutate-72-0.log`).
+
+Settled in Chromium in one check of 48 readings: the flyout offering the eight
+tools in the order the groups run, each mark drawn on the palette's own white
+tile rather than coming up a broken image; the dock's `SHAPE` holding six cards
+and `WEATHER` two, folding one at a time; each tool's panel headed with its own
+name over its own rows - `BENCH` and `SHARPNESS`, `SHARPEN`, `SCALE`,
+`OCTAVES`, `HEIGHT` and `SEED`, `REPOSE` and `PASSES` - and Smudge's ending at
+`BRUSH`, having none of its own; a stroke with each of the five moving the
+ground it passed over, from 1.08 units for Thermal erosion on a slope barely
+past its angle to 52.44 for Smudge, each kept as a placement of its own and
+each undone back to the ground it found; and at 320 x 560 the six shaping cards
+all drawn and reached by scrolling the 73 pixels of rows over 406 of content
+(`.claude/ui-ux-verify-72-0.log`).
 
 ## [1.0.0-alpha.1.71.4] - 2026-12-20
 
@@ -6697,82 +6823,3 @@ said so.
 The suite is green at 1397, with two tests added beside the panels' own in the
 verification that followed - *a key neither the figure nor the panel claims
 leaves the figure in hand*, read in each panel's own module.
-
-## [1.0.0-alpha.1.29.0] - 2026-10-21
-
-`1.0.0-alpha.1.28.0` taught the cursor to give up on a half typed figure and
-left the keys beside it still able to move the value out from under one. Those
-keys are read above the giving up in the same handler, so a step landed on the
-row while the caret still read the figure - and the test written to hold the
-giving up in place found it by the first match in the handler rather than in the
-branch it meant, which is why nothing failed when the step keys went past it.
-
-### Fixed
-
-- **A step key no longer moves the value behind a figure half typed.**
-  `A`/`D` and `<-`/`->` step the row under the cursor, and both key handlers in
-  `js/main.js` read that block above the giving up added for the cursor, so the
-  step went through with the figure still live. At `START ALTITUDE` reading
-  `1390 FT`, typing `2` and pressing `->` left the row reading
-  `START ALTITUDE  2_` while the stored altitude moved to 1400, and a second
-  press took it to 1410 with nothing on the panel saying so - the `Enter` that
-  followed was then refused against a figure the pilot never typed. The element
-  editor answered the same way at a range. Clicking the row instead read
-  `START ALTITUDE  ‹ 1420 FT ›` with no caret, the pointer route having given up
-  on the figure as its first statement, so the same action answered differently
-  depending on which hand did it. Both handlers now give up on the figure for
-  any key the panel works with at all - `isMenuControlKey`, which is
-  `isMenuKey` and `isMenuAdjustKey` together - above both the stepping and the
-  walking, and the cancel that sat below `isMenuKey` has nothing left to do and
-  is gone. A key the panel does nothing with still leaves the figure alone,
-  since nothing it does can move the value out from under one. In the editor the
-  rebuilt rows are still handed to the menu its list is drawn from before either
-  the stepping or the walking reads them.
-- **The handler-order tests read the occurrence they mean.**
-  `test/page.test.js`, in *and walking the cursor off one gives up on it the
-  same way*, took `body[0].indexOf(cancel)` over the whole handler and asserted
-  it sat below `isMenuKey(e.code)`. `indexOf` returns whichever comes first, so
-  the occurrence it measured was never the one it meant: it was whichever cancel
-  the handler reached first, held to the branch that walks the cursor. That made
-  the test the obstacle to the fix above rather than the thing holding it - a
-  handler that gave up on a figure before stepping it was reported as giving up
-  in the wrong place. Measured on the source as it stood: a `cancelTypedSetting`
-  added over `adjustSetting` and nothing else changed failed with "onSettingsKey
-  should give up on a figure where the cursor walks", while the menu-key branch
-  went on giving up on the figure exactly as before. Both lookups there and the
-  two in *and hands the editor the rows that walking off one rebuilt* now search
-  from the branch - `indexOf(cancel, works)`, where `works` is
-  `isMenuControlKey(e.code)` - so each assertion reads the occurrence that sits
-  where the keys are taken, and the giving up can be held above the stepping as
-  well as the walking. Both tests also carry the `assert.ok(body, ...)` the
-  idiom beside them already does, so a regex that stopped matching names the
-  handler it could not find instead of throwing a `TypeError` on `body[0]`.
-
-### Changed
-
-- **A figure and the value under it cannot both be live, and the suite says so.**
-  The walking test now reads every call in each handler that a live figure must
-  not outlast - `adjustSetting`, `applyMenuKey` and `chooseSettingsEntry` in the
-  settings panel, `adjustEditorRange`, `applyMenuKey` and `chooseEditorRow` in
-  the editor - and holds the giving up above all of them, rather than above the
-  one that walks the cursor alone. That is the assertion the fix above needed and the one
-  the old anchor could not express: stepping a row is a write, and a write with
-  a figure still in hand is the defect whichever key caused it.
-- **The documentation names the step keys beside the other ways a figure goes.**
-  The settings page, the terrain page and the cheatsheet in both its forms list
-  stepping the row with `A`/`D` alongside `Esc`, the mouse and walking the
-  cursor. The settings page also says what the pair of them protect: the
-  highlight says where a value is being set and the reading says what it is, so
-  a figure outlives neither.
-- **The cheatsheet pair is held to the step keys as well.**
-  *CHEATSHEET.md and its page say the same things* in `test/site.test.js` pinned
-  one clause for the ways a figure ends that are not `Enter`, and that clause
-  named two of them. It pins the stepping beside them now, as a run of its own,
-  because stepping is the press that gives up on a figure and changes the value
-  in the same breath - so a document listing the mouse and the cursor and not
-  this one is exactly the half-updated page the test is there to fail. The
-  markdown paragraph is reflowed so each pinned run sits on one line, the way
-  the two already pinned beneath it do.
-
-The suite is green at 1395, unchanged - everything added this release is an
-assertion or a pinned clause inside a test that already existed.
