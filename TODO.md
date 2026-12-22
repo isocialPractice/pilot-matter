@@ -35,111 +35,38 @@ from, so its context survives being archived.
   on it, so an island is one stroke
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the sculpt group's last five brush tools
+### UI/UX Override - the stroke's tail at a coarse SPACING
 
 #### Resolve Issues
 
-- [ ] **Ribbed Smear 1**: a Smudge drag at an ordinary canvas zoom leaves a
-  ribbed sawtooth rather than a smear
-  - **Issue**: over a ridge 1,500 units tall, a 340 pixel drag across its near
-    flank left ground alternating up and down by 100 to 280 units from one
-    vertex to the next - the tallest step between two neighbours 282.7 units -
-    where the ground before the stroke read a flat 0 to 4. `smudgeGround` reads
-    each vertex's ground from `nearestOnPath`, the nearest of the stroke's
-    gathered points, so every vertex in one band reads from the same offset and
-    the offset jumps a whole band at each boundary. `nearestOnPath` says it may
-    snap to a point because "the path is already walked at `sculptSpacing`",
-    and nothing walks it at `sculptSpacing`: `dragStroke` in `js/main.js`
-    gathers every `STROKE_SAMPLE_PIXELS`, a flat 6 screen pixels, which was 155
-    world units at the view the reading was taken at, against a ground sampled
-    every 80. Six wheel turns in, where 6 pixels is 3 units, the ribbing is
-    gone. The other four tools read the ground at the vertex itself and are
-    unaffected. Seen in `.claude/ui-shots/tester-72-0/g-smudge-by-eye.png`.
-  - **Goal**: Resolve to [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md)
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Sharpen Multiple 1**: two places say `SHARPEN` at 4 quadruples a
-  crest's stand, where the arithmetic makes it five times
-  - **Issue**: `pinchGround` writes
-    `was[i] + (was[i] - total / count) * amount * weight`, so the figure is what
-    the stand is multiplied by and pushed back *on top of* the stand already
-    there: a vertex standing `d` over the mean of its four neighbours ends up
-    standing `(1 + sharpen) * d` over it. At 1 that is `2d`, which is why
-    "doubles" is right; at the 4 the row reaches it is `5d`, not `4d`. Measured
-    rather than reasoned, on a ridge whose crest stands 100 over flanks at 0 and
-    so 50 over the mean of its four neighbours: at `sharpen: 1` the crest reads
-    150, a stand of 100 - twice 50 - and at `sharpen: 4` it reads 300, a stand
-    of 250, which is five times 50. The same probe on a lone peak reads 200 and
-    500 against the 0 mean of its four neighbours. Two sentences state the 4:
-    `pinchGround`'s docstring at `js/environment/sculpt.js:840`, "at 1 a crest
-    doubles its stand over the ground either side of it, and at the top of the
-    row it quadruples it", which gets the 1 right and the 4 wrong in one
-    sentence; and
-    `docs/features.html:125`, "its `SHARPEN` reaching to four times the stand a
-    crest already has". Nothing fails - the suite holds the arithmetic itself,
-    at `test/sculpt.test.js` on the 150 and the -25, and never the multiple the
-    prose names - so this is two sentences telling a reader, or a model reading
-    the module to extend it, a figure the code does not produce. The copy in
-    `CHANGELOG.md` is corrected in place, a release note's prose not being
-    queued.
-  - **Goal**: Say five times at the 4 in both, keeping the "doubles at 1" that
-    is already right, and name what the multiple is measured against - the mean
-    of the four neighbours, which is what the code subtracts, rather than "the
-    ground either side of it", which is the flank and moves in the same stroke -
-    in that ridge the crest ends 175 over its flank rather than 200, the flank
-    having been pushed to -25 in the same pass. The row's own comment at
-    `js/environment/sculpt.js:202` names no 4 and needs only that second half.
-  - From: Interactive Build Mode `->` Sculpt Environment
-
-#### Found Issues
-
-- [ ] The sculpt brush's `SPACING` row changes nothing
-  - **Issue**: `SPACING` is declared on `SCULPT_BRUSH`, drawn on every brush
-    tool's panel, stepped, typed and read back, written onto the stroke and
-    saved into the environment file - and no stroke is laid any differently for
-    it. Three Smudge strokes drawn identically at 5%, 25% and 100% left ground
-    **0.00 units apart**, and each recorded the same 57 path points 153 units
-    apart. `sculptSpacing` is the only function that reads the figure, and
-    nothing in `js/` outside `js/environment/sculpt.js` calls it; the live drag
-    gathers by screen pixels instead. A row that reads back and does nothing is
-    worse than no row, and it is the control that would have prevented
-    **Ribbed Smear 1**.
-  - **Goal**: make `dragStroke` gather a sculpt brush's stroke at
-    `sculptSpacing` rather than at `STROKE_SAMPLE_PIXELS` - it already keeps
-    the `scale` needed to read the threshold in world units, and the cover
-    tools, which have no spacing row, keep the pixel rule. Settled together
-    with **Ribbed Smear 1**; see
-    [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md).
-  - From: UI/UX Override - the sculpt group's last five brush tools
-- [ ] The new passes carry the guards this release says it took out
-  - **Issue**: the release's own **Changed** entry makes a principle of it -
-    "Two figures are held by their rows rather than by a guard in the pass...
-    The guards that were written in the passes were arithmetic that never ran,
-    which is what the floor `sculptRings` used to carry was, and they went the
-    same way" - and the same diff adds five more of exactly that kind, because
-    `sculptConfig` resolves every figure against its row before a pass reads it.
-    `thermalGround` clamps `repose` to `[0, 89]` against a row of `[5, 60]`
-    (`js/environment/sculpt.js:1053`) and floors `passes` at 1 against a row of
-    `[1, 20]` (1048); `noiseGround` rounds and floors `octaves` at 1 against a
-    row of `[1, 8]` (1001) and falls back to `GROUND_STEP` for `scale` (1000) on
-    the line whose own comment just above it says a guard here "would be a term
-    that never reached the answer"; and `pinchGround` floors `sharpen` at 0
-    against a row of `[0.1, 4]` (852). None of them is reachable: `applySculpt`
-    is the only route to `SCULPT_PASSES`, it calls `sculptConfig`, and
-    `clampNumber` in `js/environment/elements.js` substitutes the declared
-    default for anything not finite and then clamps into the bounds, which
-    `test/sculpt.test.js` already measures for `bench` and `scale`. Nothing
-    fails and nothing can - that is the point. What it costs is that the two
-    terraces of the same module now read as though some figures are trusted from
-    the row and others are not, and the next tool's author has no way to tell
-    from the code which rule this group follows.
-  - **Goal**: either take the five out, as Terrace's bench and Noise's scale
-    were, leaving the row bounds and their test as the single place a figure is
-    held; or keep them and strike the **Changed** entry's claim, saying instead
-    that a pass guards its own arithmetic whatever the row says. One or the
-    other, stated once where a tool author will read it - the comment above
-    `SCULPT_PASSES` is where the group's rules already sit. `heldStrength` is
-    not in scope: it is the brush's own figure, shared with the `Shift` pass,
-    and its docstring gives it a reason of its own.
+- [ ] **Dropped Tail 1**: a coarse `SPACING` drops the end of a drag, so the
+  stroke stops short of where the pointer was let go
+  - **Issue**: `dragStroke` takes a reading only once the pointer has travelled
+    a whole step from the last one, and `finishStroke` adds nothing for where
+    the pointer was let go, so whatever the drag travelled after the last
+    reading is thrown away. That was bounded at 6 screen pixels while every
+    stroke was gathered at `STROKE_SAMPLE_PIXELS`; the step is now the brush's
+    own `SPACING` in pixels and has no ceiling. Measured as the span the
+    gathered path covers against the span of the drag - a placement's points
+    are written relative to the stroke's own centre, so a stored point against
+    a point picked off the screen reads a constant offset that is not a tail -
+    a 340 pixel Smudge drag at the opening view, where one pixel is 26.2 world
+    units, falls 1.8 px short at `SPACING` 5% and 25% and **35.5 px** short at
+    100%, which is 929 world units, about a whole brush radius. GRASS, whose
+    step this release leaves at 6, falls 3.7 px short over the same drag, so
+    the gap is this change's and not the gathering's in general. Worse at the
+    row's edges: at `RADIUS` 4000 / `SPACING` 100% the step is 150.7 px and a
+    120 pixel drag gathers **one point**, `[[0,0]]`, leaving the ground
+    completely untouched, a one point path being no drag for Smudge
+    (`.claude/ui-shots/tester-72-1/tail-short-drag.png`); and the step grows as
+    the canvas is zoomed in, being a distance on the ground divided by the
+    scale under the press - 38.5 px at the opening view against **333.7 px**
+    six wheel turns in, 26% of a 1280 pixel window, so any drag shorter than
+    that records nothing past the press. The row itself works: all eight built
+    tools read the same 9.42 px step at radius 1000 / `SPACING` 25%, which is
+    the row's own 250 world units, and the smear it was fixed for has no rib
+    left in it at any spacing.
+  - **Goal**: Resolve to [dropped-tail.prompt.md](.claude/prompts/dropped-tail.prompt.md)
   - From: UI/UX Override - the sculpt group's last five brush tools
 
 ## Game UI/UX
@@ -908,106 +835,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 523 earlier items in `TODO-archive.md`, newest last.
+> 527 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Five on one bar**: `SAVE / LOAD` is a bar and an 8px slit on the
-  shortest window, because five answers wrap to 97px where the fold was sized
-  against 55
-  - **Issue**: at 320 x 560 the panel's answers bar wraps its five answers
-    onto three lines and stands at 97px rather than the 55px one line costs.
-    The dock is 136px there, so even with the heading folded away the
-    scrolling fields are 8px against the 687px the panel holds: no section
-    heading of `ENVIRONMENT`, `STARTER WORLDS`, `WORLD` or `ASSETS` is on the
-    screen at all, nor the world's name, its conditions or its asset list.
-    Measured in Chromium, `.claude/probe-71-2-touch-and-names.log`, and seen
-    in `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`. The five answers
-    themselves are whole and pressable, and this is not a regression - the
-    same panel had 0px of fields before the fold - but it is the one panel
-    where the room the fold buys is spent before it arrives, and the reason
-    the release note gives for the fold ("a section heading and a row above
-    it") does not hold there.
-  - **Goal**: move the answers that are offered with nothing in hand off the
-    pinned bar and into the rows, which is the rule `sculptContent` already
-    states for Flatten's `PICK LEVEL` in `js/build-panel.js` - "an answer
-    here is a row like the rest, it scrolls with them and costs them nothing,
-    so a panel's own bar is only ever what settles a draft". None of
-    `SAVE / LOAD`'s five settles a draft. The `ENVIRONMENT` section holds the
-    two file answers and the `ASSETS` section the two asset answers already;
-    the alternative, letting the stacked dock grow by a wrapped bar as the
-    side dock does, is refused for the reason the narrow rule gives - the
-    dock's height is its `top` and its `bottom`, and growing it covers the
-    palette.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
-- [x] **Nothing names the lasso**: with the fold on, no text in the dock says
-  which panel is open, because the lasso's content has no section of its own
-  - **Issue**: the release note's answer to the clipped heading is that a
-    panel's sections name it instead. The lasso has none: its content is one
-    row of tiles and no `dock-section` at all, and at the 49px the fold leaves
-    it each tile's own name - `FREE SELECT`, `RECTANGLE SELECT`,
-    `ELLIPSE SELECT` - is 2px of 9 to 18px on the screen. What is left is the
-    tiles' art and the lit `LASSO` tile on the palette, which is the note's
-    other argument and does carry it, but nothing in the dock reads as a
-    name. Measured in `.claude/probe-71-2-touch-and-names.log`, seen in
-    `.claude/ui-shots/verify-71-2/21-lasso-dock-3x.png`. `INSERT PLANE` and
-    the sculpt panel both pass the same check - `SELECT PLANE` stands whole
-    in its 49px.
-  - **Goal**: give `lassoContent` a section of its own holding the tiles, as
-    `planeContent` holds its cards under `SELECT PLANE`, so a heading of 25px
-    stands at the top of the rows when the dock's own is clipped. A section
-    heading is cheaper than the 31px the fold took back, and it names the
-    panel on every window rather than only the folded one.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
-- [x] **What the fold buys**: the comment above the fold says the rows afford a
-  section heading and a row for a mouse and a heading and most of a row for a
-  finger, and neither is what the sheet comes to
-  - **Issue**: `index.html`, in the comment above
-    `@media (max-width: 640px) and (max-height: 597px)`: "the rows come to 49px
-    and 39px: a section heading and a row above it for a mouse, and for a
-    finger a heading and all but six pixels of a row". A `.dock-section` is its
-    `margin: 10px 0 4px` round a `button.dock-section` - 30px at the base rule
-    and 32px under the coarse one - so a section heading is 44px for a mouse
-    and 46px for a finger. 49px is therefore a heading and five pixels over,
-    not a heading and a row, a `.dock-row` being 30px at its smallest; and 39px
-    is seven pixels short of a heading, so a finger is left with neither a
-    heading nor a row. `test/page.test.js` derives both figures from the sheet
-    and says so in its own message - "a section heading all but 7px, which is
-    as far as one part of the dock reaches" - so the comment and the assertion
-    beside it disagree, and the comment is the one a reader sizing the next
-    rule will believe. The clause "the finger's row being 45px rather than 18"
-    in the paragraph below it ties to no figure in the sheet or in
-    `.claude/probe-71-2-dock-heading.log` either; 61 and 71 are what change
-    between the two bounds, and 44 and 46.
-  - **Goal**: re-derive that sentence and the clause under it from
-    `button.dock-section` and `.dock-section`'s margin, as `test/page.test.js`
-    already does, and say what the fold actually buys at each pointer: a
-    section heading with five pixels over for a mouse, and all but seven pixels
-    of one for a finger. `CHANGELOG.md` says it that way now, being a release
-    note corrected in place.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
-- [x] **The fold's condition on the terrain page**: `docs/terrain.html` gives
-  the fold as happening while an edit is in hand, and the rule keys off any
-  pinned bar
-  - **Issue**: the paragraph on the dock says "the panel's heading is folded
-    away while an edit is in hand so the rows keep its room ... what it says
-    while an edit is held is which tool made the edit". `PanelView.answering`
-    writes `dock-answering` for `(content.actions ?? []).length > 0`, which is
-    every panel that pins a bar, so `SAVE / LOAD`'s five answers, the plane's
-    `CLEAR START` and the lasso's `DESELECT` fold the heading at 320 x 560 with
-    no edit in hand at all. `.claude/ui-shots/verify-71-2/21-Digit2-dock-3x.png`
-    is `SAVE / LOAD` folded and headless. The comment in `index.html` states
-    the wider condition - "every panel that pins one and not only a draft" - and
-    `CHANGELOG.md` says the same, so the published page is the one document of
-    the three that gives the narrower rule, and it is the one a pilot reads.
-    The second half does not carry over either: with `SAVE / LOAD` folded there
-    is no tool whose tile is lit to stand in for the name, which is the
-    `Nothing names the lasso` item above read from the other end.
-  - **Goal**: give the condition as the bar rather than the draft - the heading
-    folds while the panel's pinned answers are drawn - and keep the draft as
-    the case it is reached by most often, so the sentence stays about what a
-    pilot does. Say what the heading is traded for on a panel that pins a bar
-    with nothing in hand, or leave that to the two items above, which are the
-    ones that fix it.
-  - From: UI/UX Override - the dock's heading folded with a draft in hand
 - [x] **Plane's pinned CLEAR**: Insert Plane pins an answer that settles
   nothing, which is the one thing the rule written into `index.html` this run
   says a panel must not do
@@ -1127,3 +956,102 @@ how the simulator got here rather than as a list still to be worked.
     `Ctrl` drags the other way, carrying the ground ahead of the stroke back
     along it.
   - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Ribbed Smear 1**: a Smudge drag at an ordinary canvas zoom leaves a
+  ribbed sawtooth rather than a smear
+  - **Issue**: over a ridge 1,500 units tall, a 340 pixel drag across its near
+    flank left ground alternating up and down by 100 to 280 units from one
+    vertex to the next - the tallest step between two neighbours 282.7 units -
+    where the ground before the stroke read a flat 0 to 4. `smudgeGround` reads
+    each vertex's ground from `nearestOnPath`, the nearest of the stroke's
+    gathered points, so every vertex in one band reads from the same offset and
+    the offset jumps a whole band at each boundary. `nearestOnPath` says it may
+    snap to a point because "the path is already walked at `sculptSpacing`",
+    and nothing walks it at `sculptSpacing`: `dragStroke` in `js/main.js`
+    gathers every `STROKE_SAMPLE_PIXELS`, a flat 6 screen pixels, which was 155
+    world units at the view the reading was taken at, against a ground sampled
+    every 80. Six wheel turns in, where 6 pixels is 3 units, the ribbing is
+    gone. The other four tools read the ground at the vertex itself and are
+    unaffected. Seen in `.claude/ui-shots/tester-72-0/g-smudge-by-eye.png`.
+  - **Goal**: Resolve to [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md)
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Sharpen Multiple 1**: two places say `SHARPEN` at 4 quadruples a
+  crest's stand, where the arithmetic makes it five times
+  - **Issue**: `pinchGround` writes
+    `was[i] + (was[i] - total / count) * amount * weight`, so the figure is what
+    the stand is multiplied by and pushed back *on top of* the stand already
+    there: a vertex standing `d` over the mean of its four neighbours ends up
+    standing `(1 + sharpen) * d` over it. At 1 that is `2d`, which is why
+    "doubles" is right; at the 4 the row reaches it is `5d`, not `4d`. Measured
+    rather than reasoned, on a ridge whose crest stands 100 over flanks at 0 and
+    so 50 over the mean of its four neighbours: at `sharpen: 1` the crest reads
+    150, a stand of 100 - twice 50 - and at `sharpen: 4` it reads 300, a stand
+    of 250, which is five times 50. The same probe on a lone peak reads 200 and
+    500 against the 0 mean of its four neighbours. Two sentences state the 4:
+    `pinchGround`'s docstring at `js/environment/sculpt.js:840`, "at 1 a crest
+    doubles its stand over the ground either side of it, and at the top of the
+    row it quadruples it", which gets the 1 right and the 4 wrong in one
+    sentence; and
+    `docs/features.html:125`, "its `SHARPEN` reaching to four times the stand a
+    crest already has". Nothing fails - the suite holds the arithmetic itself,
+    at `test/sculpt.test.js` on the 150 and the -25, and never the multiple the
+    prose names - so this is two sentences telling a reader, or a model reading
+    the module to extend it, a figure the code does not produce. The copy in
+    `CHANGELOG.md` is corrected in place, a release note's prose not being
+    queued.
+  - **Goal**: Say five times at the 4 in both, keeping the "doubles at 1" that
+    is already right, and name what the multiple is measured against - the mean
+    of the four neighbours, which is what the code subtracts, rather than "the
+    ground either side of it", which is the flank and moves in the same stroke -
+    in that ridge the crest ends 175 over its flank rather than 200, the flank
+    having been pushed to -25 in the same pass. The row's own comment at
+    `js/environment/sculpt.js:202` names no 4 and needs only that second half.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Dropped Tail**: The sculpt brush's `SPACING` row changes nothing
+  - **Issue**: `SPACING` is declared on `SCULPT_BRUSH`, drawn on every brush
+    tool's panel, stepped, typed and read back, written onto the stroke and
+    saved into the environment file - and no stroke is laid any differently for
+    it. Three Smudge strokes drawn identically at 5%, 25% and 100% left ground
+    **0.00 units apart**, and each recorded the same 57 path points 153 units
+    apart. `sculptSpacing` is the only function that reads the figure, and
+    nothing in `js/` outside `js/environment/sculpt.js` calls it; the live drag
+    gathers by screen pixels instead. A row that reads back and does nothing is
+    worse than no row, and it is the control that would have prevented
+    **Ribbed Smear 1**.
+  - **Goal**: make `dragStroke` gather a sculpt brush's stroke at
+    `sculptSpacing` rather than at `STROKE_SAMPLE_PIXELS` - it already keeps
+    the `scale` needed to read the threshold in world units, and the cover
+    tools, which have no spacing row, keep the pixel rule. Settled together
+    with **Ribbed Smear 1**; see
+    [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md).
+  - From: UI/UX Override - the sculpt group's last five brush tools
+- [x] The new passes carry the guards this release says it took out
+  - **Issue**: the release's own **Changed** entry makes a principle of it -
+    "Two figures are held by their rows rather than by a guard in the pass...
+    The guards that were written in the passes were arithmetic that never ran,
+    which is what the floor `sculptRings` used to carry was, and they went the
+    same way" - and the same diff adds five more of exactly that kind, because
+    `sculptConfig` resolves every figure against its row before a pass reads it.
+    `thermalGround` clamps `repose` to `[0, 89]` against a row of `[5, 60]`
+    (`js/environment/sculpt.js:1053`) and floors `passes` at 1 against a row of
+    `[1, 20]` (1048); `noiseGround` rounds and floors `octaves` at 1 against a
+    row of `[1, 8]` (1001) and falls back to `GROUND_STEP` for `scale` (1000) on
+    the line whose own comment just above it says a guard here "would be a term
+    that never reached the answer"; and `pinchGround` floors `sharpen` at 0
+    against a row of `[0.1, 4]` (852). None of them is reachable: `applySculpt`
+    is the only route to `SCULPT_PASSES`, it calls `sculptConfig`, and
+    `clampNumber` in `js/environment/elements.js` substitutes the declared
+    default for anything not finite and then clamps into the bounds, which
+    `test/sculpt.test.js` already measures for `bench` and `scale`. Nothing
+    fails and nothing can - that is the point. What it costs is that the two
+    terraces of the same module now read as though some figures are trusted from
+    the row and others are not, and the next tool's author has no way to tell
+    from the code which rule this group follows.
+  - **Goal**: either take the five out, as Terrace's bench and Noise's scale
+    were, leaving the row bounds and their test as the single place a figure is
+    held; or keep them and strike the **Changed** entry's claim, saying instead
+    that a pass guards its own arithmetic whatever the row says. One or the
+    other, stated once where a tool author will read it - the comment above
+    `SCULPT_PASSES` is where the group's rules already sit. `heldStrength` is
+    not in scope: it is the brush's own figure, shared with the `Shift` pass,
+    and its docstring gives it a reason of its own.
+  - From: UI/UX Override - the sculpt group's last five brush tools
