@@ -5,7 +5,115 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 62 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 63 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.72.1] - 2026-12-22
+
+The two things yesterday's five brush tools left behind, which turn out to be
+one defect seen from two sides. `SPACING` stepped, typed, read back, was
+written onto every stroke and saved into the file, and changed nothing:
+`sculptSpacing` had no caller in `js/` at all, and a drag was gathered every
+six **screen** pixels whatever the row said. Smudge is the tool that noticed,
+being the one that reads the whole path rather than only the region the path
+swept - at an ordinary canvas zoom its smear came out a ribbed sawtooth, teeth
+as tall as the ridge climbs in one gathering step. Both are fixed, and so is
+what a pass is allowed to assume about the figures it is handed.
+
+### Fixed
+
+- **A sculpt brush's stroke is gathered at its own `SPACING`, so the row is
+  live.** `strokeStep` in `js/build-tools.js` sits beside `strokeStamp` and
+  answers the same question for the gathering that the stamp answers for the
+  laying: a sculpt brush's step is `sculptSpacing` in world units turned into
+  pixels at the scale under the press, and the cover tool's, Free Paint's and
+  Erase's is the flat pixel step they always had, none of them declaring a
+  spacing to walk. `dragStroke` reads the step off the stroke rather than off
+  a constant, and `STROKE_SAMPLE_PIXELS` moved out of `js/main.js` into
+  `js/build-tools.js` with it. Measured in Chromium at the view the original
+  reading was taken at, where six pixels is 157 world units: three drags that
+  each recorded the same 57 path points 153 units apart now record 86, 35 and
+  9 points at mean gaps of 102, 256 and 976 units, tracking 5%, 25% and 100%
+  of a 1000 unit brush, and the finest is held at one sample of the ground.
+  The step carries a floor of one screen pixel, two readings a pixel apart
+  being two readings of the same place.
+- **Smudge reads the nearest place on its path rather than the nearest point
+  of it, so a smear is a smear.** `nearestOnPath` projected a vertex onto no
+  segment: every vertex whose nearest gathered point was the same point read
+  its ground from the same offset, and the offset jumped a whole gathering at
+  each band boundary. It now takes the nearest place on each segment, held to
+  the segment's two ends, so how far along the stroke a vertex lies moves
+  continuously. The same drag that left ground alternating up and down by 100
+  to 280 units from one vertex to the next - the tallest step 282.7 - leaves
+  it flat to 0.4 units with no change of direction anywhere inside the stroke.
+  Both halves were worth doing: the row is what makes the gathering honest,
+  and reading the segment is what makes the pass answer the same shape
+  whatever gathered the path - a file, a gumball that moved the stroke, or a
+  gesture a tool not yet built is drawn with.
+- **`SHARPEN` at the 4 the row reaches is five times the stand a crest had,
+  not four.** The figure is what the stand is multiplied by and pushed back on
+  top of the stand already there, so a vertex standing `d` over the mean of
+  its four neighbours ends up standing `(1 + sharpen) * d` over it: at 1 that
+  is twice, which is what "doubles" has always said, and at 4 it is five
+  times. `pinchGround`'s docstring and `docs/features.html` both said it
+  quadrupled, and both now measure the stand against the mean of the four
+  neighbours rather than against the flanks, which move the other way in the
+  same pass - on a crest standing 100 over flanks at 0, `sharpen: 1` reads 150
+  with the flanks at -25, and `sharpen: 4` reads 300. Nothing failed for it:
+  the suite held the 150 and the -25, which is the one figure both readings
+  agree on. The release note for 1.0.0-alpha.1.72.0 was corrected in place a
+  version ago.
+
+### Changed
+
+- **A pass trusts the figures its row resolved, and the group says so once.**
+  1.0.0-alpha.1.72.0 made a principle of taking two such guards out - Terrace's
+  bench and Noise's scale - and the same diff added five more: `thermalGround`
+  clamped `repose` to `[0, 89]` against a row of `[5, 60]` and floored
+  `passes` at 1 against a row of `[1, 20]`, `noiseGround` floored `octaves` at
+  1 against a row of `[1, 8]` and fell back for a `scale` that cannot be
+  missing, and `pinchGround` floored `sharpen` at 0 against a row of
+  `[0.1, 4]`. None of them could run, `applySculpt` being the only route to
+  `SCULPT_PASSES` and `sculptConfig` resolving every figure first, so what
+  they cost was a module reading as though some figures were trusted and
+  others were not. They are gone, with the same dead coercions in Raise and
+  lower, Terrace and Noise, and the rule is stated once above `SCULPT_PASSES`
+  where a tool author will meet it - along with the two things a row cannot
+  say and a pass therefore does: that a count of repeats is whole, `step: 1`
+  being the panel's and not the resolver's, and that a strength is the
+  brush's, which is why `heldStrength` stays.
+- **The README and the features page say what `SPACING` is for.** Both listed
+  it among the brush's figures and neither said what it did, which was fair
+  enough while it did nothing.
+
+Held in Node by 2,865 tests, 4 of them new in `test/sculpt.test.js`, with
+`test/page.test.js`'s own reading of the gathering rewritten onto the tool's
+step rather than added to: the step a stroke tool gathers at, read off the row
+for a sculpt brush at three scales and floored at a sample of the ground and at
+a screen pixel, and the flat pixel step for every built stroke tool that has no
+spacing row; a smudge of a ramp along a path five vertices apart left with no
+step between neighbouring vertices larger than the ramp's own, dead level
+between the press and the far end, and unmoved before the press; every figure
+of every tool resolved finite and inside its row from ten kinds of nonsense,
+with the bounds the passes now lean on named one by one and a fractional pass
+and octave count measured as the whole number the pass rounds them to; and the
+stand `SHARPEN` buys at 1 and at 4, with both sentences that state it read as
+text. A mutation run of 19 mutants caught 19, each by the test it names
+(`.claude/mutate-72-1.log`): the nearest point back in four forms, the row
+unread, unfloored and unscaled, the drag back on one figure for every tool,
+six rows widened to admit the figure their pass used to guard against, the
+riser's floor, both roundings, and the quadruple back in each of the two
+places that state it.
+
+Settled in Chromium in 13 checks (`.claude/ui-ux-verify-72-1.log`, with shots
+in `.claude/ui-shots/verify-72-1/`). The straight drag that read as corduroy
+reads flat at 5%, 25% and 100%, turning direction nowhere inside the stroke;
+the three gatherings differ and track the row; and a drag round a bend, where
+the gathering does reach the ground, leaves 80.78 units of difference between
+the finest and the coarsest - a smooth sweep against the scalloped edge the
+top of the row describes, stamps a radius apart. The straight drag is 0.41
+units apart at 5% and at 25%, and that is the point of reading the segment
+rather than the point: the smear of a straight drag no longer depends on how
+the path was gathered at all.
 
 ## [1.0.0-alpha.1.72.0] - 2026-12-21
 
@@ -6785,41 +6893,3 @@ there was invisible to all of them.
 Nothing in `js/` changed. The panels answered both branches correctly before
 this release and answer them correctly after it; what changed is that an
 inversion of either one now fails. The suite is green at 1397.
-
-## [1.0.0-alpha.1.29.1] - 2026-10-22
-
-`1.0.0-alpha.1.29.0` anchored the handler-order tests on the branch that takes
-the keys, which fixed the occurrence they measured and left what they measure
-about it too weak to matter. Searching from the branch finds a cancel somewhere
-*below* the branch, and a cancel on the line after one sits below it as surely
-as a cancel inside it - so the assertion held for the position of the call and
-said nothing about whether the branch governs it. Nothing in the panels was
-wrong: both handlers answer a step key correctly on all four keys, and a browser
-run of that release confirmed it. What was wrong was that nothing would have
-said so.
-
-### Fixed
-
-- **The handler-order tests read a guarded statement rather than a position.**
-  `test/page.test.js` found the giving up with `indexOf(cancel, works)` and then
-  asserted only that it sat above the calls that write a value, which a cancel
-  *after* the `isMenuControlKey` branch satisfies exactly as well as one inside
-  it. Measured by mutation rather than by reading: a `js/main.js` whose settings
-  handler read `if (isMenuControlKey(e.code)) { }` followed by an unguarded
-  `cancelTypedSetting(this.settings);` passed all 86 tests in the file. That
-  build is the too-wide guard the previous release notes say the panels avoid -
-  every key gives up on the figure, so a press the panel does nothing with
-  throws away what the pilot typed, and the row says nothing about it because
-  the handler returns on an ignored key without reaching `syncOverlays`. Both
-  *and walking the cursor off one gives up on it the same way* and *and hands
-  the editor the rows that walking off one rebuilt* now read the text lying
-  between the branch and the call it governs and refuse a `;` or a `}` in it, so
-  the two have to be one guarded statement rather than two in a row. The three
-  shapes that leave them one - `) `, ` && ` and `) {` - all still pass, so the
-  braced form of either branch is free to be written; the mutation above now
-  fails with the text it closed the branch at, and the same mutation of the
-  editor's branch fails in both tests.
-
-The suite is green at 1397, with two tests added beside the panels' own in the
-verification that followed - *a key neither the figure nor the panel claims
-leaves the figure in hand*, read in each panel's own module.
