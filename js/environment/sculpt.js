@@ -200,10 +200,10 @@ export const SCULPT_TOOLS = Object.freeze([
         id: 'pinch', label: 'PINCH AND SHARPEN', group: 'shape', gesture: 'brush',
         ranges: Object.freeze({
             // How far past its neighbours a vertex is pushed, as a multiple of
-            // how far it already stands from them: at 1 a crest doubles its
-            // stand over the ground either side of it, and the figure goes
-            // above 1 because that is the whole point of the tool - a crag no
-            // amount of smoothing run backwards at a strength would reach.
+            // how far it already stands from the mean of its four neighbours:
+            // at 1 a crest doubles its stand over that mean, and the figure
+            // goes above 1 because that is the whole point of the tool - a crag
+            // no amount of smoothing run backwards at a strength would reach.
             sharpen: Object.freeze(scalar(0.1, 4, 1, { slider: true }))
         })
     },
@@ -413,6 +413,12 @@ export function sculptStamp(config = {}) {
  * the spacing as a share of the radius, and never less than one sample of the
  * ground - a reading every few units costs a ray cast and moves the stroke's
  * region by less than a vertex.
+ *
+ * A distance on the ground rather than on the glass, as the radius is and for
+ * the same reason, so `strokeStep` is what turns it into the screen pixels a
+ * drag is gathered by, at the scale under the press. That is the whole of the
+ * row: a stroke gathered by the camera instead is as coarse as the zoom makes
+ * it, which is what Smudge's ribbing came of.
  */
 export function sculptSpacing(config = {}) {
     const { reach } = sculptRings(config.radius);
@@ -622,6 +628,30 @@ export function applySculpt(field, placement, built = BUILT_SCULPT_TOOLS) {
  * `applySculpt`, which is how a tool built later arrives: `SCULPT_TOOLS`
  * declares its rows, `BUILT_SCULPT_TOOLS` says it works, and this says what it
  * does. A tool on neither list reaches nothing here.
+ *
+ * **A pass trusts the figures it is handed, and this is the group's one rule
+ * about it.** `applySculpt` is the only way into this table and it calls
+ * `sculptConfig`, which resolves every row against its declaration: `scalar`
+ * goes through `clampNumber`, which puts the declared default in place of
+ * anything that is not a finite number and then clamps into the row's own
+ * bounds. So a figure arrives finite and inside those bounds whatever the
+ * placement carried, and a pass that clamped it again, or fell back for one
+ * that cannot be missing, would be writing arithmetic that never runs. The row
+ * and the test on its bounds in `test/sculpt.test.js` are the single place a
+ * figure is held.
+ *
+ * Two things the rows cannot say, and a pass says them:
+ *
+ *   - **A count is whole.** `step: 1` is what the panel steps a row by and
+ *     nothing `resolveRange` reads, so a file may carry `passes: 4.2` inside
+ *     the bounds. A pass counting its own repeats rounds the figure itself -
+ *     `thermalGround`'s passes and `noiseGround`'s octaves, and nothing else in
+ *     the group.
+ *   - **A strength is the brush's, not the tool's.** `heldStrength` holds it to
+ *     the nothing-to-one the row allows for the reason its own docstring gives:
+ *     `Shift` reaches the smoothing from every tool, built or not, so the
+ *     figure arrives from a stroke that may name no tool this table has a line
+ *     for at all.
  */
 const SCULPT_PASSES = Object.freeze({
     raise: raiseGround,
@@ -679,7 +709,7 @@ function neighboursInto(into, index, stride, count) {
  * ground it is moving. Every tool after it reads the ground first.
  */
 function raiseGround(field, weights, config) {
-    const lift = (Number(config.height) || 0) * (Number(config.strength) || 0) * (config.invert ? -1 : 1);
+    const lift = config.height * heldStrength(config.strength) * (config.invert ? -1 : 1);
     if (lift === 0) return;
     for (let i = 0; i < field.count; i++) {
         if (weights[i] > 0) field.height[i] += lift * weights[i];
@@ -798,16 +828,18 @@ const TERRACE_RISER_FLOOR = 0.001;
  */
 function terraceGround(field, weights, config) {
     const held  = heldStrength(config.strength);
-    // The bench cannot be nothing, and there is no guard here saying so: a
-    // stroke's figures are resolved against the row's own bounds before they
-    // reach a pass - `sculptConfig` - and the row's lowest is 10 units, so a
-    // bench of 0 asked for by a file or by a panel arrives as 10. A guard would
-    // be arithmetic that never runs, which is what the floor `sculptRings` used
-    // to carry was, and it went for the same reason.
-    const bench = Number(config.bench) || 0;
+    // The bench cannot be nothing and there is no guard here saying so, by the
+    // rule above `SCULPT_PASSES`: the row's lowest is 10 units, so a bench of 0
+    // asked for by a file or by a panel arrives as 10, and a guard would divide
+    // by a nothing that never gets here.
+    const bench = config.bench;
     if (held <= 0) return;
 
-    const riser = Math.max(1 - Math.min(Math.max(Number(config.sharpness) || 0, 0), 1), TERRACE_RISER_FLOOR);
+    // `TERRACE_RISER_FLOOR` is not one of those guards. It is the tool's own
+    // arithmetic - the riser at the top of the row, which is a thousandth of
+    // the bench rather than none of it, since a riser of nothing would divide
+    // the climb by nothing.
+    const riser = Math.max(1 - config.sharpness, TERRACE_RISER_FLOOR);
     const foot  = (1 - riser) / 2;
     for (let i = 0; i < field.count; i++) {
         const weight = weights[i];
@@ -834,9 +866,18 @@ function terraceGround(field, weights, config) {
  * sharpen in the same stroke, since a peak is a vertex standing over all four of
  * its neighbours at once and so is moved by the most of anything.
  *
- * `sharpen` goes above 1, which is what makes a crag rather than a slightly less
- * smooth hill: at 1 a crest doubles its stand over the ground either side of it,
- * and at the top of the row it quadruples it.
+ * `sharpen` is what the stand is multiplied by and pushed back *on top of* the
+ * stand already there, so a vertex standing `d` over the mean of its four
+ * neighbours ends up standing `(1 + sharpen) * d` over it. That is what makes a
+ * crag rather than a slightly less smooth hill: at 1 a crest doubles its stand
+ * over the mean of its four neighbours, and at the 4 the row reaches it stands
+ * **five times** as far over them as it did.
+ *
+ * Measured against the mean of the four neighbours and not against the flanks,
+ * which is the figure the arithmetic subtracts: the flanks are pushed the other
+ * way in the same pass, so a crest standing 100 over flanks at 0 - and so 50
+ * over the mean of its four neighbours - reads 150 at `sharpen: 1`, with the
+ * flanks at -25 under it and 175 between the two.
  *
  * The heights are read from a copy, for the reason `smoothGround` reads from
  * one: a pass that sharpened against ground it had already sharpened would
@@ -849,7 +890,7 @@ function terraceGround(field, weights, config) {
  * the tool the other way; it is the tool breaking.
  */
 function pinchGround(field, weights, config) {
-    const amount = heldStrength(config.strength) * Math.max(Number(config.sharpen) || 0, 0);
+    const amount = heldStrength(config.strength) * config.sharpen;
     if (amount <= 0) return;
 
     const was = Float32Array.from(field.height);
@@ -872,7 +913,7 @@ function pinchGround(field, weights, config) {
  * program's smudge drags the colour it was pressed on.
  *
  * Every vertex the stroke reaches reads the ground from a point put back by how
- * far along the path that vertex lies: the nearest point of the path, less the
+ * far along the path that vertex lies: the nearest place on the path, less the
  * point the path began at. So a vertex at the press reads itself and does not
  * move, and a vertex at the far end of the stroke reads the ground that was
  * under the press - which is the drag, and the reason the tool needs the path
@@ -929,25 +970,49 @@ function smudgeGround(field, weights, config, placement) {
 }
 
 /**
- * The point of a path nearest a point of the canvas, measured across the
+ * The place on a path nearest a point of the canvas, measured across the
  * canvas's own wrap so a stroke and a vertex either side of a seam are read as
- * the neighbours they are. Null for an empty path.
+ * the neighbours they are. Null for a path with no segment in it - no points at
+ * all, or one - which `smudgeGround` never hands it, a stroke of one point
+ * being no drag.
  *
- * The nearest **point** rather than the nearest place on the segment between
- * two of them, because the path is already walked at `sculptSpacing` - a sample
- * of the ground at its closest - so the segment between two points is shorter
- * than the distance between two vertices and there is nothing in it to find.
+ * The nearest **place on the segment** between two of the path's points rather
+ * than the nearest point of it, so how far along the stroke a vertex lies moves
+ * continuously as the vertex moves rather than in steps of a whole gathering.
+ * Snapping to a point is a band of vertices all reading the ground from the
+ * same offset, and on sloped ground that is a sawtooth whose teeth are as tall
+ * as the slope climbs in one gathering step - a ribbed tongue rather than a
+ * smear, which is what Smudge used to leave at an ordinary canvas zoom.
+ *
+ * `strokeStep` now walks a brush's path at `sculptSpacing`, so the gathering is
+ * a sample of the ground at its coarsest and the teeth would be short. This
+ * reads the segment anyway: a path arrives from a file, from a gumball that
+ * moved it, and from any gesture a later tool is drawn with, and a pass that
+ * answers the same shape whatever gathered it needs no premise about the
+ * gathering at all.
  */
 function nearestOnPath(path, x, z, wrap = 0) {
     let best = null;
     let nearest = Infinity;
-    for (const point of path) {
-        const dx = wrapOffset(point[0] - x, wrap);
-        const dz = wrapOffset(point[1] - z, wrap);
+    for (let i = 0; i < path.length - 1; i++) {
+        const from = path[i];
+        const legX = wrapOffset(path[i + 1][0] - from[0], wrap);
+        const legZ = wrapOffset(path[i + 1][1] - from[1], wrap);
+        const awayX = wrapOffset(x - from[0], wrap);
+        const awayZ = wrapOffset(z - from[1], wrap);
+
+        // How far along this segment the vertex falls, held to its two ends: a
+        // vertex off one end of the path reads that end, which is what snapping
+        // to a point answered everywhere.
+        const leg = legX * legX + legZ * legZ;
+        const along = leg > 0 ? Math.min(Math.max((awayX * legX + awayZ * legZ) / leg, 0), 1) : 0;
+
+        const dx = awayX - legX * along;
+        const dz = awayZ - legZ * along;
         const span = dx * dx + dz * dz;
         if (span < nearest) {
             nearest = span;
-            best = point;
+            best = [from[0] + legX * along, from[1] + legZ * along];
         }
     }
     return best;
@@ -990,16 +1055,15 @@ const NOISE_SEED_STRIDE_Z = 131.7;
  * which is the one thing that makes a seed worth carrying.
  */
 function noiseGround(field, weights, config) {
-    const reach = (Number(config.height) || 0) * heldStrength(config.strength) * (config.invert ? -1 : 1);
+    const reach = config.height * heldStrength(config.strength) * (config.invert ? -1 : 1);
     if (reach === 0) return;
 
-    // Floored at one sample of the ground by the row's own lowest rather than
-    // here, as Terrace's bench is: `sculptConfig` resolves a stroke's figures
-    // against the row before any pass reads them, so a `max` on this line
-    // would be a term that never reached the answer.
-    const scale   = Number(config.scale) || GROUND_STEP;
-    const octaves = Math.max(Math.round(Number(config.octaves) || 0), 1);
-    const seed    = Number(config.seed) || 0;
+    // The scale is floored at one sample of the ground and the octaves at 1 by
+    // their own rows, not here - see the rule above `SCULPT_PASSES`. The one
+    // thing a row cannot say is that a count is whole, which is the rounding.
+    const scale   = config.scale;
+    const octaves = Math.round(config.octaves);
+    const seed    = config.seed;
     const shiftX  = seed * NOISE_SEED_STRIDE_X;
     const shiftZ  = seed * NOISE_SEED_STRIDE_Z;
 
@@ -1045,13 +1109,16 @@ function noiseGround(field, weights, config) {
  */
 function thermalGround(field, weights, config) {
     const held = heldStrength(config.strength);
-    const passes = Math.max(Math.round(Number(config.passes) || 0), 1);
+    // Floored at 1 by the row, and rounded here because a count of repeats has
+    // to be whole and `step: 1` is a figure the panel steps by rather than one
+    // the resolver keeps - see the rule above `SCULPT_PASSES`.
+    const passes = Math.round(config.passes);
     if (held <= 0) return;
 
     // The drop between two neighbouring vertices a slope at the angle of repose
-    // comes to: the tangent of the angle over the distance between them.
-    const degrees = Math.min(Math.max(Number(config.repose) || 0, 0), 89);
-    const rest = Math.tan(degrees * Math.PI / 180) * field.step;
+    // comes to: the tangent of the angle over the distance between them. The
+    // angle is held to the row's own 5 to 60 before it reaches here.
+    const rest = Math.tan(config.repose * Math.PI / 180) * field.step;
 
     const beside = new Int32Array(4);
     const excess = new Float64Array(4);

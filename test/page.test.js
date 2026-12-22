@@ -5819,14 +5819,24 @@ test('a cover stroke begins at the ground under the press, owns the pointer, and
     assert.match(press, /const ground = this\.pickCanvasPoint\(e\.clientX, e\.clientY\);\s*if \(ground == null\) return;/,
         'a press over the sky begins nothing');
     assert.match(press, /surface\.setPointerCapture\(e\.pointerId\);/, 'so a stroke over the palette stays the stroke');
-    assert.match(press, /scale: unitsPerPixel\(distance, this\.camera\.fov, surface\.clientHeight\)/,
+    assert.match(press, /const scale = unitsPerPixel\(distance, this\.camera\.fov, surface\.clientHeight\);/,
         'what a pixel spans where it was pressed, which the stamp is laid at');
+    assert.match(press, /\n\s*scale,/, 'written onto the stroke as the figure it was read as');
 });
 
-test('a stroke gathers the ground every few pixels, each sample stood on the ground as it is taken', () => {
-    assert.match(mainSource, /const STROKE_SAMPLE_PIXELS = 6;/);
+test('a stroke gathers the ground at its own tool\'s step, each sample stood on the ground as it is taken', () => {
+    // The step is the tool's rather than one figure for every stroke: a sculpt
+    // brush's `SPACING` in pixels at the press's scale, and the flat pixel step
+    // for the tools with no spacing row. `main.js` declares neither figure.
+    assert.doesNotMatch(mainSource, /const STROKE_SAMPLE_PIXELS/, 'the figure is `build-tools.js`\'s, beside the stamp');
+    assert.match(methodBody(mainSource, 'strokePress'),
+        /const tool = buildModeTool\(this\.builder\);\s*this\.strokeDrawing = \{\s*tool,/,
+        'the live tool read once');
+    assert.match(methodBody(mainSource, 'strokePress'),
+        /step: strokeStep\(buildTool\(tool\), strokeValues\(this\.builder\) \?\? \{\}, scale\)/,
+        'and the step read once at the press, as the scale is');
     const drag = methodBody(mainSource, 'dragStroke');
-    assert.match(drag, /if \(Math\.hypot\(screen\.x - drawing\.last\.x, screen\.y - drawing\.last\.y\) < STROKE_SAMPLE_PIXELS\) return;/);
+    assert.match(drag, /if \(Math\.hypot\(screen\.x - drawing\.last\.x, screen\.y - drawing\.last\.y\) < drawing\.step\) return;/);
     assert.match(drag, /const ground = this\.pickCanvasPoint\(screen\.x, screen\.y\);\s*if \(ground == null\) return;\s*drawing\.points\.push\(\[ground\.x, ground\.z\]\);/);
     assert.match(methodBody(mainSource, 'onCanvasDrag'),
         /if \(this\.strokeDrawing && e\.pointerId === this\.strokeDrawing\.pointer\) \{\s*this\.dragStroke\(e\);\s*return;/);

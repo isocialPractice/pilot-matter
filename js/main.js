@@ -50,7 +50,7 @@ import {
 } from './build-mode.js';
 import { historyKey, HISTORY_UNDO } from './build-history.js';
 import {
-    paletteTools, BUILT_TOOLS, isPaletteBar, dropsAtClick, toolMark, toolName, isStrokeTool, isPaintTool, isEraseTool, isExtrudeTool, isSculptTool, strokeStamp, buildTool,
+    paletteTools, BUILT_TOOLS, isPaletteBar, dropsAtClick, toolMark, toolName, isStrokeTool, isPaintTool, isEraseTool, isExtrudeTool, isSculptTool, strokeStamp, strokeStep, buildTool,
     insertsTemplate, placesStartPoint, insertsCity, toolForKey, ACCEPT_TOOL, SELECT_TOOL, SCULPT_TOOL
 } from './build-tools.js';
 import { sculptRings } from './environment/sculpt.js';
@@ -255,11 +255,6 @@ const LASSO_PALETTE_TOOL = 'lasso';
  * not a thousand points.
  */
 const LASSO_SAMPLE_PIXELS = 6;
-
-// How far, in screen pixels, the pointer travels between the samples a cover
-// stroke is laid through: close enough that a stroke dragged round a bend is
-// the bend, and far enough apart that a stroke is not hundreds of points.
-const STROKE_SAMPLE_PIXELS = 6;
 
 /** Keys a canvas keeps from the browser, whose own use of them would take the page from the builder. */
 const CANVAS_SWALLOWED_KEYS = ['AltLeft', 'AltRight'];
@@ -4303,8 +4298,10 @@ class FlightSimulator {
         const surface = this.renderer.domElement;
         surface.setPointerCapture(e.pointerId);
         const distance = this.camera.position.distanceTo(this.overlayPoint.set(ground.x, ground.y ?? this.terrain.getTerrainHeightAt(ground.x, ground.z), ground.z));
+        const scale = unitsPerPixel(distance, this.camera.fov, surface.clientHeight);
+        const tool = buildModeTool(this.builder);
         this.strokeDrawing = {
-            tool: buildModeTool(this.builder),
+            tool,
             // `alt` at the press, read once: with Erase, a stroke that puts back.
             alt: e.altKey === true,
             // And `ctrl` and `shift`, read the same way: with Sculpt, a stroke
@@ -4320,20 +4317,30 @@ class FlightSimulator {
             pointer: e.pointerId,
             points: [[ground.x, ground.z]],
             last: { x: e.clientX, y: e.clientY },
-            scale: unitsPerPixel(distance, this.camera.fov, surface.clientHeight)
+            scale,
+            // How far the pointer travels between readings, read once at the
+            // press as the scale is: a sculpt brush's own `SPACING` in pixels
+            // at this scale, and the flat pixel step for the tools that have
+            // no spacing row. See `strokeStep`.
+            step: strokeStep(buildTool(tool), strokeValues(this.builder) ?? {}, scale)
         };
     }
 
     /**
-     * The pointer moving under a stroke: the ground under it gathered every few
-     * pixels it travels, each sample stood on the ground as it is taken, so the
-     * stroke on the screen is the stroke that is laid. Over the sky nothing is
-     * gathered.
+     * The pointer moving under a stroke: the ground under it gathered every
+     * `step` pixels it travels, each sample stood on the ground as it is taken,
+     * so the stroke on the screen is the stroke that is laid. Over the sky
+     * nothing is gathered.
+     *
+     * The step is the tool's own, read at the press - a sculpt brush's
+     * `SPACING` turned into pixels at the scale there, and the flat pixel step
+     * for the tools with no spacing row - rather than one figure for every
+     * stroke. See `strokeStep`.
      */
     dragStroke(e) {
         const drawing = this.strokeDrawing;
         const screen  = { x: e.clientX, y: e.clientY };
-        if (Math.hypot(screen.x - drawing.last.x, screen.y - drawing.last.y) < STROKE_SAMPLE_PIXELS) return;
+        if (Math.hypot(screen.x - drawing.last.x, screen.y - drawing.last.y) < drawing.step) return;
 
         const ground = this.pickCanvasPoint(screen.x, screen.y);
         if (ground == null) return;

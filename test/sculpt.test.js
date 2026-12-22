@@ -24,7 +24,8 @@ import {
     FLYOUT_HOLD_MS, LEVEL_PICK_ACTION, levelPickAction
 } from '../js/sculpt.js';
 import {
-    SCULPT_TOOL, BUILD_TOOLS, BUILT_TOOLS, isSculptTool, isStrokeTool, toolBrush, strokeStamp, buildTool, toolModes
+    SCULPT_TOOL, BUILD_TOOLS, BUILT_TOOLS, isSculptTool, isStrokeTool, toolBrush, strokeStamp, strokeStep,
+    STROKE_SAMPLE_PIXELS, buildTool, toolModes
 } from '../js/build-tools.js';
 import { modeType } from '../js/mode-types.js';
 import {
@@ -60,6 +61,9 @@ const sculptSource = readFileSync(fileURLToPath(new URL('../js/environment/sculp
 
 /** Any of the builder's modules read as text, for what is written in it rather than exported from it. */
 const source = name => readFileSync(fileURLToPath(new URL(`../js/${name}`, import.meta.url)), 'utf8');
+
+/** A page of the documentation site read as text, for a figure it states about the group. */
+const page = name => readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8');
 
 /** A canvas opened the way the builder opens one, with Sculpt live. */
 function onCanvas(tool = SCULPT_TOOL) {
@@ -249,6 +253,38 @@ test('SPACING is gated on the gesture, since a click has no path to space readin
     assert.equal(sculptSpacing({ radius: 800 }), 200, 'the declaration fills in for a brush that names none');
 });
 
+/**
+ * `SPACING` was a row that read back and did nothing: it stepped, typed, saved
+ * into the file and was written onto the stroke, and three Smudge drags at 5%,
+ * 25% and 100% left ground 0.00 units apart, because the drag was gathered by
+ * `STROKE_SAMPLE_PIXELS` - a flat 6 **screen** pixels - and `sculptSpacing` had
+ * no caller in `js/` at all. `strokeStep` is the caller, and it is what the
+ * ribbed smear came of: a path gathered by the camera is as coarse in world
+ * units as the zoom makes it.
+ */
+test('a brush\'s stroke is gathered at its own SPACING, and a tool with no spacing row at the flat pixel step', () => {
+    const brush = buildTool(SCULPT_TOOL);
+    // A distance on the ground - 100 units for the brush as it opens - turned
+    // into the pixels it comes to at the scale under the press.
+    assert.equal(sculptSpacing({ radius: 400, spacing: 0.25 }), 100);
+    assert.equal(strokeStep(brush, { radius: 400, spacing: 0.25 }, 1), 100, 'a unit a pixel in close, 100 pixels');
+    assert.equal(strokeStep(brush, { radius: 400, spacing: 0.25 }, 25), 4, 'and 25 units a pixel out, four');
+    assert.equal(strokeStep(brush, { radius: 400, spacing: 1 }, 25), 16, 'a wider spacing is a longer step');
+    assert.equal(strokeStep(brush, { radius: 400, spacing: 0.05 }, 25), GROUND_STEP / 25,
+        'floored at one sample of the ground, as `sculptSpacing` floors it');
+    assert.equal(strokeStep(brush, { radius: 400, spacing: 0.25 }, 1e6), 1,
+        'and never closer than a screen pixel, two readings a pixel apart being two readings of one place');
+
+    // The cover tools, Free Paint and Erase declare no spacing, so there is no
+    // distance on the ground for their strokes to be walked at.
+    assert.equal(STROKE_SAMPLE_PIXELS, 6);
+    for (const id of BUILT_TOOLS.filter(id => isStrokeTool(id) && !isSculptTool(id))) {
+        assert.equal(strokeStep(buildTool(id), { size: 25 }, 25), STROKE_SAMPLE_PIXELS, `${id} keeps the pixel step`);
+    }
+    assert.equal(strokeStep(buildTool('select'), {}, 1), null, 'and a tool that draws no strokes has no step');
+    assert.equal(strokeStep(null, {}, 1), null);
+});
+
 test('the sampling floors two of the brush\'s rows, and both comments about it name both', () => {
     // The radius and the spacing step, measured: a brush under a sample reads
     // as a sample, and a step under one is walked a sample at a time.
@@ -268,6 +304,76 @@ test('the sampling floors two of the brush\'s rows, and both comments about it n
     assert.doesNotMatch(sculptSource, /only figure the sampling sets/, 'and the same claim in the `radius` row');
     const docstring = sculptSource.slice(0, sculptSource.indexOf('export const GROUND_STEP'));
     assert.match(docstring, /sculptSpacing/, 'the step is named where the figure is declared');
+});
+
+/**
+ * The premise the rule above `SCULPT_PASSES` rests on, and the reason no pass
+ * holds a figure of its own: a clamp into the row's own bounds, or a fallback
+ * for a figure that cannot be missing, is arithmetic that never runs. The
+ * release that built the five brush tools made a principle of taking two such
+ * guards out and added five more in the same diff, so the check belongs here -
+ * once, where the resolving happens - rather than being restated in each pass.
+ */
+test('every figure a pass reads arrives finite and inside its own row, whatever the stroke carried', () => {
+    const nonsense = [undefined, null, 'wide', NaN, Infinity, -Infinity, {}, [], -99999, 99999];
+    for (const tool of SCULPT_TOOLS) {
+        const rows = Object.entries(sculptRanges(tool.id)).filter(([, range]) => range.kind === 'scalar');
+        assert.ok(rows.length > 0, `${tool.id} declares at least the brush's scalars`);
+        for (const asked of nonsense) {
+            const filled = sculptConfig({
+                tool: tool.id, config: Object.fromEntries(rows.map(([name]) => [name, asked]))
+            });
+            for (const [name, range] of rows) {
+                const value = filled[name];
+                assert.ok(Number.isFinite(value), `${tool.id}'s ${name} is a number, not ${String(asked)}`);
+                assert.ok(value >= range.low && value <= range.high,
+                    `${tool.id}'s ${name} is inside [${range.low}, ${range.high}], not ${value}`);
+            }
+        }
+    }
+
+    // The bounds the passes lean on, now that none of them holds a figure of
+    // its own. Each of these was a guard inside a pass until this release, and
+    // the row is where it lives instead.
+    assert.ok(sculptRanges('terrace').bench.low > 0, 'a bench of nothing would divide the climb by nothing');
+    assert.ok(sculptRanges('terrace').sharpness.low >= 0 && sculptRanges('terrace').sharpness.high <= 1,
+        'and a sharpness outside nothing-to-one is a riser outside the bench');
+    assert.equal(sculptRanges('noise').scale.low, GROUND_STEP, 'a lattice finer than the field cannot be asked for');
+    assert.ok(sculptRanges('noise').octaves.low >= 1, 'an octave count of nothing is noise that does nothing');
+    assert.ok(sculptRanges('pinch').sharpen.low > 0, 'a sharpen of nothing is a tool that does nothing');
+    assert.ok(sculptRanges('thermal').passes.low >= 1, 'a pass count of nothing is slumping that never runs');
+    assert.ok(sculptRanges('thermal').repose.low > 0, 'an angle of nothing slumps the ground the angle allows');
+    assert.ok(sculptRanges('thermal').repose.high < 90, 'and 90 degrees is a tangent of infinity');
+
+    // The one thing a row cannot say is that a count is whole: `step: 1` is
+    // what the panel steps by and nothing `resolveRange` keeps, so a file may
+    // carry a fraction inside the bounds and the pass rounds it itself.
+    assert.equal(sculptConfig({ tool: 'thermal', config: { passes: 4.2 } }).passes, 4.2);
+    assert.equal(sculptConfig({ tool: 'noise', config: { octaves: 4.2 } }).octaves, 4.2);
+    const brush = { radius: 1600, strength: 1, falloff: 'linear', repose: 10 };
+    const fraction = rampField(20);
+    const whole = rampField(20);
+    sculptAt(fraction, 'thermal', { ...brush, passes: 4.2 });
+    sculptAt(whole, 'thermal', { ...brush, passes: 4 });
+    for (let i = 0; i < whole.count; i++) {
+        assert.equal(fraction.height[i], whole.height[i], `4.2 passes is four passes, not five: vertex ${i}`);
+    }
+
+    const noisy = flatField();
+    const noisyWhole = flatField();
+    sculptAt(noisy, 'noise', { ...brush, scale: 400, octaves: 4.2, height: 60, seed: 1 });
+    sculptAt(noisyWhole, 'noise', { ...brush, scale: 400, octaves: 4, height: 60, seed: 1 });
+    for (let i = 0; i < noisyWhole.count; i++) {
+        assert.equal(noisy.height[i], noisyWhole.height[i], `4.2 octaves is four octaves, not five: vertex ${i}`);
+    }
+
+    // So the passes read their figures straight, and a `Math.max` or a `|| 0`
+    // against a row's own bounds would be a term that never reached an answer.
+    const passes = sculptSource.slice(sculptSource.indexOf('const SCULPT_PASSES'));
+    assert.doesNotMatch(passes, /Number\(config\.(height|scale|octaves|seed|bench|sharpness|sharpen|passes|repose)\)/,
+        'a pass coercing a figure the resolver already made a number');
+    assert.deepEqual(passes.match(/Math\.max\(Number\([a-z]+\)/g), ['Math.max(Number(strength)'],
+        'and the one figure a pass still holds is the brush\'s strength, through `heldStrength`');
 });
 
 test('the two rings are the reach and where the falloff starts, and the stroke is laid between them', () => {
@@ -884,6 +990,51 @@ test('Pinch and sharpen pushes a ridge further from its flanks, which is the smo
     }
 });
 
+/**
+ * `SHARPEN` is what the stand is multiplied by and pushed back **on top of**
+ * the stand already there - `was + (was - mean) * sharpen` - so a vertex
+ * standing `d` over the mean of its four neighbours ends up standing
+ * `(1 + sharpen) * d` over it. Two sentences read the figure as a plain
+ * multiplier and said the 4 quadrupled the stand, where the arithmetic makes it
+ * five times, and nothing failed: the suite held the 150 and the -25 at
+ * `sharpen: 1`, which is the one figure both readings agree on.
+ */
+test('SHARPEN is the stand pushed back on top of itself, so the 4 the row reaches is five times it', () => {
+    const config = { radius: 1600, strength: 1, falloff: 'linear' };
+    const ridge = () => {
+        const field = flatField();
+        for (let i = 0; i < field.count; i++) {
+            if (Math.abs(fieldX(field, i) - field.originX) < 1) field.height[i] = 100;
+        }
+        return field;
+    };
+
+    // The crest stands 100 over flanks at 0, and so 50 over the mean of its four
+    // neighbours - two flanks at 0 and two crest vertices at 100 - which is the
+    // figure `pinchGround` subtracts.
+    const one = ridge();
+    sculptAt(one, 'pinch', { ...config, sharpen: 1 });
+    assert.equal(heightAt(one, 0, 0).toFixed(2), '150.00', 'at 1 the stand doubles - 50 over the mean becomes 100');
+
+    const four = ridge();
+    sculptAt(four, 'pinch', { ...config, sharpen: sculptRanges('pinch').sharpen.high });
+    assert.equal(heightAt(four, 0, 0).toFixed(2), '300.00',
+        'and at the top of the row it is five times the 50, not four');
+
+    // Measured against the mean rather than against the flanks, which move the
+    // other way in the same pass: the crest ends 175 over its flank, not 200.
+    assert.equal((heightAt(four, 0, 0) - heightAt(four, GROUND_STEP, 0)).toFixed(2), '400.00',
+        'the flanks having been pushed below 0 in the same pass');
+
+    // The two sentences, and the one the row's own comment needed.
+    assert.doesNotMatch(sculptSource, /quadruple/i, '`pinchGround` said the 4 quadrupled the stand');
+    assert.doesNotMatch(page('docs/features.html'), /four times the stand/i, 'and so did the features page');
+    assert.match(sculptSource, /\*\*five times\*\* as far over them as it did/, 'both now say five times');
+    assert.match(page('docs/features.html'), /five times the stand it already had over that mean/);
+    assert.doesNotMatch(sculptSource, /stand over the ground either side of it/,
+        'and neither measures the stand against the flanks, which move in the same stroke');
+});
+
 test('a higher sharpen pushes further, and ctrl is nothing to Pinch and sharpen', () => {
     const config = { radius: 1600, strength: 1, falloff: 'linear', sharpen: 1 };
     const peak = () => {
@@ -968,6 +1119,54 @@ test('Smudge carries the ground the stroke starts on along the stroke', () => {
     sculptAt(half, 'smudge', { ...config, strength: 0.5 }, EAST);
     const whole = heightAt(field, 2400, 0) - heightAt(bare, 2400, 0);
     assert.equal(((heightAt(half, 2400, 0) - heightAt(bare, 2400, 0)) * 2).toFixed(1), whole.toFixed(1));
+});
+
+/**
+ * The ground along the row of vertices at `z` nothing, west to east, as
+ * `[x, height]` pairs. The smudge tests read the ground **at** path points, and
+ * a banded smear is correct exactly there; the ribbing is between them.
+ */
+function alongRow(field) {
+    const row = [];
+    for (let i = 0; i < field.count; i++) {
+        if (fieldZ(field, i) - field.originZ !== 0) continue;
+        row.push([fieldX(field, i) - field.originX, field.height[i]]);
+    }
+    return row.sort((a, b) => a[0] - b[0]);
+}
+
+test('Smudge leaves a smear rather than a ribbed sawtooth, whatever the path was gathered at', () => {
+    const config = { radius: 400, strength: 1, falloff: 'linear' };
+    const field = rampField(10);
+    assert.ok(sculptAt(field, 'smudge', config, EAST) > 0);
+
+    // `EAST`'s points are 400 units apart, which is five vertices. Reading the
+    // nearest **point** of the path, every vertex in a band of five read its
+    // ground from the same offset and the offset jumped a whole band at each
+    // boundary: 100, 110, 120, 80, 90, 100, 110, 120, 80 - a sawtooth with
+    // 40 unit teeth, on a ramp that climbs 10 units a vertex.
+    const row = alongRow(field).filter(([x]) => x >= 600 && x <= 2560);
+    let worst = 0;
+    let at = null;
+    for (let i = 1; i < row.length; i++) {
+        const step = Math.abs(row[i][1] - row[i - 1][1]);
+        if (step > worst) { worst = step; at = row[i][0]; }
+    }
+    assert.ok(worst <= 10 + 1e-6, `the smear climbs no faster than the ramp it is laid on (${worst.toFixed(2)} at ${at})`);
+
+    // And the run between the press and the far end is dead level: every vertex
+    // on it reads the ground that was under the press, which is the drag.
+    const carried = alongRow(field).filter(([x]) => x >= 800 && x <= 2400);
+    assert.equal(carried.length, 21, 'the whole stroke, vertex by vertex');
+    for (const [x, height] of carried) assert.equal(height.toFixed(2), '100.00', `at ${x}`);
+
+    // Past either end of the path the offset stops growing, the nearest place
+    // being that end: ground before the press does not move at all, and ground
+    // past the far end climbs again at the ramp's own gradient rather than
+    // reading further and further back along it.
+    assert.equal(heightAt(field, 720, 0).toFixed(2), '90.00', 'the ramp as it stood, a vertex before the press');
+    assert.equal(heightAt(field, 2480, 0).toFixed(2), '110.00');
+    assert.equal(heightAt(field, 2560, 0).toFixed(2), '120.00');
 });
 
 test('Smudge with ctrl held carries the ground ahead of the stroke back along it, and one point is no drag', () => {

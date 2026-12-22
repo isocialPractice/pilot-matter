@@ -17,7 +17,7 @@
 import { scalar, choice } from './environment/elements.js';
 import { DEFAULT_FEATHER, FEATHER_SHARE } from './environment/footprints.js';
 import { ERASE_TYPE, placementRanges } from './environment/erase.js';
-import { SCULPT_TYPE, SCULPT_TOOLS, sculptStamp } from './environment/sculpt.js';
+import { SCULPT_TYPE, SCULPT_TOOLS, sculptStamp, sculptSpacing } from './environment/sculpt.js';
 import { mode, modeIs } from './mode-types.js';
 
 /** The navigation state, and the tool a canvas opens on. */
@@ -546,6 +546,49 @@ export function strokeStamp(tool, brush = {}, unitsPerPixel = 1) {
     if (tool?.paint === true || tool?.erase === true) return paintStamp(brush, unitsPerPixel);
     if (tool?.sculpt === true) return sculptStamp(brush);
     return null;
+}
+
+/**
+ * How far, in screen pixels, the pointer travels between the samples a stroke
+ * is gathered through: close enough that a stroke dragged round a bend is the
+ * bend, and far enough apart that a stroke is not hundreds of points.
+ *
+ * The step a tool with no spacing row of its own is gathered at - the cover
+ * tool, Free Paint and Erase - and the closest a stroke is ever gathered,
+ * whatever a row asks for.
+ */
+export const STROKE_SAMPLE_PIXELS = 6;
+
+/**
+ * The closest two samples of a stroke are taken, in screen pixels. A reading
+ * costs a ray cast, and two taken less than a pixel apart are two readings of
+ * the same place: the screen cannot tell them apart, so neither can the drag.
+ */
+const STROKE_CLOSEST_PIXELS = 1;
+
+/**
+ * How far the pointer travels between the samples a stroke tool gathers, in
+ * **screen pixels**, at the scale under the press. Null for a tool that draws
+ * no strokes.
+ *
+ * A sculpt brush is walked at its own `SPACING` row, which is a distance on the
+ * **ground**: `sculptSpacing` reads it in world units - floored at one sample
+ * of the ground, so the path can never be coarser than the field it moves - and
+ * the scale under the press turns it into pixels. That is what makes the row
+ * live, and it is the step `nearestOnPath` is written against: a path gathered
+ * by the camera rather than by the brush is as coarse as the zoom makes it, and
+ * a smear read off one bands.
+ *
+ * The cover tool, Free Paint and Erase keep the flat pixel step. What they lay
+ * is as wide as it looked on the glass and none of them declares a spacing, so
+ * there is no distance on the ground for their strokes to be walked at.
+ */
+export function strokeStep(tool, brush = {}, unitsPerPixel = 1) {
+    if (!isStrokeTool(tool?.id)) return null;
+    if (tool?.sculpt !== true) return STROKE_SAMPLE_PIXELS;
+
+    const scale = Number(unitsPerPixel) > 0 ? Number(unitsPerPixel) : 1;
+    return Math.max(sculptSpacing(brush) / scale, STROKE_CLOSEST_PIXELS);
 }
 
 /**
