@@ -69,6 +69,57 @@ from, so its context survives being archived.
   - **Goal**: Resolve to [dropped-tail.prompt.md](.claude/prompts/dropped-tail.prompt.md)
   - From: UI/UX Override - the sculpt group's last five brush tools
 
+#### Found Issues
+
+- [ ] **Gather Floor Prose**: two docstrings written with the new step state
+  what bounds a brush's gathering, and neither figure is the one the code
+  produces
+  - **Issue**: `STROKE_SAMPLE_PIXELS` in `js/build-tools.js:560` is introduced
+    as "the step a tool with no spacing row of its own is gathered at ... **and
+    the closest a stroke is ever gathered, whatever a row asks for**", and
+    `strokeStep` thirty lines below floors a sculpt brush at
+    `STROKE_CLOSEST_PIXELS`, which is 1. Measured:
+    `strokeStep(buildTool('sculpt'), { radius: 400, spacing: 0.05 }, 25)` is
+    **3.2** pixels, and `test/sculpt.test.js:273` asserts exactly that figure
+    seven lines before asserting `STROKE_SAMPLE_PIXELS === 6`. So the file carries
+    two constants that each call themselves the closest a stroke is gathered,
+    and the 6 is not one of them - a reader or a model extending the module
+    would write `Math.max(step, STROKE_SAMPLE_PIXELS)` on that sentence's
+    authority and silently undo the fine end of the row. The second sentence is
+    `nearestOnPath`'s, `js/environment/sculpt.js:988`: "`strokeStep` now walks a
+    brush's path at `sculptSpacing`, so the gathering is a sample of the ground
+    at its coarsest and the teeth would be short." One sample of the ground is
+    the **floor** the row is held at, not its ceiling - at `RADIUS` 4000 /
+    `SPACING` 100% the gathering is 4000 world units, 50 samples, which is the
+    whole reason reading the segment still matters. The line the change replaced
+    said "a sample of the ground at its closest", so the one word carries the
+    claim the other way.
+  - **Goal**: Say in `STROKE_SAMPLE_PIXELS`'s docstring that it is the step for
+    the tools with no spacing row, and leave the closest a stroke is gathered to
+    `STROKE_CLOSEST_PIXELS`, which already states it. In `nearestOnPath`, read
+    the floor as a floor: the gathering is at its finest a sample of the ground
+    and at the top of the row a whole brush radius, which is where the teeth
+    would be tall. Neither edit changes arithmetic, so the suite holding at
+    2,865 is the whole check.
+  - From: UI/UX Override - the stroke's tail at a coarse SPACING
+- [ ] **Flank Figure Comment**: the comment above the Pinch flank assertion
+  gives the `sharpen: 1` figures over an assertion that measures `sharpen: 4`
+  - **Issue**: `test/sculpt.test.js:1024` reads "Measured against the mean
+    rather than against the flanks, which move the other way in the same pass:
+    the crest ends 175 over its flank, not 200", and the assertion under it is
+    `(heightAt(four, 0, 0) - heightAt(four, GROUND_STEP, 0)).toFixed(2)` against
+    `'400.00'`. The 175 and the 200 are the `sharpen: 1` pair from
+    `pinchGround`'s own docstring - a crest at 150 over flanks at -25 - and the
+    `one` field in this test never reads a flank, so no assertion anywhere
+    produces them. At the 4 the test does measure, the crest stands 400 over its
+    flank where the against-the-flanks reading would say 500. A reader checking
+    the comment against the line it sits on finds neither figure.
+  - **Goal**: Give the comment the pair its own assertion produces - 400 over
+    the flank rather than the 500 the flanks-only reading expects - or move it
+    to the `sharpen: 1` case whose figures it already states. The suite holding
+    at 2,865 is the check either way.
+  - From: UI/UX Override - the stroke's tail at a coarse SPACING
+
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
