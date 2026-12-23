@@ -984,12 +984,14 @@ function smudgeGround(field, weights, config, placement) {
  * as the slope climbs in one gathering step - a ribbed tongue rather than a
  * smear, which is what Smudge used to leave at an ordinary canvas zoom.
  *
- * `strokeStep` now walks a brush's path at `sculptSpacing`, so the gathering is
- * a sample of the ground at its coarsest and the teeth would be short. This
- * reads the segment anyway: a path arrives from a file, from a gumball that
- * moved it, and from any gesture a later tool is drawn with, and a pass that
- * answers the same shape whatever gathered it needs no premise about the
- * gathering at all.
+ * `strokeStep` now walks a brush's path at `sculptSpacing`, whose one sample of
+ * the ground is a floor rather than a ceiling: the gathering is at its finest a
+ * sample of the ground, where the teeth would be too short to see, and at the
+ * top of the row a whole brush radius - fifty samples at `RADIUS` 4000 - where
+ * they would stand taller than any zoom ever made them. This reads the segment
+ * anyway: a path arrives from a file, from a gumball that moved it, and from
+ * any gesture a later tool is drawn with, and a pass that answers the same
+ * shape whatever gathered it needs no premise about the gathering at all.
  */
 function nearestOnPath(path, x, z, wrap = 0) {
     let best = null;

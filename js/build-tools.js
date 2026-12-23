@@ -554,8 +554,9 @@ export function strokeStamp(tool, brush = {}, unitsPerPixel = 1) {
  * bend, and far enough apart that a stroke is not hundreds of points.
  *
  * The step a tool with no spacing row of its own is gathered at - the cover
- * tool, Free Paint and Erase - and the closest a stroke is ever gathered,
- * whatever a row asks for.
+ * tool, Free Paint and Erase. It is no floor under the tools that do declare
+ * one: a sculpt brush is walked at its own row, finer than this and coarser,
+ * and how close its readings may ever come is `STROKE_CLOSEST_PIXELS`.
  */
 export const STROKE_SAMPLE_PIXELS = 6;
 
@@ -589,6 +590,42 @@ export function strokeStep(tool, brush = {}, unitsPerPixel = 1) {
 
     const scale = Number(unitsPerPixel) > 0 ? Number(unitsPerPixel) : 1;
     return Math.max(sculptSpacing(brush) / scale, STROKE_CLOSEST_PIXELS);
+}
+
+/**
+ * Whether a stroke takes a reading of the ground at the screen point `to`,
+ * having last read it at `from`: once the pointer has travelled a whole `step`,
+ * so the readings along a drag are the brush's own spacing apart rather than
+ * every move the pointer reported. `strokeStep` is where the step comes from.
+ *
+ * The rule a stroke is gathered by, and a pure one, so what a drag comes to can
+ * be read off a run of pointer positions instead of off `main.js` as text.
+ */
+export function gathersStroke(from, to, step) {
+    return Math.hypot(to.x - from.x, to.y - from.y) >= step;
+}
+
+/**
+ * Whether letting the pointer go at `to` gathers a reading of its own, the
+ * ground having last been read at `from`.
+ *
+ * **A stroke has to reach where it was let go of**, however coarse its step is.
+ * The step is the rule for the readings in between and no rule at all for the
+ * end: a drag let go of a hair before the next reading throws away everything
+ * it travelled since the last one. That was bounded at `STROKE_SAMPLE_PIXELS`
+ * while every stroke was gathered at the flat pixel step, and is bounded by
+ * nothing now a sculpt brush is walked at its own `SPACING` - at the top of
+ * both rows the step is a whole brush radius, more than a short drag covers at
+ * all, so the ground was left untouched by a drag that plainly drew on it.
+ *
+ * So the release is gathered at `STROKE_CLOSEST_PIXELS` rather than at the
+ * step, and the guard is the distance from the last reading rather than whether
+ * the pointer ever moved: a drag let go of on a reading, and a press that never
+ * dragged, gain no second point. A path of one point is meaningful - Smudge
+ * reads it as no drag - while the same point written twice is not.
+ */
+export function gathersRelease(from, to) {
+    return gathersStroke(from, to, STROKE_CLOSEST_PIXELS);
 }
 
 /**

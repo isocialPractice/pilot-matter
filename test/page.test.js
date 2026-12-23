@@ -5836,7 +5836,9 @@ test('a stroke gathers the ground at its own tool\'s step, each sample stood on 
         /step: strokeStep\(buildTool\(tool\), strokeValues\(this\.builder\) \?\? \{\}, scale\)/,
         'and the step read once at the press, as the scale is');
     const drag = methodBody(mainSource, 'dragStroke');
-    assert.match(drag, /if \(Math\.hypot\(screen\.x - drawing\.last\.x, screen\.y - drawing\.last\.y\) < drawing\.step\) return;/);
+    assert.match(drag, /if \(!gathersStroke\(drawing\.last, screen, drawing\.step\)\) return;/,
+        'the rule read from `build-tools.js`, where a Node test can reach it');
+    assert.doesNotMatch(drag, /Math\.hypot/, 'and not measured a second time here');
     assert.match(drag, /const ground = this\.pickCanvasPoint\(screen\.x, screen\.y\);\s*if \(ground == null\) return;\s*drawing\.points\.push\(\[ground\.x, ground\.z\]\);/);
     assert.match(methodBody(mainSource, 'onCanvasDrag'),
         /if \(this\.strokeDrawing && e\.pointerId === this\.strokeDrawing\.pointer\) \{\s*this\.dragStroke\(e\);\s*return;/);
@@ -5844,9 +5846,13 @@ test('a stroke gathers the ground at its own tool\'s step, each sample stood on 
 
 test('a stroke let go of is laid with the brush at the press\'s scale; cancelled or taken away, it is not', () => {
     assert.match(methodBody(mainSource, 'onCanvasRelease'),
-        /if \(this\.strokeDrawing && e\.pointerId === this\.strokeDrawing\.pointer\) \{[^}]*const drawn = this\.strokeDrawing;\s*this\.cancelStroke\(\);\s*if \(e\.type === 'pointerup'\) this\.finishStroke\(drawn\);/);
+        /if \(this\.strokeDrawing && e\.pointerId === this\.strokeDrawing\.pointer\) \{[^}]*const drawn = this\.strokeDrawing;\s*this\.cancelStroke\(\);\s*if \(e\.type === 'pointerup'\) this\.finishStroke\(drawn, \{ x: e\.clientX, y: e\.clientY \}\);/,
+        'with where the pointer was let go, which the drag\'s step skipped over');
     const finish = methodBody(mainSource, 'finishStroke');
     assert.match(finish, /if \(drawn\.tool !== buildModeTool\(this\.builder\)\) return;/, 'a stroke of a tool no longer live lays nothing');
+    assert.match(finish,
+        /if \(released && gathersRelease\(drawn\.last, released\)\) \{\s*const end = this\.pickCanvasPoint\(released\.x, released\.y\);\s*if \(end != null\) drawn\.points\.push\(\[end\.x, end\.z\]\);\s*\}/,
+        'the release gathered here, for every stroke tool at once, and over the sky not at all');
     assert.match(finish, /const stamp = strokeStamp\(buildTool\(drawn\.tool\), strokeValues\(this\.builder\), drawn\.scale\);/,
         'the stamp of the tool that drew it, the cover tool\'s or the paint brush\'s');
     assert.match(finish, /if \(!layStroke\(this\.builder, drawn\.points, stamp, \{\s*size: this\.terrain\.size, alt: drawn\.alt, ctrl: drawn\.ctrl, shift: drawn\.shift,\s*pointer: \{ type: drawn\.type, pressure: drawn\.pressure \}\s*\}\)\) return;\s*this\.redrawCanvas\(\);/,

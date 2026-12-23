@@ -5,7 +5,8 @@ import {
     isBuildTool, isBuiltTool, isChoosableTool, paletteTools, isPaletteBar, toolMark,
     toolModes, toolDoes, insertsTemplate, placesStartPoint, choosesPlane,
     buildTool, dropsAtClick, derivedValues, droppedPlacement, toolPlacement,
-    SCULPT_TOOL, isSculptTool, isStrokeTool, toolBrush, strokeStamp
+    SCULPT_TOOL, isSculptTool, isStrokeTool, toolBrush, strokeStamp,
+    STROKE_SAMPLE_PIXELS, strokeStep, gathersStroke, gathersRelease
 } from '../js/build-tools.js';
 import { modeType } from '../js/mode-types.js';
 import { SCULPT_TOOL_IDS, SCULPT_TYPE, SCULPT_BRUSH, GROUND_STEP } from '../js/environment/sculpt.js';
@@ -140,6 +141,95 @@ test('nothing is dropped off the ground, or by a tool that does not drop', () =>
     assert.equal(droppedPlacement(null, {}, { x: 0, z: 0 }), null);
     assert.deepEqual(toolPlacement(mountain, { at: [1, 2] }).config, { at: [1, 2] },
         'the point goes to the configuration, not to a footprint');
+});
+
+// --- What a drag comes to -------------------------------------------------------
+
+/**
+ * A drag straight across the screen: `count` moves of `pixels` each, the press
+ * at the origin.
+ */
+const dragOf = (pixels, count) => Array.from({ length: count + 1 }, (_, at) => ({ x: at * pixels, y: 0 }));
+
+/**
+ * What a run of pointer positions comes to by the rule the canvas gathers at:
+ * the press, a reading each time the pointer has travelled a whole `step` from
+ * the last one, and the release. The indices taken, with `'end'` for the
+ * release - so a path that stops short of where the drag was let go reads as the
+ * missing `'end'`, which is the whole of what this is for.
+ */
+function gatheredFrom(moves, step, release) {
+    const taken = [0];
+    let last = moves[0];
+    for (let at = 1; at < moves.length; at += 1) {
+        if (!gathersStroke(last, moves[at], step)) continue;
+        taken.push(at);
+        last = moves[at];
+    }
+    if (gathersRelease(last, release)) taken.push('end');
+    return taken;
+}
+
+/**
+ * The step is the rule for the readings along a drag and was the rule for its
+ * end as well, so whatever the pointer travelled after its last reading was
+ * thrown away. That was bounded at six pixels while every stroke was gathered
+ * at the flat step, and is bounded by nothing now a sculpt brush is walked at
+ * its own `SPACING`, which is a distance on the **ground**: at the top of both
+ * rows the step is a whole brush radius, so a 340 pixel Smudge drag stopped 929
+ * world units short and a drag shorter than one step gathered its press and
+ * nothing else - no drag at all, by `smudgeGround`, and ground left untouched.
+ *
+ * The rule lives here rather than in `FlightSimulator` because this is the
+ * second time it has had to be read off `js/main.js` as text for want of
+ * anywhere else to read it.
+ */
+test('a stroke gathers a reading every step pixels, and always one where it was let go', () => {
+    // Every second move of four pixels clears a step of six; the release clears
+    // nothing, and is gathered all the same.
+    assert.deepEqual(gatheredFrom(dragOf(4, 5), STROKE_SAMPLE_PIXELS, { x: 20, y: 0 }), [0, 2, 4, 'end']);
+
+    // A 340 pixel drag at a step of 150 clears it twice and is let go of 40
+    // pixels past the second, which is the tail that was being dropped.
+    assert.deepEqual(gatheredFrom(dragOf(10, 34), 150, { x: 340, y: 0 }), [0, 15, 30, 'end']);
+
+    // And the reading that was missing altogether: a drag shorter than one step
+    // never clears it, so the path was the press on its own.
+    assert.deepEqual(gatheredFrom(dragOf(10, 12), 150, { x: 120, y: 0 }), [0, 'end']);
+
+    // Diagonally too - the travel is the distance, not either axis.
+    assert.equal(gathersStroke({ x: 0, y: 0 }, { x: 3, y: 4 }, 5), true);
+    assert.equal(gathersStroke({ x: 0, y: 0 }, { x: 3, y: 3 }, 5), false);
+});
+
+test('a release on a reading, and a press that never dragged, gain no second point', () => {
+    // Let go of exactly on a reading: that point is already in the path.
+    assert.deepEqual(gatheredFrom(dragOf(6, 2), STROKE_SAMPLE_PIXELS, { x: 12, y: 0 }), [0, 1, 2]);
+
+    // A press that never moved is one point, which Smudge reads as no drag and
+    // the cover tools lay as a single stamp. The same point written twice is
+    // neither of those things.
+    assert.deepEqual(gatheredFrom([{ x: 40, y: 90 }], STROKE_SAMPLE_PIXELS, { x: 40, y: 90 }), [0]);
+    assert.equal(gathersRelease({ x: 0, y: 0 }, { x: 0.5, y: 0 }), false,
+        'and half a pixel from the last reading is the same place on the screen');
+    assert.equal(gathersRelease({ x: 0, y: 0 }, { x: 1, y: 0 }), true, 'where a whole pixel is another one');
+});
+
+test('the release is gathered at its own distance, which no step widens or narrows', () => {
+    for (const step of [1, STROKE_SAMPLE_PIXELS, 150, 333.7]) {
+        assert.equal(gathersStroke({ x: 0, y: 0 }, { x: 40, y: 0 }, step), step <= 40,
+            `a step of ${step} against 40 pixels travelled`);
+    }
+    assert.equal(gathersRelease({ x: 0, y: 0 }, { x: 40, y: 0 }), true,
+        'while the release reads the same 40 pixels whatever the step was');
+
+    // Where the step comes from, and that it carries no ceiling: a 4000 unit
+    // brush at `SPACING` 100% is walked 160 pixels at a time where a pixel is
+    // 25 world units, and further the closer the canvas is zoomed in.
+    assert.equal(strokeStep(buildTool(SCULPT_TOOL), { radius: 4000, spacing: 1 }, 25), 160);
+    assert.equal(strokeStep(buildTool(SCULPT_TOOL), { radius: 4000, spacing: 1 }, 3), 4000 / 3);
+    assert.equal(strokeStep(buildTool('grass'), { size: 25 }, 25), STROKE_SAMPLE_PIXELS,
+        'while a tool with no spacing row keeps the flat step, and the same release');
 });
 
 /**

@@ -5,7 +5,98 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 63 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 64 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.72.2] - 2026-12-23
+
+The tail of a stroke, which the live `SPACING` row of a version ago turned
+from a rounding error into a whole brush radius of ground nobody drew on. A
+drag was gathered every `step` screen pixels and laid exactly as the drag left
+it, so whatever the pointer travelled after its last reading was thrown away -
+six pixels while every stroke was gathered flat, and bounded by nothing at all
+once a sculpt brush was walked at its own row. With the two sentences that
+release left wrong, which both read a floor as a ceiling, and a test comment
+whose figures belong to a case it does not measure.
+
+### Fixed
+
+- **A stroke reaches where the pointer was let go, however coarse its step
+  is.** The gathering rule is two pure helpers in `js/build-tools.js` beside
+  `strokeStep` - `gathersStroke(from, to, step)`, the reading every `step`
+  pixels of travel that `dragStroke` already made, and `gathersRelease(from,
+  to)`, which gathers the ground under the release at `STROKE_CLOSEST_PIXELS`
+  instead. The step is the rule for the readings in between and was the rule
+  for the end as well; it is now the rule for the middle alone. The release is
+  gathered in `finishStroke`, the one place every stroke tool passes through,
+  so the cover tool, Free Paint and Erase are covered by the same four lines,
+  and a release over the sky is dropped the way `dragStroke` already drops a
+  move over it. The guard is the distance from the last **reading** rather
+  than whether the pointer moved at all, so a click and a drag let go of on a
+  reading gain no second point: a path of one point is meaningful, Smudge
+  reading it as no drag, where the same point written twice is not. Measured
+  in Chromium at the view the defect was raised at, where one pixel is 26.1
+  world units: a 340 pixel Smudge drag now stops 0.00 px short of the release
+  at `SPACING` 5%, 25% and 100% alike, against 1.8, 1.8 and 35.5 px - the last
+  of those 929 world units, about a whole brush radius. At `RADIUS` 4000 /
+  `SPACING` 100%, where the step is 153.3 px, a 120 pixel drag gathered one
+  point, `[[0, 0]]`, and left the ground completely untouched; it now gathers
+  two and moves 44 of 60 samples along its own line. Six wheel turns in, where
+  a pixel is 3.02 units, `RADIUS` 1000 at the same `SPACING` 100% is a step of
+  330.9 px - a quarter of the window - and a 200 pixel drag gathers two points
+  and reaches the release to 0.2 px, against nothing past the press. GRASS,
+  the control still gathered every six pixels, reads 0.1 px against the 3.7 it
+  read before.
+- **`STROKE_SAMPLE_PIXELS` is the step for the tools with no spacing row, and
+  says so.** Its docstring introduced it as "the closest a stroke is ever
+  gathered, whatever a row asks for", a floor the gathering never reads:
+  `strokeStep` floors a sculpt brush at `STROKE_CLOSEST_PIXELS`, which is 1,
+  and a brush at the fine end of its row is gathered at 3.2 px - a figure
+  `test/sculpt.test.js` asserts seven lines before asserting that the flat
+  step is 6. The file carried two constants each calling itself the closest a
+  stroke is gathered, and the 6 was not one of them. It now says what it is -
+  the cover tool's, Free Paint's and Erase's step - and leaves the floor to
+  the constant that states it.
+- **`nearestOnPath` reads that same floor as a floor.** Its docstring said the
+  gathering at `sculptSpacing` "is a sample of the ground at its coarsest",
+  where one sample of the ground is where it is held at its **finest** - the
+  end of the row the teeth would be too short to see at. At the top of the row
+  the gathering is a whole brush radius, fifty samples at `RADIUS` 4000, which
+  is where reading the nearest place on a segment rather than the nearest
+  point of it earns its keep.
+- **The comment above the Pinch flank assertion states that assertion's own
+  figures.** It read "the crest ends 175 over its flank, not 200" over a line
+  measuring `sharpen: 4`, where the pair is 400 and 500; the 175 and the 200
+  are the `sharpen: 1` pair from `pinchGround`'s docstring, and the test's
+  `sharpen: 1` field never reads a flank, so no assertion anywhere produced
+  them. Measured: 150 over a flank at -25 at the 1, and 300 over a flank at
+  -100 at the 4.
+
+Held in Node by 2,868 tests, 3 of them new in `test/build-tools.test.js`,
+where the gathering rule can now be read off a run of pointer positions rather
+than off `js/main.js` as text - the second time it has had to be read that
+way, and the last. They hold what a drag comes to at a step of 6, at the 150
+of a coarse row and at a step longer than the whole drag, each with the
+release gathered after it; that a release on a reading and a press that never
+dragged gain no second point, down to the half pixel; and that the release's
+own distance is the same whatever step the drag ran at, with `strokeStep`'s
+figure for a 4000 unit brush at the top of both rows beside it. The comment
+test in `test/sculpt.test.js` grew the two sentences above as pins, with the
+3.2 px measured beside them; `test/page.test.js`'s readings of `dragStroke`,
+`finishStroke` and `onCanvasRelease` were rewritten onto the new lines rather
+than added to. A mutation run of 11 mutants caught 11, each by the test it
+names (`.claude/mutate-72-2.log`): a move of exactly one step read as no
+reading and the travel read off one axis; the release gathered without a
+guard, at the flat pixel step, and at the brush radius a coarse row reaches -
+the whole defect put back; the release gathering nothing at all, never handed
+its coordinates, and pushed off the sky as well; the drag measuring the rule a
+second time in `main.js` rather than reading the one beside the step; and both
+sentences written back as they were.
+
+Settled in Chromium in 10 checks (`.claude/ui-ux-verify-72-2.log`, with shots
+in `.claude/ui-shots/verify-72-2/`). Every figure above is one of them, and
+two more hold what the fix must not do: a press with no drag is still a path
+of one point, and the 120 pixel drag's shot shows ground the same drag left
+flat a version ago.
 
 ## [1.0.0-alpha.1.72.1] - 2026-12-22
 
@@ -6860,36 +6951,3 @@ by reporting a defect in the condition.
 Nothing in `js/` changed. Both panels answered their branches correctly before
 this release and answer them correctly after it; what changed is which
 rewrites of those branches the suite rejects. The suite is green at 1397.
-
-## [1.0.0-alpha.1.29.2] - 2026-10-23
-
-`1.0.0-alpha.1.29.1` read the branch and the call it governs as one statement
-and still read nothing about which keys the branch answers. Every reading in
-both handler-order tests started at the `isMenuControlKey(e.code)` token or
-after it, so the character in front of it was in none of their spans and a `!`
-there was invisible to all of them.
-
-### Fixed
-
-- **Both handler-order tests now read the sense of the branch beside its
-  reach.** `CONTROL_KEY` is the bare text `isMenuControlKey(e.code)`, `works` is
-  its index, and `between()` slices forward from the end of it, so an inverted
-  condition read to the tests exactly as the correct one did. Measured by
-  mutation on the source as it stood: inverting the settings branch to
-  `if (!isMenuControlKey(e.code)) cancelTypedSetting(this.settings);` left all
-  1397 tests passing, and inverting the editor branch to
-  `if (!isMenuControlKey(e.code) && cancelTypedEditorValue(this.editor))` did
-  the same. Either build is the `1.0.0-alpha.1.28.0` defect back and worse than
-  it was - the giving up then answers only the keys the panel does nothing with,
-  so a step key reaches a live figure again *and* a press the panel ignores
-  throws the figure away. A new `opens()` reads the text between the `if (` that
-  opens the branch and the token itself and requires it empty, in *and walking
-  the cursor off one gives up on it the same way* for both handlers and in *and
-  hands the editor the rows that walking off one rebuilt* for the editor's. Both
-  mutations now fail naming the handler and quoting the condition they read;
-  `GOVERNED` is untouched, since a branch with the right sense and the wrong
-  reach is a separate defect no reading of the condition catches.
-
-Nothing in `js/` changed. The panels answered both branches correctly before
-this release and answer them correctly after it; what changed is that an
-inversion of either one now fails. The suite is green at 1397.

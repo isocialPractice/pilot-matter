@@ -285,7 +285,7 @@ test('a brush\'s stroke is gathered at its own SPACING, and a tool with no spaci
     assert.equal(strokeStep(null, {}, 1), null);
 });
 
-test('the sampling floors two of the brush\'s rows, and both comments about it name both', () => {
+test('the sampling floors two of the brush\'s rows, and no comment about the gathering claims a third floor', () => {
     // The radius and the spacing step, measured: a brush under a sample reads
     // as a sample, and a step under one is walked a sample at a time.
     assert.equal(sculptConfig({ tool: 'raise', config: { radius: 1 } }).radius, GROUND_STEP);
@@ -304,6 +304,21 @@ test('the sampling floors two of the brush\'s rows, and both comments about it n
     assert.doesNotMatch(sculptSource, /only figure the sampling sets/, 'and the same claim in the `radius` row');
     const docstring = sculptSource.slice(0, sculptSource.indexOf('export const GROUND_STEP'));
     assert.match(docstring, /sculptSpacing/, 'the step is named where the figure is declared');
+
+    // A third wrong claim, from the release that made the step live: the flat
+    // pixel step introduced itself as the closest a stroke is ever gathered, a
+    // figure the gathering never reads. Measured, a sculpt brush at the fine
+    // end of the row is gathered at 3.2 pixels, under the 6 that sentence
+    // called a floor - the floors are a screen pixel and one sample of the
+    // ground, and both are stated where they are declared.
+    assert.doesNotMatch(source('build-tools.js'), /the closest a stroke is ever gathered/,
+        '`STROKE_SAMPLE_PIXELS` is the step for the tools with no spacing row, and no floor under the ones that have one');
+    assert.equal(strokeStep(buildTool(SCULPT_TOOL), { radius: 400, spacing: 0.05 }, 25).toFixed(1), '3.2');
+
+    // And `nearestOnPath` read that same floor as a ceiling, which is the end of
+    // the row the teeth would be shortest at rather than tallest.
+    assert.doesNotMatch(sculptSource, /a sample of the ground at its coarsest/,
+        'the gathering is a sample of the ground at its finest, and a whole brush radius at the top of the row');
 });
 
 /**
@@ -1022,7 +1037,9 @@ test('SHARPEN is the stand pushed back on top of itself, so the 4 the row reache
         'and at the top of the row it is five times the 50, not four');
 
     // Measured against the mean rather than against the flanks, which move the
-    // other way in the same pass: the crest ends 175 over its flank, not 200.
+    // other way in the same pass: at the 4 above, the crest ends 400 over its
+    // flank - 300 over a flank pushed to -100 - and not the 500 a flanks-only
+    // reading makes of five times a stand of 100.
     assert.equal((heightAt(four, 0, 0) - heightAt(four, GROUND_STEP, 0)).toFixed(2), '400.00',
         'the flanks having been pushed below 0 in the same pass');
 

@@ -51,6 +51,7 @@ import {
 import { historyKey, HISTORY_UNDO } from './build-history.js';
 import {
     paletteTools, BUILT_TOOLS, isPaletteBar, dropsAtClick, toolMark, toolName, isStrokeTool, isPaintTool, isEraseTool, isExtrudeTool, isSculptTool, strokeStamp, strokeStep, buildTool,
+    gathersStroke, gathersRelease,
     insertsTemplate, placesStartPoint, insertsCity, toolForKey, ACCEPT_TOOL, SELECT_TOOL, SCULPT_TOOL
 } from './build-tools.js';
 import { sculptRings } from './environment/sculpt.js';
@@ -3982,7 +3983,7 @@ class FlightSimulator {
             // Let go of, the stroke is laid; cancelled or taken away, it is not.
             const drawn = this.strokeDrawing;
             this.cancelStroke();
-            if (e.type === 'pointerup') this.finishStroke(drawn);
+            if (e.type === 'pointerup') this.finishStroke(drawn, { x: e.clientX, y: e.clientY });
             return;
         }
 
@@ -4335,12 +4336,13 @@ class FlightSimulator {
      * The step is the tool's own, read at the press - a sculpt brush's
      * `SPACING` turned into pixels at the scale there, and the flat pixel step
      * for the tools with no spacing row - rather than one figure for every
-     * stroke. See `strokeStep`.
+     * stroke. See `strokeStep`, and `gathersStroke` for the rule itself, which
+     * `finishStroke` reads the other half of.
      */
     dragStroke(e) {
         const drawing = this.strokeDrawing;
         const screen  = { x: e.clientX, y: e.clientY };
-        if (Math.hypot(screen.x - drawing.last.x, screen.y - drawing.last.y) < drawing.step) return;
+        if (!gathersStroke(drawing.last, screen, drawing.step)) return;
 
         const ground = this.pickCanvasPoint(screen.x, screen.y);
         if (ground == null) return;
@@ -4349,13 +4351,25 @@ class FlightSimulator {
     }
 
     /**
-     * A stroke let go of: laid into the tool's batch with the stamp the brush
-     * comes to at the press's scale - the batch begun by it, or grown by it -
-     * and the ground drawn again with the batch on it. A stroke the selection
-     * cuts all of away lays nothing.
+     * A stroke let go of: the ground under the release gathered, then the whole
+     * laid into the tool's batch with the stamp the brush comes to at the
+     * press's scale - the batch begun by it, or grown by it - and the ground
+     * drawn again with the batch on it. A stroke the selection cuts all of away
+     * lays nothing.
+     *
+     * `released` is where the pointer was let go, in screen pixels. The drag's
+     * step skips over whatever it travelled since the last reading, which is a
+     * whole brush radius at the top of a sculpt brush's rows, so the release is
+     * gathered here instead - at `gathersRelease`'s own distance, which no step
+     * widens, and over the sky not at all. Every stroke tool comes through
+     * here, so this is the one place the rule is kept rather than one per tool.
      */
-    finishStroke(drawn) {
+    finishStroke(drawn, released) {
         if (drawn.tool !== buildModeTool(this.builder)) return;
+        if (released && gathersRelease(drawn.last, released)) {
+            const end = this.pickCanvasPoint(released.x, released.y);
+            if (end != null) drawn.points.push([end.x, end.z]);
+        }
         const stamp = strokeStamp(buildTool(drawn.tool), strokeValues(this.builder), drawn.scale);
         if (!layStroke(this.builder, drawn.points, stamp, {
             size: this.terrain.size, alt: drawn.alt, ctrl: drawn.ctrl, shift: drawn.shift,

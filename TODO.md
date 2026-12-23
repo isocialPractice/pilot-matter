@@ -35,91 +35,6 @@ from, so its context survives being archived.
   on it, so an island is one stroke
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the stroke's tail at a coarse SPACING
-
-#### Resolve Issues
-
-- [ ] **Dropped Tail 1**: a coarse `SPACING` drops the end of a drag, so the
-  stroke stops short of where the pointer was let go
-  - **Issue**: `dragStroke` takes a reading only once the pointer has travelled
-    a whole step from the last one, and `finishStroke` adds nothing for where
-    the pointer was let go, so whatever the drag travelled after the last
-    reading is thrown away. That was bounded at 6 screen pixels while every
-    stroke was gathered at `STROKE_SAMPLE_PIXELS`; the step is now the brush's
-    own `SPACING` in pixels and has no ceiling. Measured as the span the
-    gathered path covers against the span of the drag - a placement's points
-    are written relative to the stroke's own centre, so a stored point against
-    a point picked off the screen reads a constant offset that is not a tail -
-    a 340 pixel Smudge drag at the opening view, where one pixel is 26.2 world
-    units, falls 1.8 px short at `SPACING` 5% and 25% and **35.5 px** short at
-    100%, which is 929 world units, about a whole brush radius. GRASS, whose
-    step this release leaves at 6, falls 3.7 px short over the same drag, so
-    the gap is this change's and not the gathering's in general. Worse at the
-    row's edges: at `RADIUS` 4000 / `SPACING` 100% the step is 150.7 px and a
-    120 pixel drag gathers **one point**, `[[0,0]]`, leaving the ground
-    completely untouched, a one point path being no drag for Smudge
-    (`.claude/ui-shots/tester-72-1/tail-short-drag.png`); and the step grows as
-    the canvas is zoomed in, being a distance on the ground divided by the
-    scale under the press - 38.5 px at the opening view against **333.7 px**
-    six wheel turns in, 26% of a 1280 pixel window, so any drag shorter than
-    that records nothing past the press. The row itself works: all eight built
-    tools read the same 9.42 px step at radius 1000 / `SPACING` 25%, which is
-    the row's own 250 world units, and the smear it was fixed for has no rib
-    left in it at any spacing.
-  - **Goal**: Resolve to [dropped-tail.prompt.md](.claude/prompts/dropped-tail.prompt.md)
-  - From: UI/UX Override - the sculpt group's last five brush tools
-
-#### Found Issues
-
-- [ ] **Gather Floor Prose**: two docstrings written with the new step state
-  what bounds a brush's gathering, and neither figure is the one the code
-  produces
-  - **Issue**: `STROKE_SAMPLE_PIXELS` in `js/build-tools.js:560` is introduced
-    as "the step a tool with no spacing row of its own is gathered at ... **and
-    the closest a stroke is ever gathered, whatever a row asks for**", and
-    `strokeStep` thirty lines below floors a sculpt brush at
-    `STROKE_CLOSEST_PIXELS`, which is 1. Measured:
-    `strokeStep(buildTool('sculpt'), { radius: 400, spacing: 0.05 }, 25)` is
-    **3.2** pixels, and `test/sculpt.test.js:273` asserts exactly that figure
-    seven lines before asserting `STROKE_SAMPLE_PIXELS === 6`. So the file carries
-    two constants that each call themselves the closest a stroke is gathered,
-    and the 6 is not one of them - a reader or a model extending the module
-    would write `Math.max(step, STROKE_SAMPLE_PIXELS)` on that sentence's
-    authority and silently undo the fine end of the row. The second sentence is
-    `nearestOnPath`'s, `js/environment/sculpt.js:988`: "`strokeStep` now walks a
-    brush's path at `sculptSpacing`, so the gathering is a sample of the ground
-    at its coarsest and the teeth would be short." One sample of the ground is
-    the **floor** the row is held at, not its ceiling - at `RADIUS` 4000 /
-    `SPACING` 100% the gathering is 4000 world units, 50 samples, which is the
-    whole reason reading the segment still matters. The line the change replaced
-    said "a sample of the ground at its closest", so the one word carries the
-    claim the other way.
-  - **Goal**: Say in `STROKE_SAMPLE_PIXELS`'s docstring that it is the step for
-    the tools with no spacing row, and leave the closest a stroke is gathered to
-    `STROKE_CLOSEST_PIXELS`, which already states it. In `nearestOnPath`, read
-    the floor as a floor: the gathering is at its finest a sample of the ground
-    and at the top of the row a whole brush radius, which is where the teeth
-    would be tall. Neither edit changes arithmetic, so the suite holding at
-    2,865 is the whole check.
-  - From: UI/UX Override - the stroke's tail at a coarse SPACING
-- [ ] **Flank Figure Comment**: the comment above the Pinch flank assertion
-  gives the `sharpen: 1` figures over an assertion that measures `sharpen: 4`
-  - **Issue**: `test/sculpt.test.js:1024` reads "Measured against the mean
-    rather than against the flanks, which move the other way in the same pass:
-    the crest ends 175 over its flank, not 200", and the assertion under it is
-    `(heightAt(four, 0, 0) - heightAt(four, GROUND_STEP, 0)).toFixed(2)` against
-    `'400.00'`. The 175 and the 200 are the `sharpen: 1` pair from
-    `pinchGround`'s own docstring - a crest at 150 over flanks at -25 - and the
-    `one` field in this test never reads a flank, so no assertion anywhere
-    produces them. At the 4 the test does measure, the crest stands 400 over its
-    flank where the against-the-flanks reading would say 500. A reader checking
-    the comment against the line it sits on finds neither figure.
-  - **Goal**: Give the comment the pair its own assertion produces - 400 over
-    the flank rather than the 500 the flanks-only reading expects - or move it
-    to the `sharpen: 1` case whose figures it already states. The suite holding
-    at 2,865 is the check either way.
-  - From: UI/UX Override - the stroke's tail at a coarse SPACING
-
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -886,90 +801,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 527 earlier items in `TODO-archive.md`, newest last.
+> 530 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Plane's pinned CLEAR**: Insert Plane pins an answer that settles
-  nothing, which is the one thing the rule written into `index.html` this run
-  says a panel must not do
-  - **Issue**: `planeContent` in `js/build-panel.js:636` returns
-    `actions: [{ ...DOCK_CLEAR_START, disabled: point == null }]`, so Insert
-    Plane pins the dock's answers bar on every window whether or not a start
-    point is placed. The comment this run wrote above
-    `@media (max-width: 640px) and (max-height: 597px)` in `index.html` states
-    "What a panel must not do is pin a bar for answers that settle nothing:
-    `SAVE / LOAD`'s five are its sections' own for that reason", and two
-    sentences earlier names "the plane's `CLEAR`, which is offered with no
-    start point placed" among those paying the same 55px. `CLEAR` settles no
-    draft - it takes away a start point that the `SELECT STARTING POINT`
-    section writes out - so the comment states an absolute rule and names, just
-    above it, the one panel on a canvas still breaking it, without reconciling
-    the two. A reader sizing the next panel meets a prohibition the codebase
-    visibly does not keep. The cost is the one that rule exists to prevent:
-    `PanelView.answering` writes `dock-answering` for
-    `(content.actions ?? []).length > 0`, which counts a disabled answer, so at
-    320 x 560 Insert Plane folds its heading and spends 55px of its rows on
-    `CLEAR` even with nothing to clear - the state a pilot is in before placing
-    a point, when it cannot be pressed at all. The rows are 49px there rather
-    than the 104px giving the bar back would leave. This is not the
-    `Nothing names the lasso` defect over again: `SELECT PLANE` does stand
-    whole in the 49px, so what it costs is the cards under it, not the panel's
-    name. The run stated the principle it is measured against in
-    `starterSection` in the same file - "an answer that could never be pressed
-    is not an answer", which is why `LOAD STARTER` is absent where no worlds
-    ship - and then left a permanently pinned, often unpressable `CLEAR` alone.
-  - **Goal**: settle which of the two the project means, and say it once.
-    Either move `CLEAR` under `SELECT STARTING POINT`, the section whose work
-    it is, exactly as `LOAD STARTER` moved under `STARTER WORLDS` - `start` is
-    already built by `dockSection`, so it takes an `actions` line and
-    `planeContent`'s own `actions` becomes `[]`, and the panel then pins
-    nothing and keeps its heading - or, if an answer about a placed point does
-    belong on the bar where five answers about files do not, say why in
-    `index.html` and drop the absolute "must not", which is the sentence doing
-    the damage. Moving it is the smaller change and matches every other answer
-    offered with nothing in hand. Either way `planeContent`'s own docstring
-    states `CLEAR`'s behaviour and is where the reason goes. Moving it rewrites
-    three assertions in `test/insert-plane.test.js` - lines 514 and 533 read
-    `shown.actions`, and 846 pins the `onDockAction` branch, which does not
-    move - and wants the dock measured at 320 x 560 the way
-    `.claude/ui-ux-verify-71-3.log` measured SAVE / LOAD, since whether the
-    heading stands is the whole point of it.
-  - **Settled**: the smaller of the two, as the goal recommends. `CLEAR` is
-    `SELECT STARTING POINT`'s own answer - `start.actions` beside the
-    `dockSection` call - and `planeContent`'s own `actions` is `[]`, so the
-    panel pins nothing and keeps `INSERT PLANE` at 320 x 560, where the rows
-    come to 73px against the 49 the fold left them. The goal's "104px" is the
-    one figure corrected: the fold is keyed on `dock-answering`, so a panel
-    that pins nothing is a panel whose heading stands, and 73 rather than 104
-    is what `.claude/ui-ux-verify-71-3.log` already measured on SAVE / LOAD.
-    `planeContent`'s docstring carries the reason. The absolute "must not" in
-    `index.html` stands as written, with `DESELECT` named as the one answer
-    still pinned by something other than a draft and drawn only while there is
-    a selection to drop; `docs/terrain.html` and a comment in
-    `test/panel-view.test.js` named the old pair and are brought in step.
-    Measured in 24 Chromium checks (`.claude/ui-ux-verify-71-4.log`) and held
-    by 6 mutants, 6 caught (`.claude/mutate-71-4.log`).
-  - From: Code Review Override - the plane's pinned CLEAR
-- [x] **Terrace**: the ground under the brush stepped into level benches of a
-  set height, its sharpness running from soft contours to cut steps
-  - **Settled**: two rows, `BENCH` and `SHARPNESS`. The bench takes Raise and
-    lower's own 10 to 2000 bounds, the two being the same kind of figure. The
-    sharpness is the share of a bench the ground is left to climb across - the
-    **riser** - centred in the bench so its own level is held either side of
-    it: the whole bench at nothing, which eases the ground toward its benches
-    as a hillside's contour lines read, and a thousandth of it at the whole of
-    the row, which is a cut step with dead level ground on both sides. `Ctrl`
-    is nothing to it, as it is to Flatten.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Noise**: the brush roughening the ground with fractal noise - its
-  scale, octaves, height and seed - for ground that reads as weathered rather
-  than smoothed
-  - **Settled**: the same `fbm` the whole procedural world is shaped from,
-    read in the canvas's frame as the region is, with four rows - `SCALE`,
-    `OCTAVES`, `HEIGHT` and `SEED`. The noise is centred, so a stroke moves as
-    much ground down as up and leaves the mean height of what it passes over
-    where it was; `Ctrl` flips it, so the same stroke drawn again takes out
-    exactly what it put in, which is what makes a seed worth carrying.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Thermal erosion**: the brush slumping every slope steeper than a set
   angle of repose, ground moving downhill until it rests, over a set number of
   passes
@@ -1106,3 +939,117 @@ how the simulator got here rather than as a list still to be worked.
     not in scope: it is the brush's own figure, shared with the `Shift` pass,
     and its docstring gives it a reason of its own.
   - From: UI/UX Override - the sculpt group's last five brush tools
+- [x] **Dropped Tail 1**: a coarse `SPACING` drops the end of a drag, so the
+  stroke stops short of where the pointer was let go
+  - **Issue**: `dragStroke` takes a reading only once the pointer has travelled
+    a whole step from the last one, and `finishStroke` adds nothing for where
+    the pointer was let go, so whatever the drag travelled after the last
+    reading is thrown away. That was bounded at 6 screen pixels while every
+    stroke was gathered at `STROKE_SAMPLE_PIXELS`; the step is now the brush's
+    own `SPACING` in pixels and has no ceiling. Measured as the span the
+    gathered path covers against the span of the drag - a placement's points
+    are written relative to the stroke's own centre, so a stored point against
+    a point picked off the screen reads a constant offset that is not a tail -
+    a 340 pixel Smudge drag at the opening view, where one pixel is 26.2 world
+    units, falls 1.8 px short at `SPACING` 5% and 25% and **35.5 px** short at
+    100%, which is 929 world units, about a whole brush radius. GRASS, whose
+    step this release leaves at 6, falls 3.7 px short over the same drag, so
+    the gap is this change's and not the gathering's in general. Worse at the
+    row's edges: at `RADIUS` 4000 / `SPACING` 100% the step is 150.7 px and a
+    120 pixel drag gathers **one point**, `[[0,0]]`, leaving the ground
+    completely untouched, a one point path being no drag for Smudge
+    (`.claude/ui-shots/tester-72-1/tail-short-drag.png`); and the step grows as
+    the canvas is zoomed in, being a distance on the ground divided by the
+    scale under the press - 38.5 px at the opening view against **333.7 px**
+    six wheel turns in, 26% of a 1280 pixel window, so any drag shorter than
+    that records nothing past the press. The row itself works: all eight built
+    tools read the same 9.42 px step at radius 1000 / `SPACING` 25%, which is
+    the row's own 250 world units, and the smear it was fixed for has no rib
+    left in it at any spacing.
+  - **Goal**: Resolve to [dropped-tail.prompt.md](.claude/prompts/dropped-tail.prompt.md)
+  - **Settled**: a stroke is gathered at its step along the drag and at
+    `STROKE_CLOSEST_PIXELS` where it was let go, so a path always reaches the
+    release however coarse the step is. The rule is two pure helpers in
+    `js/build-tools.js` beside `strokeStep` - `gathersStroke(from, to, step)`
+    and `gathersRelease(from, to)` - which `dragStroke` and `finishStroke` both
+    read, so the second time it had to be read off `main.js` as text is the
+    last. It is gathered in `finishStroke`, the one place every stroke tool
+    passes through, which covers the cover tools, Free Paint and Erase in the
+    same breath; a release over the sky is dropped as `dragStroke` already
+    drops one. The guard is the distance from the last **reading** rather than
+    whether the pointer moved, so a click and a drag let go of on a reading
+    gain no second point. Measured in Chromium at the view the item was raised
+    at, where a pixel is 26.1 world units: the 340 pixel Smudge drag stops
+    **0.0 px** short at `SPACING` 5%, 25% and 100% alike, against 1.8, 1.8 and
+    35.5; the 120 pixel drag at `RADIUS` 4000 / `SPACING` 100%, against a step
+    of 153.3 px, gathers 2 points rather than one and moves 44 of 60 samples of
+    ground rather than none; and six wheel turns in, where the step is 330.9
+    px, a 200 pixel drag gathers 2 points and reaches the release to 0.2 px.
+    GRASS, the control, reads 0.1 px against the 3.7 it read before. Three Node
+    tests in `test/build-tools.test.js` hold the rule off a run of pointer
+    positions, which is what the item asked for, and nine mutants hold them.
+  - From: UI/UX Override - the sculpt group's last five brush tools
+- [x] **Gather Floor Prose**: two docstrings written with the new step state
+  what bounds a brush's gathering, and neither figure is the one the code
+  produces
+  - **Issue**: `STROKE_SAMPLE_PIXELS` in `js/build-tools.js:560` is introduced
+    as "the step a tool with no spacing row of its own is gathered at ... **and
+    the closest a stroke is ever gathered, whatever a row asks for**", and
+    `strokeStep` thirty lines below floors a sculpt brush at
+    `STROKE_CLOSEST_PIXELS`, which is 1. Measured:
+    `strokeStep(buildTool('sculpt'), { radius: 400, spacing: 0.05 }, 25)` is
+    **3.2** pixels, and `test/sculpt.test.js:273` asserts exactly that figure
+    seven lines before asserting `STROKE_SAMPLE_PIXELS === 6`. So the file carries
+    two constants that each call themselves the closest a stroke is gathered,
+    and the 6 is not one of them - a reader or a model extending the module
+    would write `Math.max(step, STROKE_SAMPLE_PIXELS)` on that sentence's
+    authority and silently undo the fine end of the row. The second sentence is
+    `nearestOnPath`'s, `js/environment/sculpt.js:988`: "`strokeStep` now walks a
+    brush's path at `sculptSpacing`, so the gathering is a sample of the ground
+    at its coarsest and the teeth would be short." One sample of the ground is
+    the **floor** the row is held at, not its ceiling - at `RADIUS` 4000 /
+    `SPACING` 100% the gathering is 4000 world units, 50 samples, which is the
+    whole reason reading the segment still matters. The line the change replaced
+    said "a sample of the ground at its closest", so the one word carries the
+    claim the other way.
+  - **Goal**: Say in `STROKE_SAMPLE_PIXELS`'s docstring that it is the step for
+    the tools with no spacing row, and leave the closest a stroke is gathered to
+    `STROKE_CLOSEST_PIXELS`, which already states it. In `nearestOnPath`, read
+    the floor as a floor: the gathering is at its finest a sample of the ground
+    and at the top of the row a whole brush radius, which is where the teeth
+    would be tall. Neither edit changes arithmetic, so the suite holding at
+    2,865 is the whole check.
+  - **Settled**: both sentences, as the goal gives them.
+    `STROKE_SAMPLE_PIXELS` is the step for the tools with no spacing row and no
+    floor under the ones that have one, naming `STROKE_CLOSEST_PIXELS` for how
+    close a reading may ever come; `nearestOnPath` reads `sculptSpacing`'s
+    sample of the ground as the floor it is - the gathering at its finest,
+    where the teeth would be too short to see, against a whole brush radius at
+    the top of the row, fifty samples at `RADIUS` 4000, where they stand
+    tallest. The suite held, at 2,868 by the end of the run. One thing was
+    added past the goal: a claim in these comments has now been wrong three
+    times, so both are pinned in `test/sculpt.test.js`'s existing comment test,
+    beside the measured 3.2 px the 6 was being called a floor over.
+  - From: UI/UX Override - the stroke's tail at a coarse SPACING
+- [x] **Flank Figure Comment**: the comment above the Pinch flank assertion
+  gives the `sharpen: 1` figures over an assertion that measures `sharpen: 4`
+  - **Issue**: `test/sculpt.test.js:1024` reads "Measured against the mean
+    rather than against the flanks, which move the other way in the same pass:
+    the crest ends 175 over its flank, not 200", and the assertion under it is
+    `(heightAt(four, 0, 0) - heightAt(four, GROUND_STEP, 0)).toFixed(2)` against
+    `'400.00'`. The 175 and the 200 are the `sharpen: 1` pair from
+    `pinchGround`'s own docstring - a crest at 150 over flanks at -25 - and the
+    `one` field in this test never reads a flank, so no assertion anywhere
+    produces them. At the 4 the test does measure, the crest stands 400 over its
+    flank where the against-the-flanks reading would say 500. A reader checking
+    the comment against the line it sits on finds neither figure.
+  - **Goal**: Give the comment the pair its own assertion produces - 400 over
+    the flank rather than the 500 the flanks-only reading expects - or move it
+    to the `sharpen: 1` case whose figures it already states. The suite holding
+    at 2,865 is the check either way.
+  - **Settled**: the first of the two, the comment carrying its own
+    assertion's pair - the crest 400 over a flank pushed to -100, against the
+    500 a flanks-only reading makes of five times a stand of 100. Measured
+    rather than reasoned: `.claude/probe-72-2-flank.log` reads 150 / -25 / 175
+    at `sharpen: 1` and 300 / -100 / 400 at the 4 the assertion uses.
+  - From: UI/UX Override - the stroke's tail at a coarse SPACING
