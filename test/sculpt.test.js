@@ -13,14 +13,15 @@ import assert from 'node:assert/strict';
 import {
     SCULPT_TYPE, SCULPT_TOOLS, SCULPT_TOOL_IDS, SCULPT_GROUPS, SCULPT_GESTURES, SCULPT_BRUSH, SCULPT_BRUSH_ROWS,
     SCULPT_FALLOFFS, SCULPT_FULL_SHARE, BUILT_SCULPT_TOOLS, DEFAULT_SCULPT_TOOL, FLATTEN_TOOL, FLATTEN_LEVELS,
-    GROUND_STEP,
+    SCULPT_REGION, SCULPT_REGION_ROWS, SCULPT_REGION_SHAPES, SCULPT_REGION_GESTURE, GROUND_STEP,
     sculptTool, isSculptToolId, sculptToolBuilt, sculptGesture, sculptRanges, sculptConfig, isSculpt,
     sculptRings, sculptStamp, sculptSpacing, sculptStroke, sculptPoints, sculptFirstPoint, sculptCanvasPoints,
+    sculptRegion, sculptRegionEdge, sculptEdgeShown, sculptHills,
     reshapeSculpt, pressedStrength, flattenLevel, applySculpt
 } from '../js/environment/sculpt.js';
 import {
     SCULPT_HEADING, sculptToolArt, sculptToolName, sculptFlyoutTools, sculptGroupCards, sculptTileMark,
-    sculptPanelRows, brushKeyStep, stepSculptBrush, BRUSH_KEY_SMALLER, BRUSH_KEY_LARGER, TOOL_FLYOUT_MARK,
+    sculptPanelRows, sculptRowsHeading, brushKeyStep, stepSculptBrush, BRUSH_KEY_SMALLER, BRUSH_KEY_LARGER, TOOL_FLYOUT_MARK,
     FLYOUT_HOLD_MS, LEVEL_PICK_ACTION, levelPickAction
 } from '../js/sculpt.js';
 import {
@@ -31,7 +32,7 @@ import { modeType } from '../js/mode-types.js';
 import {
     createBuildState, openBuildMode, beginCanvas, chooseBuildTool, buildSculptTool, chooseSculptTool,
     sculptFlyoutOpen, toggleSculptFlyout, closeSculptFlyout, buildSculptSection, openSculptSection,
-    sculptValues, setSculptValues, laySculptStroke, layStroke, sculptBrushLive, strokeValues, setStrokeValues,
+    sculptValues, setSculptValues, laySculptStroke, laySculptRegion, sculptGestureLive, layStroke, sculptBrushLive, strokeValues, setStrokeValues,
     buildDraft, acceptDraft, cancelDraft, builtPlacements, committedPlacements, buildSelection, drawIntoSelection,
     selectPlacement, pickedIndex, reviseDraft, canUndoBuild, undoBuild,
     holdSelect, selectHeld, releaseSelect,
@@ -46,6 +47,7 @@ import { createField, applyBase, fieldX, fieldZ } from '../js/environment/elemen
 import {
     footprintWeight, placeFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE, featherProfile, featherFor
 } from '../js/environment/footprints.js';
+import { createBuildCamera } from '../js/build-camera.js';
 import { placementReach } from '../js/build-select.js';
 import { gumballKind, GUMBALL_FLAT } from '../js/gumball.js';
 import { readEnvironmentDocument, environmentDocument, placementTypes, ENVIRONMENT_FORMAT, ENVIRONMENT_VERSION } from '../js/environment-file.js';
@@ -136,24 +138,24 @@ test('every tool declares its group, its gesture and a mode type, and only the b
 });
 
 // A card that does nothing is a card that does nothing with a picture on it.
-test('today the group offers six shaping tools and two weathering ones, and the rest are declared and undrawn', () => {
-    assert.deepEqual(BUILT_SCULPT_TOOLS,
-        ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal']);
+test('today the group offers six shaping tools, one carving tool, three weathering ones and three region ones', () => {
+    const drawn = ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'dig', 'noise', 'thermal',
+        'dunes', 'hills', 'plateau', 'coastline'];
+    assert.deepEqual(BUILT_SCULPT_TOOLS, drawn);
     assert.equal(DEFAULT_SCULPT_TOOL, 'raise');
     assert.equal(FLATTEN_TOOL, 'flatten');
-    for (const id of ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal']) {
-        assert.equal(sculptToolBuilt(id), true, `${id} is drawn`);
-    }
+    for (const id of drawn) assert.equal(sculptToolBuilt(id), true, `${id} is drawn`);
     // Slope is the one shaping tool still undrawn, and it is a line rather than
     // a brush - which is why the shape group's cards skip over it.
     assert.equal(sculptToolBuilt('slope'), false);
-    assert.equal(sculptToolBuilt('dunes'), false);
+    // Hydraulic erosion is the one region tool still undrawn, and it is the
+    // costliest of them rather than one the gesture does not reach.
+    assert.equal(sculptToolBuilt('hydraulic'), false);
     assert.equal(sculptToolBuilt('hammer'), false);
-    assert.deepEqual(sculptFlyoutTools().map(tool => tool.id),
-        ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal']);
-    assert.deepEqual(sculptGroupCards().map(group => group.id), ['shape', 'weather'],
-        'a group with nothing built is left out');
-    assert.deepEqual(sculptGroupCards().map(group => group.tools.length), [6, 2]);
+    assert.deepEqual(sculptFlyoutTools().map(tool => tool.id), drawn);
+    assert.deepEqual(sculptGroupCards().map(group => group.id), ['shape', 'carve', 'weather', 'region'],
+        'every group now has something built in it');
+    assert.deepEqual(sculptGroupCards().map(group => group.tools.length), [6, 1, 3, 3]);
     // Handed a wider list, the flyout and the cards draw it - which is what
     // lets a tool be tried before it joins the shipped list.
     const all = SCULPT_TOOL_IDS;
@@ -217,7 +219,7 @@ test('each tool has a mark of its own, and the tile shows the tool chosen', () =
     assert.equal(sculptTileMark('raise'), 'assets/builder/sculpt-raise.svg');
     assert.equal(sculptTileMark('smooth', ['raise', 'smooth']), 'assets/builder/sculpt-smooth.svg',
         'whichever tool was chosen, so the tile says what a press on it would draw with');
-    assert.equal(sculptTileMark('dunes'), 'assets/builder/sculpt-raise.svg', 'a tool that is not drawn falls back to the first');
+    assert.equal(sculptTileMark('hydraulic'), 'assets/builder/sculpt-raise.svg', 'a tool that is not drawn falls back to the first');
     assert.equal(TOOL_FLYOUT_MARK, 'assets/builder/tool-flyout.svg');
     assert.ok(FLYOUT_HOLD_MS > 250 && FLYOUT_HOLD_MS < 800, 'long enough not to read a click as a hold, short enough to answer');
 });
@@ -227,13 +229,113 @@ test('each tool has a mark of its own, and the tile shows the tool chosen', () =
 test('the brush is four rows, and a tool adds its own after them', () => {
     assert.deepEqual(SCULPT_BRUSH_ROWS, ['radius', 'strength', 'falloff', 'spacing']);
     assert.deepEqual(Object.keys(sculptRanges('raise')), [...SCULPT_BRUSH_ROWS, 'height']);
-    assert.deepEqual(Object.keys(sculptRanges('dunes')), SCULPT_BRUSH_ROWS, 'a tool that declares none shows the brush alone');
+    assert.deepEqual(Object.keys(sculptRanges('smooth')), SCULPT_BRUSH_ROWS, 'a tool that declares none shows the brush alone');
     assert.deepEqual(sculptRanges('hammer'), {}, 'and a name that is no tool shows nothing');
+    // A gesture that is declared and not built takes the brush, which is what
+    // every tool took before the region gesture was written.
+    assert.deepEqual(Object.keys(sculptRanges('canyon')), SCULPT_BRUSH_ROWS);
 
     const { brush, own } = sculptPanelRows('raise');
     assert.deepEqual(Object.keys(brush), SCULPT_BRUSH_ROWS);
     assert.deepEqual(Object.keys(own), ['height']);
-    assert.deepEqual(Object.keys(sculptPanelRows('dunes').own), []);
+    assert.deepEqual(Object.keys(sculptPanelRows('smooth').own), []);
+});
+
+/**
+ * A region is drawn by a drag that spans one rather than by a brush swept along
+ * a path, so the radius and the spacing have nothing to say about it and are
+ * not on its panel at all - and the shape it is filled with, and the band at
+ * its edge, are not on a brush's.
+ */
+test('a region tool is four rows too, and two of them are not the brush\'s', () => {
+    assert.deepEqual(SCULPT_REGION_ROWS, ['shape', 'edge']);
+    assert.deepEqual(SCULPT_REGION_SHAPES, ['ellipse', 'rectangle', 'free', 'triangle']);
+    assert.equal(SCULPT_REGION.shape.default, 'ellipse', 'a landform is round more often than it is square');
+
+    assert.deepEqual(Object.keys(sculptRanges('hills')),
+        ['shape', 'edge', 'strength', 'falloff', 'count', 'height', 'width', 'seed']);
+    assert.deepEqual(Object.keys(sculptRanges('dig')),
+        ['shape', 'strength', 'falloff', 'depth', 'slope', 'water', 'waterDepth'],
+        'and a tool that measures its own band carries no EDGE row');
+
+    const { brush, own } = sculptPanelRows('dig');
+    assert.deepEqual(Object.keys(brush), ['shape', 'strength', 'falloff']);
+    assert.deepEqual(Object.keys(own), ['depth', 'slope', 'water', 'waterDepth']);
+    assert.equal(sculptRowsHeading('dig'), 'REGION');
+    assert.equal(sculptRowsHeading('raise'), 'BRUSH');
+    assert.equal(sculptRowsHeading('hammer'), 'BRUSH', 'and a name that is no tool reads as the brush');
+
+    // The three that measure their own band, and the two that read the row.
+    for (const id of ['dig', 'plateau', 'coastline']) assert.equal(sculptEdgeShown(id), false, id);
+    for (const id of ['hills', 'dunes']) assert.equal(sculptEdgeShown(id), true, id);
+    assert.equal(sculptEdgeShown('raise'), false, 'a brush tool has no region band at all');
+    assert.equal(sculptEdgeShown('hammer'), false);
+
+    // Every row of both sets is gated on the gesture it belongs to, which is
+    // what a reader of the row needs and the guard on a tool whose gesture
+    // changes - `sculptRanges` is what keeps it off the panel.
+    assert.deepEqual(SCULPT_BRUSH.radius.when, { 'ctx.gesture': 'brush' });
+    assert.deepEqual(SCULPT_REGION.shape.when, { 'ctx.gesture': 'region' });
+    assert.deepEqual(SCULPT_REGION.edge.when, { 'ctx.edge': true },
+        'the band asks whether the tool reads the row, so it is live on a region picked by Select too');
+});
+
+/**
+ * The band at a region's edge is the landform for three of the five, which is
+ * why those three carry no row for it: a wall that is 300 units deep at 45
+ * degrees runs 300 units in, and a second row saying how far it runs would be a
+ * second row to disagree with.
+ */
+test('the band at a region\'s edge is the EDGE row, or the figure the tool measures itself', () => {
+    assert.equal(sculptRegionEdge('hills', { edge: 250 }), 250);
+    assert.equal(sculptRegionEdge('hills', {}), SCULPT_REGION.edge.default, 'the declaration fills in for a region that names none');
+    assert.equal(sculptRegionEdge('hills', { edge: -40 }), 0, 'and never a band that runs backwards');
+
+    // A 45 degree wall runs in as far as it is deep; a 60 degree one runs in by
+    // the depth over the tangent, which is a shorter run and a steeper wall.
+    assert.equal(Math.round(sculptRegionEdge('dig', { depth: 300, slope: 45 })), 300);
+    assert.equal(Math.round(sculptRegionEdge('dig', { depth: 300, slope: 60 })), 173);
+    assert.equal(Math.round(sculptRegionEdge('dig', { depth: 300, slope: 45, edge: 20 })), 300, 'the row is not read for such a tool');
+
+    assert.equal(sculptRegionEdge('coastline', { beach: 600 }), 600, 'a coastline\'s band is the beach it was asked for');
+
+    // A plateau's is the two slopes end to end: a quarter of a 400 unit rise up
+    // a 20 degree scree, and the rest of it up a 70 degree wall.
+    const band = sculptRegionEdge('plateau', { height: 400, wall: 70, scree: 20, apron: 0.25 });
+    assert.equal(Math.round(band), Math.round(100 / Math.tan(20 * Math.PI / 180) + 300 / Math.tan(70 * Math.PI / 180)));
+    assert.ok(band > sculptRegionEdge('plateau', { height: 400, wall: 70, scree: 20, apron: 0 }),
+        'and an apron of nothing is the wall alone, which is the shortest run');
+});
+
+/**
+ * The region a drag comes to: the chosen shape filled with the box the drag
+ * spanned, carrying the band and the profile its rows describe.
+ */
+test('a region gesture draws one of four shapes, carrying the band and the profile its rows name', () => {
+    const drag = [{ x: -400, z: -400 }, { x: 400, z: 400 }];
+
+    const pit = sculptRegion('dig', drag, { shape: 'rectangle', depth: 300, slope: 45, falloff: 'linear' });
+    assert.equal(pit.kind, 'rect');
+    assert.equal(pit.width, 800);
+    assert.equal(Math.round(pit.feather), 300, 'the wall is the band, and the band is the footprint\'s feather');
+    assert.equal(pit.profile, 'linear');
+
+    const round = sculptRegion('hills', drag, { shape: 'ellipse', edge: 120 });
+    assert.equal(round.kind, 'ellipse');
+    assert.equal(round.feather, 120);
+    assert.equal(round.profile, 'smooth', 'the declaration fills in for a region naming no profile');
+
+    assert.equal(sculptRegion('hills', drag, { shape: 'polygon' }).kind, 'ellipse',
+        'a shape the row does not offer reads as the declaration');
+    assert.equal(sculptRegion('hills', [{ x: 0, z: 0 }, { x: 4, z: 4 }], {}), null,
+        'and a drag a few units across is a slip of the pointer rather than a region');
+    assert.equal(sculptRegion('hammer', drag, {}), null, 'as is a name that is no tool');
+
+    // `shift` once the drag is under way keeps a box square, which is what it
+    // means for every shape the builder draws.
+    const square = sculptRegion('hills', [{ x: 0, z: 0 }, { x: 900, z: 300 }], { shape: 'rectangle' }, { square: true });
+    assert.equal(square.width, 900);
+    assert.equal(square.depth, 900);
 });
 
 test('the radius is in world units and is held to one sample of the ground', () => {
@@ -471,16 +573,29 @@ test('`[` and `]` step the radius, and with shift the strength, by the panel\'s 
     assert.equal(brushKeyStep('KeyG', {}), null);
     assert.equal(brushKeyStep(BRUSH_KEY_LARGER, { altKey: true }), null, 'a modified bracket is somebody else\'s');
 
+    // On a region tool the bare brackets point at the band at its edge, which
+    // stands where the radius stands on a brush's panel and is the same kind of
+    // figure. Shift still steps the strength, which both gestures share.
+    assert.deepEqual(brushKeyStep(BRUSH_KEY_LARGER, {}, SCULPT_REGION_GESTURE), { name: 'edge', step: 1 });
+    assert.deepEqual(brushKeyStep(BRUSH_KEY_SMALLER, { shiftKey: true }, SCULPT_REGION_GESTURE), { name: 'strength', step: -1 });
+
     // One of the range's own steps, which is what a press on the panel's
     // spinner moves it by - and held to the bounds at either end.
     const values = { radius: 400, strength: 0.5 };
-    assert.equal(stepSculptBrush(values, 'radius', 1).radius, 500);
-    assert.equal(stepSculptBrush(values, 'radius', -1).radius, 300);
-    assert.equal(stepSculptBrush({ radius: SCULPT_BRUSH.radius.low }, 'radius', -1), null, 'already at the floor');
-    assert.equal(stepSculptBrush({ strength: 1 }, 'strength', 1), null);
-    assert.equal(stepSculptBrush(values, 'falloff', 1), null, 'a choice is not stepped along a range');
-    assert.equal(stepSculptBrush(values, 'height', 1), null, 'and the tool\'s own figures are not the brush\'s');
-    assert.equal(stepSculptBrush(values, 'radius', 0), null);
+    assert.equal(stepSculptBrush(values, 'radius', 1, 'raise').radius, 500);
+    assert.equal(stepSculptBrush(values, 'radius', -1, 'raise').radius, 300);
+    assert.equal(stepSculptBrush({ radius: SCULPT_BRUSH.radius.low }, 'radius', -1, 'raise'), null, 'already at the floor');
+    assert.equal(stepSculptBrush({ strength: 1 }, 'strength', 1, 'raise'), null);
+    assert.equal(stepSculptBrush(values, 'falloff', 1, 'raise'), null, 'a choice is not stepped along a range');
+    assert.equal(stepSculptBrush(values, 'radius', 0, 'raise'), null);
+
+    // The range is the tool's, so a row the tool does not carry answers
+    // nothing: Smooth declares no figures of its own, a region tool has no
+    // radius, and the three that measure their own band have no EDGE row.
+    assert.equal(stepSculptBrush({ height: 200 }, 'height', 1, 'smooth'), null, 'a row the tool does not carry');
+    assert.equal(stepSculptBrush({ radius: 400 }, 'radius', 1, 'hills'), null, 'a region tool has no radius');
+    assert.equal(stepSculptBrush({ edge: 400 }, 'edge', 1, 'hills').edge, 500);
+    assert.equal(stepSculptBrush({ edge: 400 }, 'edge', 1, 'dig'), null, 'and a pit measures its own wall');
 });
 
 // --- What a stroke is -----------------------------------------------------------------
@@ -504,7 +619,36 @@ test('a stroke drawn again with a stepped brush keeps its points and its frame',
     assert.equal(again.of.stamp.width, 1600);
     assert.equal(again.of.profile, 'tip');
     assert.deepEqual([again.x, again.z, again.angle, again.scaleX], [200, 0, 0.5, 2], 'and whatever the gumball did survives');
-    assert.equal(reshapeSculpt({ kind: 'disc', x: 0, z: 0, radius: 10 }, { radius: 400 }), null);
+    assert.equal(reshapeSculpt(null, { radius: 400 }), null, 'a placement carrying neither a stroke nor a region');
+    assert.equal(reshapeSculpt({ kind: 'stroke', points: 'four' }, { radius: 400 }), null, 'and one whose stroke is no stroke');
+});
+
+/**
+ * A region is redrawn the same way a stroke is, and for the same reason: its
+ * band and the curve that band falls along are the shape of the region rather
+ * than figures beside it. The figure the drag made is kept - the shape row is
+ * not read here, because a box that turned into an ellipse without a drag is a
+ * figure moving behind the pilot's back.
+ */
+test('a region drawn again with stepped rows keeps its figure and takes the new band', () => {
+    const drawn = sculptRegion('hills', [{ x: -400, z: -400 }, { x: 400, z: 400 }], { shape: 'rectangle', edge: 200 });
+    const again = reshapeSculpt(drawn, { tool: 'hills', edge: 350, falloff: 'tip', shape: 'ellipse' });
+    assert.equal(again.kind, 'rect', 'the figure the drag made is the figure it stays');
+    assert.equal(again.width, 800);
+    assert.equal(again.feather, 350);
+    assert.equal(again.profile, 'tip');
+
+    // A pit's band is its own two rows, so stepping either redraws the wall.
+    const pit = sculptRegion('dig', [{ x: -400, z: -400 }, { x: 400, z: 400 }], { shape: 'rectangle', depth: 300, slope: 45 });
+    const deeper = reshapeSculpt(pit, { tool: 'dig', depth: 200, slope: 45 });
+    assert.equal(Math.round(deeper.feather), 200);
+
+    // And a region set down in a frame is redrawn inside it, as a stroke is.
+    const laid = { kind: 'placed', of: drawn, x: 120, z: 0, angle: 0.25, scaleX: 2, scaleZ: 1 };
+    const moved = reshapeSculpt(laid, { tool: 'hills', edge: 350 });
+    assert.equal(moved.kind, 'placed');
+    assert.equal(moved.of.feather, 350);
+    assert.deepEqual([moved.x, moved.angle, moved.scaleX], [120, 0.25, 2]);
 });
 
 test('a stroke is picked by the ground it moved, outlined there, and held by a flat gumball', () => {
@@ -1396,14 +1540,546 @@ test('more passes carry the slumping further down the slope, and ctrl is nothing
     for (let i = 0; i < plain.count; i++) assert.equal(plain.height[i], held.height[i], `vertex ${i}`);
 });
 
+// --- The region tools -----------------------------------------------------------------
+
+/** The drag a region test spans, 2400 units across and centred on the canvas. */
+const REGION_DRAG = [{ x: -1200, z: -1200 }, { x: 1200, z: 1200 }];
+
+/** One of the group's regions laid over a field, in one line. */
+function regionAt(field, tool, config, drag = REGION_DRAG, extra = {}) {
+    return applySculpt(field, {
+        type: SCULPT_TYPE, tool, config: { ...config, ...extra },
+        footprint: sculptRegion(tool, drag, config)
+    });
+}
+
+/** The colour a flat field reads at a canvas point, as `heightAt` reads its height. */
+function colourAt(field, x, z) {
+    let best = null;
+    for (let i = 0; i < field.count; i++) {
+        const dx = fieldX(field, i) - field.originX - x;
+        const dz = fieldZ(field, i) - field.originZ - z;
+        const away = Math.hypot(dx, dz);
+        if (best == null || away < best.away) best = { away, at: i };
+    }
+    return [field.color[best.at * 3], field.color[best.at * 3 + 1], field.color[best.at * 3 + 2]];
+}
+
+/** The water line a field holds at a canvas point, or null where it is dry. */
+function waterAt(field, x, z) {
+    if (!field.water?.line) return null;
+    let best = null;
+    for (let i = 0; i < field.count; i++) {
+        const dx = fieldX(field, i) - field.originX - x;
+        const dz = fieldZ(field, i) - field.originZ - z;
+        const away = Math.hypot(dx, dz);
+        if (best == null || away < best.away) best = { away, at: i };
+    }
+    const line = field.water.line[best.at];
+    return Number.isFinite(line) ? line : null;
+}
+
+test('Dig\'s rows are the region, how deep the pit is, how steep its wall and whether it holds water', () => {
+    assert.deepEqual(Object.keys(sculptRanges('dig')),
+        ['shape', 'strength', 'falloff', 'depth', 'slope', 'water', 'waterDepth']);
+    assert.equal(sculptGesture('dig'), SCULPT_REGION_GESTURE);
+    // The depth is Raise and lower's own bounds, the two being the same kind of
+    // thing - a distance the ground moves vertically.
+    assert.equal(sculptRanges('dig').depth.low, sculptRanges('raise').height.low);
+    assert.equal(sculptRanges('dig').depth.high, sculptRanges('raise').height.high);
+    assert.equal(sculptRanges('dig').water.default, false, 'a quarry rather than a lake');
+    assert.deepEqual(sculptRanges('dig').waterDepth.when, { water: true });
+});
+
+test('Dig cuts a pit with a flat floor at its depth and a wall at the angle it was asked for', () => {
+    const field = flatField();
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', depth: 300, slope: 45, water: false };
+    assert.ok(regionAt(field, 'dig', config) > 0);
+
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '-300.00', 'the floor is the depth below the ground it was dug out of');
+    assert.equal(heightAt(field, 800, 0).toFixed(2), '-300.00', 'and flat right out to where the wall begins');
+
+    // A 45 degree wall drops as far as it runs in, so the ground 160 units
+    // inside the boundary stands 160 units above the floor.
+    const wallAt = heightAt(field, 1200 - 160, 0);
+    assert.ok(Math.abs(wallAt - -160) < 20, `the wall is cut at its angle (${wallAt.toFixed(2)} where -160 was asked for)`);
+    assert.equal(heightAt(field, 1600, 0).toFixed(2), '0.00', 'and nothing outside the region moved');
+
+    // Steeper, and the same depth is reached in a shorter run - which is the
+    // band itself, so the floor begins further out.
+    const steep = flatField();
+    regionAt(steep, 'dig', { ...config, slope: 75 });
+    assert.equal(heightAt(steep, 1200 - 160, 0).toFixed(2), '-300.00', 'a 75 degree wall is already at the floor there');
+});
+
+test('Dig cuts and never fills, and ctrl turns the pit into a mound of the same profile', () => {
+    // Ground already below the floor is ground already taken away. The trench
+    // is dug off the middle of the region, which is where the floor is read
+    // from - a trench through the middle would be the ground the pit is cut
+    // into, and the pit would be cut 300 units below the trench.
+    const gully = flatField();
+    for (let i = 0; i < gully.count; i++) {
+        if (Math.abs(fieldX(gully, i) - gully.originX - 600) < 120) gully.height[i] = -900;
+    }
+    regionAt(gully, 'dig', { shape: 'rectangle', strength: 1, falloff: 'linear', depth: 300, slope: 45 });
+    assert.equal(heightAt(gully, 600, 0).toFixed(2), '-900.00', 'the trench is left where it was rather than filled to the floor');
+    assert.equal(heightAt(gully, 0, 0).toFixed(2), '-300.00', 'and the ground beside it is cut to the floor');
+
+    const mound = flatField();
+    regionAt(mound, 'dig', { shape: 'rectangle', strength: 1, falloff: 'linear', depth: 300, slope: 45 }, REGION_DRAG, { invert: true });
+    assert.equal(heightAt(mound, 0, 0).toFixed(2), '300.00', 'and ctrl raises a flat top the same distance above it');
+    assert.equal(heightAt(mound, 1600, 0).toFixed(2), '0.00');
+});
+
+test('Dig fills its pit to the line the switch asks for, and never fills a mound', () => {
+    const field = flatField();
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', depth: 300, slope: 45, water: true, waterDepth: 100 };
+    regionAt(field, 'dig', config);
+
+    assert.equal(waterAt(field, 0, 0), -200, 'the line is the floor plus the depth asked for');
+    assert.equal(waterAt(field, 1600, 0), null, 'and no line outside the pit');
+    const wet = colourAt(field, 0, 0);
+    assert.ok(wet[2] > wet[0], 'the water is laid in its own colour, which is bluer than it is red');
+
+    // Filled past its own rim it is full, not a dome of water standing proud.
+    const brimming = flatField();
+    regionAt(brimming, 'dig', { ...config, waterDepth: 2000 });
+    assert.equal(waterAt(brimming, 0, 0), 0, 'held to the ground the pit was cut out of');
+
+    const dry = flatField();
+    regionAt(dry, 'dig', config, REGION_DRAG, { invert: true });
+    assert.equal(waterAt(dry, 0, 0), null, 'and a mound holds none: a line over it would be a sheet in the air');
+});
+
+test('Hills\' rows are the region, how many hills, their heights and widths as ranges, and a seed', () => {
+    assert.deepEqual(Object.keys(sculptRanges('hills')),
+        ['shape', 'edge', 'strength', 'falloff', 'count', 'height', 'width', 'seed']);
+    assert.equal(sculptRanges('hills').count.step, 1, 'a count is whole');
+    assert.equal(sculptRanges('hills').height.kind, 'span', 'and the heights are a range the hills are drawn from');
+    assert.equal(sculptRanges('hills').width.kind, 'span');
+    // Lower and rounder than Mountain's one peak, which is the whole tool.
+    assert.ok(sculptRanges('hills').height.default[1] < sculptRanges('raise').height.default * 1.5);
+});
+
+test('Hills raises a field of domes inside its region, repeatable from its seed', () => {
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', count: 12, height: [100, 300], width: [400, 1200], seed: 7 };
+    const field = flatField();
+    assert.ok(regionAt(field, 'hills', config) > 0);
+
+    let high = 0;
+    let moved = 0;
+    for (let i = 0; i < field.count; i++) {
+        if (field.height[i] !== 0) moved++;
+        if (field.height[i] > high) high = field.height[i];
+    }
+    assert.ok(moved > 100, `the region is filled with them (${moved} vertices moved)`);
+    assert.ok(high > 50, `and they stand up (${high.toFixed(2)})`);
+    assert.equal(heightAt(field, 2400, 0).toFixed(2), '0.00', 'nothing outside the region rose');
+
+    // One hill never stands above the top of its range; a field of them adds
+    // where they overlap, which is what laying them over the ground rather
+    // than onto it means. Only the ceiling is read, because a hill is placed
+    // across the square the region reaches and clipped by the region's own
+    // weight - one whose middle falls near the edge shows only its skirt.
+    const onlyHill = seed => {
+        const one = flatField();
+        regionAt(one, 'hills', { ...config, count: 1, seed });
+        let tallest = 0;
+        for (let i = 0; i < one.count; i++) if (one.height[i] > tallest) tallest = one.height[i];
+        return tallest;
+    };
+    const peak = onlyHill(7);
+    assert.ok(peak > 0 && peak <= 300, `one hill is no taller than its range allows (${peak.toFixed(2)})`);
+
+    // And the heights are drawn from the range rather than taken off one end of
+    // it, which is what makes a field of them varied without a second stroke.
+    const peaks = [3, 11, 19, 23, 31].map(onlyHill);
+    assert.ok(new Set(peaks.map(h => h.toFixed(1))).size > 2,
+        `hills are drawn from their range rather than all one height (${peaks.map(h => h.toFixed(1)).join(', ')})`);
+
+    // The same seed is the same field, which is what lets a stroke be read back
+    // out of a file and drawn again exactly as it was.
+    const again = flatField();
+    regionAt(again, 'hills', config);
+    for (let i = 0; i < field.count; i++) assert.equal(again.height[i], field.height[i], `vertex ${i}`);
+
+    const other = flatField();
+    regionAt(other, 'hills', { ...config, seed: 8 });
+    let same = true;
+    for (let i = 0; i < field.count; i++) if (other.height[i] !== field.height[i]) same = false;
+    assert.equal(same, false, 'and another seed is another field');
+
+    // The hills are added to the ground rather than written over it, so a field
+    // of them laid on a slope rolls along the slope.
+    const slope = rampField(4);
+    const bare = rampField(4);
+    regionAt(slope, 'hills', config);
+    let rose = 0;
+    for (let i = 0; i < slope.count; i++) {
+        // Not one vertex is lower than the ramp was. Written over the ground
+        // rather than added to it, a hill of 150 standing where the ramp was
+        // 400 *lowers* that ground, and the slope stops being a slope - which
+        // counting the risen vertices alone cannot see.
+        assert.ok(slope.height[i] >= bare.height[i] - 0.001,
+            `vertex ${i}: ${slope.height[i].toFixed(2)} is below the ramp's ${bare.height[i].toFixed(2)}`);
+        if (slope.height[i] > bare.height[i] + 1) rose++;
+    }
+    assert.ok(rose > 100, 'the slope is still a slope with hills on it');
+
+    const hollow = flatField();
+    regionAt(hollow, 'hills', config, REGION_DRAG, { invert: true });
+    for (let i = 0; i < field.count; i++) assert.equal(hollow.height[i].toFixed(4), (-field.height[i]).toFixed(4), `vertex ${i}`);
+});
+
+test('Plateau\'s rows are the region, the height of its top, its wall, its scree and the share the scree carries', () => {
+    assert.deepEqual(Object.keys(sculptRanges('plateau')),
+        ['shape', 'strength', 'falloff', 'height', 'wall', 'scree', 'apron']);
+    assert.ok(sculptRanges('plateau').wall.default > sculptRanges('plateau').scree.default,
+        'a wall is steeper than the talus at its foot');
+    assert.equal(sculptRanges('plateau').apron.percent, true);
+});
+
+test('Plateau raises a flat top with a wall under it and an apron at its foot', () => {
+    const field = flatField();
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', height: 400, wall: 70, scree: 20, apron: 0.25 };
+    assert.ok(regionAt(field, 'plateau', config) > 0);
+
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '400.00', 'the top is the height above the ground it rose from');
+    assert.equal(heightAt(field, 600, 0).toFixed(2), '400.00', 'and flat across the whole of it');
+    assert.equal(heightAt(field, 1600, 0).toFixed(2), '0.00', 'with nothing outside the region moved');
+
+    // The band is the two slopes end to end, so the ground climbs gently
+    // through the apron and steeply above it.
+    const band = sculptRegionEdge('plateau', config);
+    const inAt = share => heightAt(field, 1200 - band * share, 0);
+    assert.ok(inAt(0.2) > 0 && inAt(0.2) < 100, `the apron carries the first quarter of the rise (${inAt(0.2).toFixed(2)})`);
+    const screeClimb = inAt(0.5) - inAt(0.2);
+    const wallClimb = inAt(0.95) - inAt(0.65);
+    assert.ok(wallClimb > screeClimb * 2,
+        `and the wall above it is the steeper of the two (${wallClimb.toFixed(2)} against ${screeClimb.toFixed(2)})`);
+
+    // It raises and never cuts, so a plateau drawn over a mountainside is a
+    // shelf on the mountain rather than a lid over it. The spur stands off the
+    // middle of the region, which is where the top is measured from.
+    const hill = flatField();
+    for (let i = 0; i < hill.count; i++) {
+        if (Math.abs(fieldX(hill, i) - hill.originX - 600) < 120) hill.height[i] = 900;
+    }
+    regionAt(hill, 'plateau', config);
+    assert.equal(heightAt(hill, 600, 0).toFixed(2), '900.00', 'the higher ground is left where it was');
+    assert.equal(heightAt(hill, 0, 0).toFixed(2), '400.00', 'and the ground beside it is raised to the top');
+
+    const basin = flatField();
+    regionAt(basin, 'plateau', config, REGION_DRAG, { invert: true });
+    assert.equal(heightAt(basin, 0, 0).toFixed(2), '-400.00', 'and ctrl sinks the same profile into a basin');
+});
+
+test('Dunes\' rows are the region, the wind, the spacing, the height, the wandering and a seed', () => {
+    assert.deepEqual(Object.keys(sculptRanges('dunes')),
+        ['shape', 'edge', 'strength', 'falloff', 'heading', 'apart', 'height', 'wander', 'seed']);
+    assert.equal(sculptRanges('dunes').heading.step, 1, 'whole degrees, as every heading in the project is');
+    assert.equal(sculptRanges('dunes').apart.low, GROUND_STEP * 2,
+        'a crest and the trough beside it never fall between the same pair of vertices');
+    assert.equal(sculptRanges('dunes').height.high, sculptRanges('noise').height.high,
+        'a height laid over the ground rather than one the ground is moved to');
+});
+
+test('Dunes ridges the ground across its wind and lays sand as it draws', () => {
+    const field = flatField();
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', heading: 90, apart: 480, height: 80, wander: 0, seed: 1 };
+    assert.ok(regionAt(field, 'dunes', config) > 0);
+
+    // On 090 the wind runs west to east, so the crests lie north to south: the
+    // ground rises and falls along x and holds its height along z.
+    const row = [];
+    for (let x = -960; x <= 960; x += 80) row.push(heightAt(field, x, 0));
+    assert.ok(Math.max(...row) > 60, `a crest stands up (${Math.max(...row).toFixed(2)})`);
+    assert.ok(Math.min(...row) < 5, `with a trough between (${Math.min(...row).toFixed(2)})`);
+    assert.ok(row.every(h => h >= -0.01), 'and the dunes sit on the ground rather than cutting into it');
+
+    for (const z of [-400, 0, 400]) {
+        assert.equal(heightAt(field, 240, z).toFixed(1), heightAt(field, 240, 0).toFixed(1),
+            `the crest holds its height along its own length at z=${z}`);
+    }
+
+    const sand = colourAt(field, 0, 0);
+    assert.ok(sand[0] > sand[2], 'the sand is laid in its own colour, which is redder than it is blue');
+    assert.equal(colourAt(field, 2400, 0)[0].toFixed(3), colourAt(flatField(), 2400, 0)[0].toFixed(3),
+        'and none of it outside the region');
+
+    // Turned a quarter of the circle the crests lie the other way.
+    const turned = flatField();
+    regionAt(turned, 'dunes', { ...config, heading: 0 });
+    assert.notEqual(heightAt(turned, 240, 0).toFixed(1), heightAt(field, 240, 0).toFixed(1));
+
+    const cut = flatField();
+    regionAt(cut, 'dunes', config, REGION_DRAG, { invert: true });
+    for (let i = 0; i < field.count; i++) assert.equal(cut.height[i].toFixed(4), (-field.height[i]).toFixed(4), `vertex ${i}`);
+});
+
+test('Coastline keeps the region as land, takes the ground beyond it under the sea and lays a beach between', () => {
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) field.height[i] = 200;
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', sea: 20, depth: 200, beach: 600 };
+    assert.ok(regionAt(field, 'coastline', config) > 0);
+
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '200.00', 'the land inside the region is kept');
+    assert.equal(heightAt(field, 3000, 0).toFixed(2), '-180.00', 'the ground beyond the beach is the sea floor');
+    const beach = heightAt(field, 1200 - 300, 0);
+    assert.ok(beach > -180 && beach < 200, `and the beach falls from the one to the other (${beach.toFixed(2)})`);
+
+    assert.equal(waterAt(field, 3000, 0), 20, 'the water rests at the sea\'s own level');
+    assert.equal(waterAt(field, 0, 0), null, 'and the land is dry');
+    const sea = colourAt(field, 3000, 0);
+    assert.ok(sea[2] > sea[0], 'the sea is laid in the water\'s colour');
+    // The dry beach is the inner part of the band - below about half of it the
+    // ground has already fallen under the sea's level, which is the shoreface.
+    const sand = colourAt(field, 1200 - 600 * 0.8, 0);
+    assert.ok(sand[0] > sand[2], 'and the beach above the water in the sand\'s');
+
+    const lake = flatField();
+    for (let i = 0; i < lake.count; i++) lake.height[i] = 200;
+    regionAt(lake, 'coastline', config, REGION_DRAG, { invert: true });
+    assert.equal(heightAt(lake, 0, 0).toFixed(2), '-180.00', 'ctrl takes the region under instead');
+    assert.equal(heightAt(lake, 3000, 0).toFixed(2), '200.00', 'and keeps the ground beyond it, which is a lake');
+});
+
+/**
+ * Coastline is the one pass that writes ground its region does not reach, so
+ * the clip cannot be multiplied into the region's own weight for it: read off
+ * the product, ground a lasso cut away weighs nothing and is flooded, which is
+ * the opposite of what the lasso was asked for.
+ */
+test('a live selection bounds where a coastline acts rather than reducing the land it keeps', () => {
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) field.height[i] = 200;
+    applySculpt(field, {
+        type: SCULPT_TYPE, tool: 'coastline',
+        config: { shape: 'rectangle', strength: 1, falloff: 'linear', sea: 20, depth: 200, beach: 600 },
+        footprint: sculptRegion('coastline', REGION_DRAG, { shape: 'rectangle', beach: 600 }),
+        clip: { kind: 'rect', x: 0, z: 0, width: 6000, depth: 6000, feather: 0 }
+    });
+
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '200.00', 'the land is still land');
+    assert.equal(heightAt(field, 2400, 0).toFixed(2), '-180.00', 'the sea inside the selection is cut');
+    assert.equal(heightAt(field, 5000, 0).toFixed(2), '200.00', 'and the ground the selection cut away is left alone, not flooded');
+    assert.equal(waterAt(field, 5000, 0), null);
+});
+
+/**
+ * A selection's edge is feathered - a lasso declares no feather of its own, so
+ * it takes the sampling's - and the band where its weight is neither nothing
+ * nor the whole of it falls inside the land a coastline keeps.
+ *
+ * Read off the product `applySculpt` multiplies, that band is part land and
+ * part sea, so ground inside both the region and the selection is cut toward
+ * the sea floor: 200 came back as 149.90 a band inside a selection drawn in
+ * the land. Gating on the clip alone fixes only its hard edge, which is the
+ * one case a selection written `feather: 0` has; reading the two apart has to
+ * hold across the whole of a selection, so the pass divides it back out.
+ */
+test('a coastline keeps the land inside a feathered selection, not only inside a hard-edged one', () => {
+    // A region of +-3000 under a 600 beach is at full weight inward of 2400,
+    // so a selection of +-1000 puts its feathered band deep inside that land.
+    const drag = [{ x: -3000, z: -3000 }, { x: 3000, z: 3000 }];
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', sea: 20, depth: 200, beach: 600 };
+    const coast = clip => {
+        const field = liftedField(200);
+        applySculpt(field, {
+            type: SCULPT_TYPE, tool: 'coastline', config,
+            footprint: sculptRegion('coastline', drag, config), clip
+        });
+        return field;
+    };
+
+    const square = { kind: 'rect', x: 0, z: 0, width: 2000, depth: 2000 };
+    const hard = coast({ ...square, feather: 0 });
+    const soft = coast({ ...square });
+
+    for (const x of [0, 800, 880, 960]) {
+        assert.equal(heightAt(hard, x, 0).toFixed(2), '200.00', `the land ${x} out is kept under a hard-edged selection`);
+        assert.equal(heightAt(soft, x, 0).toFixed(2), '200.00', `and under a feathered one, where the band runs from 840 to 1000`);
+    }
+});
+
+/**
+ * A field whose ground stands at one height everywhere, for a tool that reads
+ * the ground it was drawn over rather than sea level.
+ */
+function liftedField(height = 500) {
+    const field = flatField();
+    field.height.fill(height);
+    return field;
+}
+
+/**
+ * The floor and the top are read from the ground under the middle of the
+ * region, tile by tile - the reading `flattenLevel` makes for the same reason,
+ * because every tile of the endless world has different ground under the same
+ * canvas coordinate.
+ */
+test('a pit is cut below the ground it was dug out of, and a plateau rises from it', () => {
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', depth: 300, slope: 45, water: false };
+
+    const pit = liftedField(500);
+    regionAt(pit, 'dig', config);
+    assert.equal(heightAt(pit, 0, 0).toFixed(2), '200.00', 'ground at 500 and a depth of 300 is a floor at 200');
+
+    const sunk = liftedField(-700);
+    regionAt(sunk, 'dig', config);
+    assert.equal(heightAt(sunk, 0, 0).toFixed(2), '-1000.00', 'and ground below sea level is read the same way');
+
+    const mesa = liftedField(500);
+    regionAt(mesa, 'plateau', { shape: 'rectangle', strength: 1, falloff: 'linear', height: 400, wall: 70, scree: 20, apron: 0.25 });
+    assert.equal(heightAt(mesa, 0, 0).toFixed(2), '900.00', 'and a top rises by its height from the ground under it');
+});
+
+/**
+ * The line is never written for an inverted dig, and the guard that says so is
+ * not the one that keeps a line off dry ground: at full strength a mound's
+ * ground always ends up above the line, so the two read alike. Below full
+ * strength a mound raised out of a hollow does not reach it, and then the only
+ * thing keeping a sheet of water out of the air is the tool's own sense.
+ */
+test('a mound raised at half strength out of a hollow is still dry', () => {
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) {
+        if (Math.abs(fieldX(field, i) - field.originX - 600) < 120) field.height[i] = -900;
+    }
+    regionAt(field, 'dig',
+        { shape: 'rectangle', strength: 0.5, falloff: 'linear', depth: 300, slope: 45, water: true, waterDepth: 100 },
+        REGION_DRAG, { invert: true });
+
+    assert.ok(heightAt(field, 600, 0) < -200, 'the trench is raised only part of the way to the mound\'s top');
+    assert.equal(waterAt(field, 600, 0), null, 'and no line is laid over it');
+});
+
+/**
+ * Where the hills stand, read without a field: a region's own square, a count,
+ * two ranges and a seed. Pure, so what the placing comes to can be held
+ * directly rather than inferred from the ground it moved - which is a reading
+ * through two clippings and a sampling, and cannot tell a field of one height
+ * from a field drawn out of its range.
+ */
+test('the hills a region comes to are drawn from their ranges and repeat on their seed', () => {
+    const box = { minX: -1200, maxX: 1200, minZ: -1200, maxZ: 1200 };
+    const config = { count: 12, height: [100, 300], width: [400, 1200], seed: 7 };
+
+    const hills = sculptHills(config, box);
+    assert.equal(hills.length, 12);
+    for (const hill of hills) {
+        assert.ok(hill.x >= box.minX && hill.x <= box.maxX, `a hill stands inside the square (${hill.x})`);
+        assert.ok(hill.z >= box.minZ && hill.z <= box.maxZ, `and inside it the other way (${hill.z})`);
+        assert.ok(hill.radius >= 200 && hill.radius <= 600, `half a width from its range (${hill.radius})`);
+        assert.ok(hill.peak >= 100 && hill.peak <= 300, `and a height from its range (${hill.peak})`);
+    }
+    assert.ok(new Set(hills.map(hill => hill.peak.toFixed(3))).size > 6,
+        'they are drawn from the range rather than taken off one end of it');
+    assert.ok(new Set(hills.map(hill => hill.radius.toFixed(3))).size > 6, 'widths too');
+
+    assert.deepEqual(sculptHills(config, box), hills, 'the same seed is the same field');
+    assert.notDeepEqual(sculptHills({ ...config, seed: 8 }, box), hills, 'and another seed another field');
+
+    // A count is whole, which no row can say, and a square with no room in it
+    // holds nothing.
+    assert.equal(sculptHills({ ...config, count: 4.2 }, box).length, 4);
+    assert.deepEqual(sculptHills(config, null), []);
+    assert.deepEqual(sculptHills(config, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }), []);
+});
+
+/**
+ * A region picked by Select reaches the dock through the draft path rather than
+ * through the sculpt panel, which is the only place the gesture goes into the
+ * context. Its band still means something there - stepping it redraws the
+ * region - and its shape does not, there being no next drag to draw.
+ */
+/**
+ * Neither door lays anything for a tool that does not work yet.
+ *
+ * `chooseSculptTool` refuses an unbuilt tool, so the only way to reach the two
+ * doors with one is to put it on the session directly - which is what a world
+ * read out of a file can do, `BUILT_SCULPT_TOOLS` being a list that grows a
+ * commit at a time while a saved session's chosen tool does not. Both doors
+ * carry the same guard and both are read here, because a guard with no test is
+ * a guard a mutation run takes out and nothing notices.
+ */
+test('a sculpt tool that is not built lays nothing, through either door', () => {
+    const state = onCanvas();
+    assert.equal(chooseSculptTool(state, 'hydraulic'), false, 'the flyout will not choose it');
+
+    // Hydraulic erosion is declared with the region gesture and is not built;
+    // Canyon is declared with the path gesture, which is not drawn at all.
+    state.sculptTool = 'hydraulic';
+    assert.equal(laySculptRegion(state, [{ x: -1200, z: -1200 }, { x: 1200, z: 1200 }], { size: 16000 }), false);
+    assert.equal(buildDraft(state), null, 'and nothing is in hand');
+
+    state.sculptTool = 'canyon';
+    assert.equal(laySculptStroke(state, [[0, 0], [400, 0]], { size: 16000 }), false);
+    assert.equal(buildDraft(state), null);
+
+    assert.equal(committedPlacements(state).length, 0, 'the canvas is as empty as it opened');
+});
+
+test('a region picked by Select reads its band back live, and its shape not at all', () => {
+    const state = onCanvas();
+    chooseSculptTool(state, 'hills');
+    laySculptRegion(state, [{ x: -1200, z: -1200 }, { x: 1200, z: 1200 }], { size: 16000 });
+    acceptDraft(state);
+
+    chooseBuildTool(state, 'select');
+    assert.deepEqual(selectPlacement(state, 0), { picked: 0 }, 'the region is picked');
+
+    const dock = dockContent(state, { size: 16000, camera: createBuildCamera(16000), fov: 60 });
+    const pick = dock.sections.find(section => section.heading?.startsWith('SELECTED'));
+    assert.ok(pick != null, 'the pick has a section of its own on Select\'s panel');
+    const rows = pick.rows;
+    const band = rows.find(row => row.name === 'edge');
+    const shape = rows.find(row => row.name === 'shape');
+    assert.ok(band != null, 'the band is on the panel');
+    assert.equal(band.live, true, 'and live, because stepping it redraws the region');
+    assert.ok(shape != null && shape.live === false,
+        'the shape is drawn and not live, the next drag being what reads it');
+});
+
+/**
+ * A region is written to a file and read back as the region it was: the schema
+ * already names every one of the group's tools and takes any of the region
+ * kinds as a footprint, so nothing about the file changed for the gesture.
+ */
+test('a sculpt region is written to a file and read back as the region it was', () => {
+    const config = { shape: 'rectangle', strength: 1, falloff: 'linear', depth: 400, slope: 60, water: true, waterDepth: 150 };
+    const footprint = sculptRegion('dig', [{ x: -800, z: -800 }, { x: 800, z: 800 }], config);
+    const written = environmentDocument({
+        name: 'Sample Valley', base: 'blank-canvas', elements: [],
+        placements: [{ type: SCULPT_TYPE, tool: 'dig', config, footprint }]
+    });
+    const read = readEnvironmentDocument(JSON.stringify(written));
+    assert.equal(read.ok, true, read.problems.join('; '));
+
+    const back = read.world.placements[0];
+    assert.equal(back.tool, 'dig');
+    assert.equal(back.footprint.kind, 'rect');
+    assert.equal(back.footprint.width, 1600);
+    assert.equal(Math.round(back.footprint.feather), Math.round(footprint.feather), 'the wall it was drawn with');
+    assert.equal(back.config.water, true);
+    assert.equal(back.config.waterDepth, 150);
+
+    // And it moves the ground the same way it did before it was written down.
+    const first = flatField();
+    const again = flatField();
+    applySculpt(first, { type: SCULPT_TYPE, tool: 'dig', config, footprint });
+    applySculpt(again, back);
+    for (let i = 0; i < first.count; i++) assert.equal(again.height[i], first.height[i], `vertex ${i}`);
+});
+
 test('a tool said to be built before its pass is written lays a stroke that moves nothing', () => {
     const config = { radius: 800, strength: 1, falloff: 'smooth', height: 300 };
-    const stroke = { type: SCULPT_TYPE, tool: 'dunes', config, footprint: sculptStroke([[0, 0]], config) };
+    const stroke = { type: SCULPT_TYPE, tool: 'canyon', config, footprint: sculptStroke([[0, 0]], config) };
     const field = flatField();
-    // Handed a list that says Dunes works, which nothing has written a pass
+    // Handed a list that says Canyon works, which nothing has written a pass
     // for: the region is weighed, the ground is left where it was, and the
     // world is still drawn rather than thrown out half way through.
-    assert.ok(applySculpt(field, stroke, [...BUILT_SCULPT_TOOLS, 'dunes']) > 0, 'the region still reaches ground');
+    assert.ok(applySculpt(field, stroke, [...BUILT_SCULPT_TOOLS, 'canyon']) > 0, 'the region still reaches ground');
     assert.equal(heightAt(field, 0, 0).toFixed(2), '0.00', 'and none of it moved');
 });
 
@@ -1423,12 +2099,12 @@ test('every stroke of a world is replayed, in the order it was drawn', () => {
 test('a stroke of a tool that is not built moves nothing, and a stroke of no region moves nothing', () => {
     const config = { radius: 800, strength: 1, height: 300 };
     const region = sculptStroke([[0, 0]], config);
-    assert.equal(applySculpt(flatField(), { type: SCULPT_TYPE, tool: 'dunes', config, footprint: region }), 0);
+    assert.equal(applySculpt(flatField(), { type: SCULPT_TYPE, tool: 'canyon', config, footprint: region }), 0);
     assert.equal(applySculpt(flatField(), { type: SCULPT_TYPE, tool: 'raise', config, footprint: null }), 0);
     assert.equal(applySculpt(flatField(), { type: 'paint', config, footprint: region }), 0);
     // Smoothing is reached from any tool, built or not, since `shift` is the
     // brush's rather than the tool's.
-    assert.ok(applySculpt(flatField(), { type: SCULPT_TYPE, tool: 'dunes', config: { ...config, smooth: true }, footprint: region }) > 0);
+    assert.ok(applySculpt(flatField(), { type: SCULPT_TYPE, tool: 'canyon', config: { ...config, smooth: true }, footprint: region }) > 0);
 });
 
 test('a stroke is clipped to the selection it was drawn inside', () => {
@@ -1466,7 +2142,7 @@ test('the flyout opens beside the tile and shuts behind a tool chosen from it', 
     toggleSculptFlyout(state, true);
     assert.equal(chooseSculptTool(state, 'raise'), true, 'the same tool chosen still shuts the flyout');
     assert.equal(sculptFlyoutOpen(state), false);
-    assert.equal(chooseSculptTool(state, 'dunes'), false, 'a tool that is not built is refused');
+    assert.equal(chooseSculptTool(state, 'hydraulic'), false, 'a tool that is not built is refused');
     assert.equal(chooseSculptTool(state, 'hammer'), false);
     assert.equal(buildSculptTool(state), 'raise');
 });
@@ -1489,8 +2165,9 @@ test('the panel leads with the tools as cards, then the brush, then the tool\'s 
     assert.deepEqual(dock.actions, [], 'and nothing is in hand to settle');
 
     assert.deepEqual(dock.sections.map(section => section.id),
-        [sculptSection('shape'), sculptSection('weather'), SCULPT_BRUSH_SECTION, SCULPT_TOOL_SECTION]);
-    const [cards, , brush, own] = dock.sections;
+        [sculptSection('shape'), sculptSection('carve'), sculptSection('weather'), sculptSection('region'),
+            SCULPT_BRUSH_SECTION, SCULPT_TOOL_SECTION]);
+    const [cards, , , , brush, own] = dock.sections;
     assert.equal(cards.folds, true);
     assert.equal(cards.open, true);
     assert.deepEqual(cards.shapes.flatMap(row => row.tools.map(tool => tool.id)),
@@ -1504,6 +2181,35 @@ test('the panel leads with the tools as cards, then the brush, then the tool\'s 
 
     assert.equal(own.heading, 'RAISE AND LOWER');
     assert.deepEqual(own.rows.map(row => row.name), ['height']);
+});
+
+/**
+ * A region tool's panel is the same panel with the gesture's own rows in the
+ * shared section: the shape the drag fills and the band at its edge in place of
+ * the radius and the spacing, headed for what they are.
+ */
+test('a region tool\'s panel is headed REGION, and carries the shape and the band in place of the brush', () => {
+    const state = onCanvas();
+    chooseSculptTool(state, 'dig');
+    const dock = dockContent(state, { size: 16000 });
+
+    const [, , , , region, own] = dock.sections;
+    assert.equal(region.id, SCULPT_BRUSH_SECTION, 'the section keeps its id, where the answers are routed');
+    assert.equal(region.heading, 'REGION');
+    assert.deepEqual(region.rows.map(row => row.name), ['shape', 'strength', 'falloff'],
+        'and no EDGE row, a pit measuring its own wall');
+    assert.equal(region.rows.every(row => row.live), true);
+
+    assert.equal(own.heading, 'DIG');
+    assert.deepEqual(own.rows.map(row => row.name), ['depth', 'slope', 'water', 'waterDepth']);
+    assert.equal(own.rows.find(row => row.name === 'waterDepth').live, false,
+        'the depth the water stands at waits on the switch above it');
+
+    // Hills reads the row, so its band is there and live.
+    chooseSculptTool(state, 'hills');
+    const hills = dockContent(state, { size: 16000 }).sections[4];
+    assert.deepEqual(hills.rows.map(row => row.name), ['shape', 'edge', 'strength', 'falloff']);
+    assert.equal(hills.rows.every(row => row.live), true);
 });
 
 test('the panel\'s holder carries the tool\'s own rows as well as the brush\'s', () => {
@@ -1570,6 +2276,97 @@ test('ctrl and shift at the press are written onto the stroke, and a pen\'s pres
 
     laySculptStroke(state, [[4000, 0]], { size: 16000, pointer: { type: 'pen', pressure: 0.5 } });
     assert.equal(buildDraft(state).config.strength, 0.25, 'half of the brush\'s 0.5');
+});
+
+/**
+ * The region gesture in the session: one drag, one placement, the one before it
+ * kept by the press that begins this one - the brush's rule, for the reason
+ * `laySculptStroke` gives.
+ */
+test('a region let go of is a placement of its own, with the one before it kept', () => {
+    const state = onCanvas();
+    chooseSculptTool(state, 'dig');
+    assert.equal(sculptGestureLive(state), SCULPT_REGION_GESTURE, 'which is how a press on the canvas is routed');
+
+    const drag = [{ x: -1200, z: -1200 }, { x: 1200, z: 1200 }];
+    assert.equal(laySculptRegion(state, drag, { size: 16000 }), true);
+    assert.equal(buildDraft(state).type, SCULPT_TYPE);
+    assert.equal(buildDraft(state).tool, 'dig');
+    assert.equal(buildDraft(state).footprint.of.kind, 'ellipse', 'the shape its row opens on');
+    assert.equal(committedPlacements(state).length, 0, 'the newest is in hand, so it can still be stepped');
+
+    const away = [{ x: 4000, z: 4000 }, { x: 6000, z: 6000 }];
+    assert.equal(laySculptRegion(state, away, { size: 16000 }), true);
+    assert.equal(committedPlacements(state).length, 1, 'and the one before it is the world\'s now');
+
+    cancelDraft(state);
+    assert.equal(committedPlacements(state).length, 1, 'cancelling drops only the newest');
+
+    // A drag a few units across describes no region, and a brush tool is not
+    // reached through this door at all.
+    assert.equal(laySculptRegion(state, [{ x: 0, z: 0 }, { x: 4, z: 4 }], { size: 16000 }), false);
+    chooseSculptTool(state, 'raise');
+    assert.equal(sculptGestureLive(state), 'brush');
+    assert.equal(laySculptRegion(state, drag, { size: 16000 }), false, 'a brush tool draws a stroke, not a region');
+});
+
+test('ctrl at the press inverts a region, and shift is the drag\'s square rather than the smoothing', () => {
+    const state = onCanvas();
+    chooseSculptTool(state, 'hills');
+    const drag = [{ x: -1200, z: -1200 }, { x: 1200, z: 400 }];
+
+    laySculptRegion(state, drag, { size: 16000, ctrl: true });
+    assert.equal(buildDraft(state).config.invert, true);
+    assert.equal(buildDraft(state).config.smooth, undefined,
+        'the smoothing is a brush\'s arithmetic, and shift on a drag keeps the box square');
+    acceptDraft(state);
+
+    // `square` is what the drag made of `shift`: the box is sized to the longer
+    // way it went, as it is for every shape the builder draws.
+    laySculptRegion(state, [{ x: 0, z: 0 }, { x: 1800, z: 600 }], { size: 16000, square: true });
+    const region = buildDraft(state).footprint.of;
+    assert.equal(region.radiusX, 900);
+    assert.equal(region.radiusZ, 900);
+    acceptDraft(state);
+
+    laySculptRegion(state, drag, { size: 16000, pointer: { type: 'pen', pressure: 0.5 } });
+    assert.equal(buildDraft(state).config.strength, 0.25, 'and a pen\'s pressure scales the strength as it does a stroke\'s');
+});
+
+test('a row stepped on a region in hand redraws it, the figure the drag made kept', () => {
+    const state = onCanvas();
+    chooseSculptTool(state, 'dig');
+    setSculptValues(state, { shape: 'rectangle', depth: 300, slope: 45 });
+
+    assert.equal(laySculptRegion(state, [{ x: -1200, z: -1200 }, { x: 1200, z: 1200 }], { size: 16000 }), true);
+    assert.equal(buildDraft(state).footprint.of.kind, 'rect');
+    assert.equal(Math.round(buildDraft(state).footprint.of.feather), 300, 'the wall the two rows come to');
+
+    assert.equal(setSculptValues(state, { depth: 600 }), true);
+    assert.equal(buildDraft(state).config.depth, 600);
+    assert.equal(Math.round(buildDraft(state).footprint.of.feather), 600, 'a deeper pit is a longer wall');
+    assert.equal(buildDraft(state).footprint.of.kind, 'rect', 'and the figure the drag made is kept');
+
+    // The shape row is read by the next drag rather than by the region in hand.
+    assert.equal(setSculptValues(state, { shape: 'ellipse' }), true);
+    assert.equal(buildDraft(state).footprint.of.kind, 'rect');
+    acceptDraft(state);
+    laySculptRegion(state, [{ x: 4000, z: 4000 }, { x: 6000, z: 6000 }], { size: 16000 });
+    assert.equal(buildDraft(state).footprint.of.kind, 'ellipse');
+});
+
+test('a region is clipped to the selection it was drawn inside, and one that reaches none of it lays nothing', () => {
+    const state = onCanvas();
+    chooseSculptTool(state, 'hills');
+    drawIntoSelection(state, { kind: 'rect', x: 0, z: 0, width: 4000, depth: 4000, feather: 0 }, 'union',
+        { tool: 'rectangle', size: 16000 });
+
+    assert.equal(laySculptRegion(state, [{ x: -1200, z: -1200 }, { x: 1200, z: 1200 }], { size: 16000 }), true);
+    assert.deepEqual(buildDraft(state).clip, { kind: 'rect', x: 0, z: 0, width: 4000, depth: 4000, feather: 0 });
+    acceptDraft(state);
+
+    assert.equal(laySculptRegion(state, [{ x: 6000, z: 6000 }, { x: 7200, z: 7200 }], { size: 16000 }), false,
+        'a region the selection cuts all of away lays nothing');
 });
 
 test('a stroke goes through the stroke tools\' own door, and carries the keys the press read', () => {
@@ -1925,6 +2722,6 @@ test('a tool\'s own rows are read back and held to its own bounds, whatever tool
     assert.equal(stray.ok, true, stray.problems.join('; '));
     assert.equal(stray.world.placements[0].config.height, 99999, 'the file keeps what it does not recognise');
     assert.deepEqual(Object.keys(sculptConfig(stray.world.placements[0])).sort(),
-        [...SCULPT_BRUSH_ROWS, 'invert', 'smooth'].sort(),
+        [...SCULPT_BRUSH_ROWS, 'tool', 'invert', 'smooth'].sort(),
         'and the stroke is configured through Smudge\'s own rows, which are the brush and nothing else');
 });

@@ -5,7 +5,212 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 64 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 65 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.73.0] - 2026-12-24
+
+The sculpt group's second gesture and the five tools drawn with it: Dig, Hills,
+Plateau, Dunes and Coastline. Every tool before them was a brush swept along a
+path, and these are regions - the shape a drag spans, filled by one of four on
+its own row, with a band at its edge the ground eases across. With them the
+dock's four groups all hold something built for the first time, and the next
+tools after them, Canyon and the paths, bring the third gesture.
+
+### Added
+
+- **A region gesture, drawn by a drag that spans one.** A press with a region
+  tool is routed to the same shape machinery the lasso and Extrude draw with -
+  `shapeFootprint` in `js/shapes.js`, one vocabulary offered by three modes
+  that differ in what they do with the region - and `sculptRegion` writes the
+  band and the falloff curve onto the figure it comes to, so the region a tool
+  reads is the region its rows describe. The `SHAPE` row offers four of the ten
+  shapes: ellipse, rectangle, free and triangle, the drag shapes that declare
+  no fields of their own. A star's points and a rounded box's corners are
+  fields, and a mode that offers them has to carry their rows - which a sculpt
+  panel cannot, its subject being the tool and the dock having 136px of
+  scrolling room at 320 x 560. Nothing is lost by it: the tile minds the lasso,
+  so a star-shaped pit is a star lasso and a dig inside it, which reaches the
+  other six as well. `Ctrl` at the press inverts the tool as it does a stroke's
+  and a pen's pressure scales the strength the same way, while `Shift` is the
+  drag's own square rather than the smoothing - a region has no path along
+  which the smoothing is the arithmetic `Shift` reaches, and `Shift` on a drag
+  already means "keep it square" everywhere else in the builder. It is the
+  square once the drag is under way, as the lasso's is: a `Shift` held from the
+  press is latched there by `squareInDrag` and squares nothing, so the control
+  list carries the region's square as `Drag (Sculpt), then Shift` beside the
+  smoothing's `Shift+Drag`.
+- **A region tool's panel is the gesture's own rows, headed `REGION`.**
+  `sculptRanges` answers the rows the live tool's gesture is drawn with rather
+  than the brush and the tool's own, so `RADIUS` and `SPACING` are not on a
+  region tool's panel and `SHAPE` and `EDGE` are not on a brush's. Both still
+  declare the gate that says which gesture they belong to, which is what a
+  reader of either row needs; until now the gate was the whole of it and the
+  rows were drawn disabled, which nothing could observe because every built
+  tool was a brush. Drawn disabled they would cost a region panel two of its
+  rows and every sculpt placement two figures in its file that nothing reads.
+  `[` and `]` step whichever of the two the live tool has - a brush's radius,
+  a region's band - and `stepSculptBrush` reads the range off the tool rather
+  than off the brush, so a bracket pointed at a row the tool has not got moves
+  nothing rather than writing a figure the panel never offered.
+- **Dig, cutting a region into a pit.** Four rows: `DEPTH`, how far the flat
+  floor stands below the ground the pit was dug out of, on Raise and lower's
+  own bounds; `SLOPE`, the wall's angle in degrees, 5 to 85; `WATER`; and the
+  depth the water stands above the floor, gated on the switch. The wall **is**
+  the region's band - the depth over the tangent of the slope - which is why
+  Dig carries no `EDGE` row: two rows settle the wall between them, and a third
+  naming the same band would be a third to disagree with them. A vertex is read
+  at the distance in from the boundary its weight says it stands, so under the
+  `linear` profile the wall is cut at exactly the angle asked for and under the
+  other three it is that wall eased. It cuts and never fills, which is what
+  keeps a pit dug across a gully from filling the gully in, and `Ctrl` raises
+  the same profile as a flat-topped mound. The water is cut to the floor plus
+  its own depth, held to the ground the pit was cut out of - a pit filled past
+  its rim is full, not a dome of water standing proud - and written into the
+  field's line where the pit reaches and nowhere else, as drawn water is. It is
+  never written for an inverted dig: a line laid over a mound is a sheet
+  propped in the air.
+- **Hills, filling a region with rolling hills.** `COUNT`, `HEIGHT` and `WIDTH`
+  as spans the hills are drawn from rather than as single figures, and `SEED`.
+  Each hill is a smoothstep dome **added** to the ground rather than written
+  over it, so a field of them laid on a slope rolls along the slope and they
+  add where they overlap; lower and rounder than Mountain's one peak, which is
+  the whole of what makes it a tool of its own. They are placed across the
+  square the region's figure covers and clipped by the region's own weight, so
+  one whose middle falls near the edge shows only the part of its skirt that is
+  inside rather than the edge reading as a row of half domes cut off at a line.
+  `Ctrl` sinks them into hollows of the same shape.
+- **Plateau, raising a mesa or a shelf.** `HEIGHT`, `WALL`, `SCREE` and
+  `APRON`, the share of the rise the talus at the wall's foot carries. Dig read
+  the other way up with one more thing in it: the band is two slopes end to end,
+  the scree's share of the rise over the tangent of its angle plus the rest of
+  it over the wall's, so Plateau carries no `EDGE` row either. It raises and
+  never cuts, which is the second reading the item asked for - a plateau drawn
+  over a mountainside is a shelf on the mountain rather than a lid over it - and
+  `Ctrl` sinks the same profile into a flat-bottomed basin. An `APRON` of
+  nothing leaves a sheer-walled mesa.
+- **Dunes, ridging a region across a wind.** `HEADING`, `APART`, `HEIGHT`,
+  `WANDER` and `SEED` - a transverse dune field, the crests square to the wind.
+  The heading is read through `bearingToDirection`, the one pair everything in
+  the project that turns a bearing into a direction over the ground goes
+  through, so a field laid on 090 lies the way a strip laid on 090 does. The
+  crests are a cosine taken from nothing at the trough to the whole height at
+  the crest, so the dunes sit on the ground rather than cutting into it, and
+  `APART` is floored at two samples of the ground, under which a crest and the
+  trough beside it fall between the same pair of vertices and the field draws
+  flat whatever the height says. The wandering is the world's own fractal noise
+  read **along** a crest rather than across it, so one crest leaves the straight
+  line gradually along its length instead of breaking into dabs, and is held to
+  half the spacing, which is as far as a crest can wander before it meets the
+  one beside it. `Ctrl` cuts the same ridges into the ground instead.
+- **Coastline, which makes an island one stroke.** `SEA`, `DEPTH` and `BEACH`,
+  the band. It is the one pass that writes ground its region does not reach,
+  and that is the tool rather than an oversight: what a coastline decides is
+  which ground is land, so everything else on the tile is sea. One expression
+  over the weight covers all three parts - the sea floor at a weight of
+  nothing, the ground as it stands at a weight of one, and the beach between -
+  which is what leaves no step anywhere in it, where a sea floor written apart
+  from the beach would have one at the beach's outer edge. The water is cut to
+  the sea's level wherever the ground ends up under it, sand is laid across the
+  part of the band that is still above the water, and the water's own colour
+  below it. `Ctrl` swaps the two, which is a lake rather than an island.
+- **Three tools lay a surface as well as height.** Dig's water, Dunes' sand and
+  Coastline's beach and sea are the first colours and the first water line the
+  sculpt group writes, and only the surface each item names. A pit filled with
+  water is one act, and asking for the water to be drawn afterwards is asking
+  for the same region to be drawn twice. The colours are the palette's own, read
+  off the `sand` and `water` elements rather than declared again, so a beach and
+  a stroke of sand beside it are the same sand. Nothing in the group lays a
+  *cover*: there is no density, no band and no second placement.
+
+### Changed
+
+- **The dock's card groups are four rather than two.** `CARVE` appears for the
+  first time with Dig under it and `REGION` with Hills, Plateau and Coastline,
+  so every group `SCULPT_GROUPS` declares now holds something built. Nothing in
+  the panel changed for it beyond the shared section's heading, which reads
+  `REGION` over a region tool's rows and `BRUSH` over a brush's.
+- **A clip reaches a pass apart from the region's own weight.** `applySculpt`
+  multiplied the selection into the weight and handed the product on, which is
+  right for every tool whose subject is the ground inside its region. It is
+  exactly wrong for Coastline: read off the product, ground a lasso cut away
+  weighs nothing and is flooded, so the clip would say "flood here" where it
+  means "leave this alone". The two now arrive apart and that pass reads them
+  apart - gating on the selection and dividing it back out of the product, so
+  the region's own weight is what the land is read from across the whole of a
+  selection rather than only at its hard edge. A lasso declares no feather, so
+  it takes the sampling's: a selection drawn inside the land carries a band
+  where its weight is neither nothing nor the whole of it, and read off the
+  product that band came back part land and part sea - land at 200 cut to
+  149.90 and flooded where the sea stood over it. Every other pass reads the
+  product, which is why it is still the product that is multiplied.
+- **A region is redrawn when a row that is its shape is stepped.**
+  `reshapeSculpt` answered only for a stroke, and now answers for a region too:
+  the figure the drag made is kept and the band and the profile are written
+  again from the rows as they stand, so stepping a pit's depth or its slope
+  redraws the wall rather than leaving a deeper floor inside the old one. The
+  shape row is not read there - a box that turned into an ellipse with no drag
+  is a figure moving behind the pilot's back - so choosing another shape draws
+  the next region with it. `sculptConfig` carries the tool beside the figures
+  for it, three of the group's measures being the tool's rather than a row's.
+- **No brush rings are drawn under the pointer for a region tool.** Its reach
+  is the region the drag spans and the shape being dragged is the feedback;
+  drawing the rings there read a radius off a panel that has no radius row,
+  which `sculptRings` answers as one sample of the ground - an 80 unit circle
+  under the pointer, on a canvas where one screen pixel is 27 units.
+
+Held in Node by 2,896 tests, 35 of them new: the region's own rows and which
+gesture each belongs to; the band read as the `EDGE` row or as the figure a
+tool measures itself, at both ends; a drag coming to each of the four shapes,
+and refusing a slip of the pointer; a region redrawn from its rows with the
+figure the drag made kept; Dig cutting a flat floor at its depth with a wall at
+the angle asked for, never filling a gully, inverting into a mound, and filling
+to a line held at its own rim and never written over a mound; Hills drawn from
+its two ranges, repeatable on its seed, added to a slope and never lowering a
+vertex of it; Plateau's two slopes end to end, raising and never cutting;
+Dunes' crests square to its wind, holding their height along their own length
+and sitting on the ground rather than cutting into it; Coastline keeping its
+region, flooding what is beyond it and laying a beach between, with a live
+selection bounding where it acts rather than reducing the land it keeps -
+feathered as a lasso draws one as well as written hard-edged, which is the
+reading that holds across a selection rather than only at its edge; a
+region picked by Select reading its band back live and its shape not at all;
+a region written to a file and read back as the region it was, moving the
+ground vertex for vertex as it did before; and neither door laying anything for
+a tool that is not built yet - in `test/sculpt.test.js`; with the
+five marks and the drawn list in `test/build-art.test.js`, the changed control
+labels and the row the region's square took for itself in
+`test/controls-help.test.js`, and the press routing, the rings and
+the brackets pinned in `test/page.test.js`. A mutation run of 53 mutants caught 52
+(`.claude/mutate-73-0.log`), and the one it missed - an unbuilt tool let
+through the region door - was caught and named on a re-run of it and of the
+stroke door's own copy of the same guard, once the test for both was written.
+One mutant was dropped as saying nothing about this release: it took the
+feather reading out of `js/environment/footprints.js`, which breaks every
+feathered region in the project and dies to six long-standing tests in
+`test/footprints.test.js` before it reaches anything of the gesture's. The
+first pass is kept as `.claude/mutate-73-0-first.log`: it caught 38 of 43, the
+five it missed being what `sculptHills`, the two ground-level tests, the
+half-strength mound and the removed door guard were written for. The feathered
+selection was settled the same way, by putting the product back as the land's
+weight: the new test alone failed, at 149.90 against 200.00.
+
+Settled in Chromium in one check of 43 readings
+(`.claude/ui-ux-verify-73-0.log`): the flyout offering thirteen tools with
+every mark drawing on the palette's own white tile; the dock's four card groups
+where there were two; Dig's panel headed `REGION` over `SHAPE`, `STRENGTH`,
+`FALLOFF`, `DEPTH`, `SLOPE`, `WATER` and a water depth drawn disabled until the
+switch is thrown, with no `RADIUS`, `SPACING` or `EDGE` on it at all, and
+Hills' carrying `EDGE` live beside its two spans and its seed; a drag with Dig
+laying one placement, an ellipse carrying a 400 unit wall, cutting the ground
+under it from 1.6 to -398.4 and leaving the ground outside it at 2.0 to the
+hundredth; `Ctrl` at the press raising 3.0 to 377.0 instead; a pit 600 deep
+with its switch on drawing water on one tile; Hills taking 1.6 to 98.3,
+Plateau 1.2 to 501.2 and Dunes 3.3 to 197.5; and Coastline over a plateau
+leaving its island at 401.6 above a sea at 60 while the ground beyond its beach
+fell to -240.0. The screenshots are in `.claude/ui-shots/verify-73-0/`: the
+island reads as land with a sand shore in open water, the dune field as sand
+ridges square to a 090 wind, and the flooded pit as water rather than as ground
+the colour of water.
 
 ## [1.0.0-alpha.1.72.2] - 2026-12-23
 
@@ -6893,61 +7098,3 @@ ship here.
   redrawn tile records its water again. Each was verified by mutation - settling
   after the draw, settling one neighbour at a time, and dropping the water -
   with the suite failing on all three.
-
-## [1.0.0-alpha.1.29.3] - 2026-10-24
-
-`1.0.0-alpha.1.29.2` read the sense of the branch off the span in front of the
-`isMenuControlKey(e.code)` token, which closed the inversion spelled `!` and
-left the one spelled `=== false` open. It also required that span to be empty
-rather than blank, so a reformat that changes no behaviour failed, and failed
-by reporting a defect in the condition.
-
-### Fixed
-
-- **The sense of the branch is now read behind the token as well as in front of
-  it.** `opens()` slices from the `if (` up to the token and `between()` slices
-  from the end of the token onward, so the only inversion either could see was
-  one written in front of it. Measured by mutation: rewriting the settings
-  branch at `js/main.js:1093` to
-  `if (isMenuControlKey(e.code) === false) cancelTypedSetting(this.settings);`
-  and the editor branch at `js/main.js:1387` to
-  `if (isMenuControlKey(e.code) === false && cancelTypedEditorValue(this.editor)) {`
-  left all 1397 tests passing - `opens()` read `''` for both, and `GOVERNED`
-  found no `;` or `}` in ` === false) `. Either build is the
-  `1.0.0-alpha.1.28.0` defect reached by a different spelling: a step key moves
-  the value out from under a live figure *and* a press the panel ignores throws
-  that figure away. A new `rest()` balances parentheses from inside the opening
-  one to find the `)` that closes the condition, and the span it returns -
-  `''` for `onSettingsKey`, ` && cancelTypedEditorValue(this.editor)` for
-  `onEditorKey` - is read against a new `COMPARED` for anything comparing the
-  call's result. `COMPARED` is anchored at the start of that span, because a
-  comparison of the call is written against its closing parenthesis and can be
-  written nowhere else: one held off by a parenthesis of its own,
-  `if ((isMenuControlKey(e.code)) === false)`, leaves `(` in front of the token
-  and `opens()` rejects it there. Unanchored it would read any comparison
-  anywhere in the condition, which the rest of a condition is entitled to hold -
-  `if (isMenuControlKey(e.code) && this.settings.typing?.id != null)` guards the
-  giving up on a figure already in hand, which `cancelTypedSetting` checks for
-  itself, so it answers the same keys. Both `=== false` builds now fail naming
-  the handler and quoting the condition, and both `!` builds still fail through
-  `opens()`. `GOVERNED` and `opens()` are otherwise untouched; this is a third
-  reading beside them, since sense at one end of the token says nothing about
-  sense at the other.
-- **A reformat of the condition no longer fails, and no longer names a defect
-  that is not there.** `assert.strictEqual(sense, '')` required the span in
-  front of the token to be empty, so
-  `if (  isMenuControlKey(e.code)) cancelTypedSetting(this.settings);` - two
-  spaces, identical behaviour - failed with *onSettingsKey opens the branch
-  `if (  isMenuControlKey(e.code)` and so gives up on a figure for the keys the
-  panel does nothing with*, pointing a later reader at the condition rather
-  than at the whitespace. The comparison is now against `sense.trim()`, so
-  blank passes and a `!` still fails. `if(` with no space was the same class
-  and failed more wildly: `lastIndexOf('if (', at)` missed the opening
-  altogether and anchored on an earlier `if (` in the handler, quoting most of
-  a statement the branch has nothing to do with. The opening is now matched as
-  `/if\s*\(/g`, taking the last one before the token, so both spellings read as
-  the blank span they are.
-
-Nothing in `js/` changed. Both panels answered their branches correctly before
-this release and answer them correctly after it; what changed is which
-rewrites of those branches the suite rejects. The suite is green at 1397.

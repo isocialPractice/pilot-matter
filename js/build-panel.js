@@ -52,9 +52,9 @@ import { modeIs } from './mode-types.js';
 import { defaultEnvironmentName, ENVIRONMENT_NAME_LIMIT } from './environment-file.js';
 import { isErase, ERASE_RANGES } from './environment/erase.js';
 import {
-    SCULPT_BRUSH, FLATTEN_TOOL, isSculpt, sculptTool, sculptRanges, sculptGesture
+    SCULPT_BRUSH, FLATTEN_TOOL, isSculpt, sculptTool, sculptRanges, sculptGesture, sculptEdgeShown
 } from './environment/sculpt.js';
-import { SCULPT_HEADING, sculptGroupCards, sculptPanelRows, sculptToolName, levelPickAction } from './sculpt.js';
+import { SCULPT_HEADING, sculptGroupCards, sculptPanelRows, sculptRowsHeading, sculptToolName, levelPickAction } from './sculpt.js';
 
 /** The palette's lasso tile, whose panel is its own ten tools rather than an element's ranges. */
 const LASSO_TOOL = 'lasso';
@@ -772,6 +772,27 @@ export function panelRanges(placement) {
 }
 
 /**
+ * The context a committed placement's own rows are gated against: whatever the
+ * dock was handed, and for a sculpt placement whether its tool reads the `EDGE`
+ * row.
+ *
+ * A sculpt region reaches the dock two ways once it is committed - the draft
+ * path, and Select's own pick section - and `sculptContent` is neither of them,
+ * so the one thing that path puts into the context and these two need is put
+ * here instead. Its band is live on a region picked a week later because
+ * stepping it **redraws the region**, which is the whole reason the figure is
+ * written onto the footprint.
+ *
+ * The gesture is deliberately **not** carried over. `SHAPE` is read by the next
+ * drag and never by `reshapeSculpt`, so with Sculpt not live it means nothing,
+ * and a live row that writes a value nothing reads is worse than a dead one.
+ */
+export function placementContext(placement, context = {}) {
+    if (!isSculpt(placement)) return context;
+    return { ...context, edge: sculptEdgeShown(placement.tool) };
+}
+
+/**
  * The ranges several placements share: every range declared under the same
  * name, with the same declaration, by every one of them - in the order the
  * first of them declares them.
@@ -1002,7 +1023,7 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
             heading: toolForElement(draft.type)?.heading ?? `BUILD ${label(draft.type)}`,
             ranges,
             holder: held,
-            rows: panelRows(ranges, held, context),
+            rows: panelRows(ranges, held, placementContext(draft, context)),
             nudges: [],
             actions: [DOCK_ACCEPT, DOCK_CANCEL],
             sections: []
@@ -1055,7 +1076,8 @@ function panelContent(state, { camera = null, fov, holder = null, context = {}, 
         const pick  = holder ?? draftHolderFor(draft);
         if (pick != null) {
             content.sections.push(dockSection(
-                PICK_SECTION, DOCK_DRAFT, `SELECTED ${placementName(draft)}`, panelRanges(draft), pick, context
+                PICK_SECTION, DOCK_DRAFT, `SELECTED ${placementName(draft)}`, panelRanges(draft), pick,
+                placementContext(draft, context)
             ));
             // The accept and the cancel alone, because a pick's answers are
             // its edit's: the draft standing on the placement is committed or
@@ -1277,11 +1299,16 @@ function extrudeContent(state, holder, context, size) {
  * of the panel for a pilot who has settled on a tool.
  *
  * The rows under them are in two sections and both are generated from declared
- * ranges, as every panel's are - `BRUSH` for the four every tool shares, and
- * the tool's own under its name, left out for a tool that declares none. The
- * gesture is put into the context so a row can be gated on it: the brush's
- * `SPACING` means nothing to a tool drawn by a click or a region, so it is
- * drawn there and not live rather than left off.
+ * ranges, as every panel's are - the rows the live tool's gesture shares with
+ * every other tool of that gesture, headed `BRUSH` or `REGION` for which it is,
+ * and the tool's own under its name, left out for a tool that declares none.
+ *
+ * The gesture goes into the context so a row can be gated on it, and so does
+ * whether the live tool measures the band at its region's edge itself: a pit's
+ * wall is its depth over the tangent of its slope, so Dig's `EDGE` would be a
+ * second row naming a band its own two rows have already settled. Both are
+ * read by `sculptRanges` as well, which is what leaves such a row off the panel
+ * rather than drawing it disabled - see the note on the brush's `SPACING`.
  *
  * It is there from the moment the tile is chosen, as the other stroke tools'
  * panels are, because the brush is how the stroke is drawn: the radius is set
@@ -1296,7 +1323,7 @@ function sculptContent(state, holder, context) {
     const open = buildSculptSection(state);
     const ranges = sculptRanges(chosen);
     const { brush, own } = sculptPanelRows(chosen);
-    const ctx = { ...context, gesture: sculptGesture(chosen) };
+    const ctx = { ...context, gesture: sculptGesture(chosen), edge: sculptEdgeShown(chosen) };
 
     const sections = sculptGroupCards(chosen).map(group => ({
         id: sculptSection(group.id), kind: DOCK_SCULPT, group: group.id, heading: group.heading,
@@ -1304,7 +1331,7 @@ function sculptContent(state, holder, context) {
         shapes: group.id === open ? [{ row: group.id, tools: group.tools.map(tool => ({ ...tool })) }] : []
     }));
 
-    sections.push(dockSection(SCULPT_BRUSH_SECTION, DOCK_SCULPT, 'BRUSH', brush, held, ctx));
+    sections.push(dockSection(SCULPT_BRUSH_SECTION, DOCK_SCULPT, sculptRowsHeading(chosen), brush, held, ctx));
     if (Object.keys(own).length > 0) {
         const section = dockSection(SCULPT_TOOL_SECTION, DOCK_SCULPT, sculptToolName(chosen).toUpperCase(), own, held, ctx);
         // Flatten's level taken off the ground, offered whichever row its level

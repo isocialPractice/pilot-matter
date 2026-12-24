@@ -181,8 +181,13 @@ export const BUILD_HELP_ROWS = Object.freeze([
         { id: 'sculpt',          label: 'Sculpt the Ground',        drag: SCULPT_TOOL },
         { id: 'sculpt-invert',   label: 'Sculpt the Other Way',     drag: SCULPT_TOOL, held: 'Ctrl' },
         { id: 'sculpt-smooth',   label: 'Smooth the Ground',        drag: SCULPT_TOOL, held: 'Shift' },
-        { id: 'sculpt-radius',   label: 'Resize the Brush',         keys: [[BRUSH_KEY_SMALLER], [BRUSH_KEY_LARGER]] },
-        { id: 'sculpt-strength', label: 'Step the Brush Strength',  combos: BRUSH_STRENGTH_COMBOS },
+        // The square is `then` rather than `held`, as the lasso's is: a `shift`
+        // held from the press is latched there by `squareInDrag` and keeps
+        // nothing square, so only a press once the drag is under way squares a
+        // region's box.
+        { id: 'sculpt-square',   label: 'Keep a Region Square',     drag: SCULPT_TOOL, then: 'Shift' },
+        { id: 'sculpt-radius',   label: 'Resize the Brush, or a Region\'s Edge', keys: [[BRUSH_KEY_SMALLER], [BRUSH_KEY_LARGER]] },
+        { id: 'sculpt-strength', label: 'Step the Strength',        combos: BRUSH_STRENGTH_COMBOS },
         { id: 'sculpt-group',    label: 'Show the Sculpt Tools', tileHold: SCULPT_TOOL }
     ] : []),
     // Reaching a tool without pointing at its tile: the hold that borrows

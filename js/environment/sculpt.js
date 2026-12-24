@@ -2,13 +2,26 @@
  * Sculpt - a stroke that moves the ground under it rather than laying
  * something on it.
  *
- * Sculpt is not an element. It writes no colour and lays no cover: a sculpt
- * placement is a tool, the path or region its gesture drew, the brush it was
- * drawn with and the tool's own configuration, and what it does is add to or
- * take from `field.height` wherever its region reaches. So it is applied after
- * every element has drawn the ground and before anything stands on that ground
- * - see `buildEnvironment` - which is what makes a building stand on the
- * sculpted ground rather than on the ground as it was before the stroke.
+ * Sculpt is not an element. A sculpt placement is a tool, the path or region
+ * its gesture drew, the brush it was drawn with and the tool's own
+ * configuration, and what it does is add to or take from `field.height`
+ * wherever its region reaches. So it is applied after every element has drawn
+ * the ground and before anything stands on that ground - see
+ * `buildEnvironment` - which is what makes a building stand on the sculpted
+ * ground rather than on the ground as it was before the stroke.
+ *
+ * **Every brush tool writes height and nothing else.** A landform tool writes
+ * the surface the landform is made of as well, and only the surface its own
+ * item names: Dig fills its pit with water, Dunes lays sand as it draws, and
+ * Coastline lays a beach and floods what it cut away. That is three tools
+ * writing `field.color` and the field's water line, and it is the item's words
+ * rather than a liberty taken - a pit filled with water is one act, and asking
+ * for the water to be drawn afterwards is asking for the same region to be
+ * drawn twice. The colours are the palette's own, read off the `sand` and
+ * `water` elements rather than declared again here, so a beach and a stroke of
+ * sand beside it are the same sand. Nothing in the group lays a *cover*: there
+ * is no density, no band and no second placement, and a tool that wanted one
+ * would be a cover tool.
  *
  * **Every stroke is a placement.** The cover tool, Free Paint and Erase gather
  * their strokes into one batch, because a second pass over the same ground lays
@@ -22,8 +35,13 @@
  * what a stroke does to the ground can be unit tested in Node.
  */
 
-import { scalar, choice, resolveConfig, fieldX, fieldZ, sampleHeight, wrapOffset, DEFAULT_SIZE, DEFAULT_SEGMENTS } from './elements.js';
-import { footprintSampler, isFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
+import {
+    scalar, span, choice, toggle, blend, mixColor, waterRecord, getElement,
+    resolveConfig, fieldX, fieldZ, sampleHeight, wrapOffset, DEFAULT_SIZE, DEFAULT_SEGMENTS
+} from './elements.js';
+import { footprintSampler, footprintBounds, footprintReach, isFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
+import { shapeFootprint } from '../shapes.js';
+import { bearingToDirection } from '../units.js';
 import { fbm } from '../terrain-math.js';
 
 /** The type a sculpt stroke is placed as. Not in the registry, and never applied as an element. */
@@ -81,7 +99,9 @@ export const SCULPT_FULL_SHARE = 1 - FEATHER_SHARE;
  *   strength, so the stroke it lays is a stroke that does nothing. The falloff
  *   band carries no such floor - it is a share of the radius rather than a
  *   width in cells, for the reason `sculptRings` gives - while `spacing` is
- *   floored at the sampling as the radius is, by `sculptSpacing`.
+ *   floored at the sampling as the radius is, by `sculptSpacing`. It is gated
+ *   on the gesture as `spacing` is: a region tool's reach is the region the
+ *   drag spanned, and there is nothing for a radius to say about it.
  * - `strength` is how much of the tool's own figure a pass applies, from
  *   nothing to the whole of it. A pen's pressure scales it at the press, where
  *   the pointer reports one.
@@ -91,12 +111,21 @@ export const SCULPT_FULL_SHARE = 1 - FEATHER_SHARE;
  *   consecutive stamps just overlap, and below it the path is followed more
  *   closely. It is not allowed above 1, where the stamps would separate and the
  *   stroke would be a row of dabs rather than the swathe its region describes.
- *   It is gated on the gesture: a tool drawn by a click, a line, a region or a
- *   pick has no path to space readings along, so the row is drawn there and
- *   not live, keeping whatever it held for the next brush tool.
+ *
+ * `radius` and `spacing` are the brush's alone, and a region tool's panel does
+ * not carry them: `sculptRanges` answers the gesture's own rows. Both still
+ * declare the gate that says so, which is what a reader of either row needs,
+ * and it is the second guard on a tool whose gesture changes.
+ *
+ * Until the region gesture was built the gate was the whole of it and the rows
+ * were drawn disabled, which nothing could observe, because every built tool
+ * was a brush. Drawn disabled they cost a region panel two of its rows and
+ * every sculpt placement two figures in its file that nothing reads - and the
+ * dock has 136px of scrolling room at 320 x 560, where two rows is most of
+ * what a tool's own figures have.
  */
 export const SCULPT_BRUSH = Object.freeze({
-    radius:   Object.freeze(scalar(GROUND_STEP, 4000, 400, { slider: true })),
+    radius:   Object.freeze(scalar(GROUND_STEP, 4000, 400, { slider: true, when: { 'ctx.gesture': 'brush' } })),
     strength: Object.freeze(scalar(0, 1, 0.5, { percent: true })),
     falloff:  Object.freeze(choice(SCULPT_FALLOFFS, 'smooth')),
     spacing:  Object.freeze(scalar(0.05, 1, 0.25, { percent: true, when: { 'ctx.gesture': 'brush' } }))
@@ -104,6 +133,69 @@ export const SCULPT_BRUSH = Object.freeze({
 
 /** The rows of the brush, in the order the panel draws them. */
 export const SCULPT_BRUSH_ROWS = Object.freeze(Object.keys(SCULPT_BRUSH));
+
+/**
+ * The shapes a region gesture is drawn with: a drag that spans a box, filled
+ * with one of the shape vocabulary's own figures - see `js/shapes.js`, which
+ * the lasso and Extrude draw from as well.
+ *
+ * **Four rather than ten, and the four are the drag shapes that declare no
+ * fields of their own.** A star's points and a rounded box's corners are
+ * fields, and a mode that offers them has to carry their rows: the lasso puts
+ * them on a panel whose whole subject is the shape, and Extrude does the same.
+ * A sculpt panel's subject is the tool - a pit's depth, a dune's heading - and
+ * a second set of shape rows under them would push the tool's own figures off
+ * a dock that has 136px of scrolling room at 320 x 560 as it is.
+ *
+ * Nothing is lost by it, because the lasso draws any of the ten and the sculpt
+ * tile minds a selection: a star-shaped pit is a star lasso and a dig inside
+ * it, which is one press more than a star on this row would have been and
+ * reaches the other six shapes as well.
+ *
+ * The order is the order the row offers them, which is the order a landform
+ * wants them in rather than the vocabulary's: a dug pit, an island and a field
+ * of hills are round far more often than they are square.
+ */
+export const SCULPT_REGION_SHAPES = Object.freeze(['ellipse', 'rectangle', 'free', 'triangle']);
+
+/**
+ * The rows a region tool is drawn with, which stand where the brush's radius
+ * and spacing stand on a brush tool's panel.
+ *
+ * - `shape` is which of the four the drag fills the box it spans with.
+ * - `edge` is how far in from the region's boundary the ground eases from what
+ *   the tool made of it to the ground around it, in world units. It is the
+ *   region's own feather, written onto the footprint rather than carried
+ *   beside it, so stepping it redraws the region - the rule every figure that
+ *   is the region's own shape keeps, see `reshapeSculpt`.
+ *
+ * The two gates differ, and the difference is which panel each row means
+ * something on.
+ *
+ * `shape` asks about the gesture, which is true only where there is a next
+ * drag to draw: it is read by that drag and never by `reshapeSculpt`, since a
+ * box that turned into an ellipse with no drag is a figure moving behind the
+ * pilot's back. So on a region picked by Select, with Sculpt not live, the row
+ * is drawn and not live, which is what it is.
+ *
+ * `edge` asks about the band alone, because stepping it **redraws the region**
+ * - that is the whole reason it is written onto the footprint - so it means as
+ * much on a region picked a week later as on the one in hand. What it asks is
+ * whether the tool reads the row at all: three of the five measure the band
+ * themselves, a pit's wall being its depth over the tangent of its slope, a
+ * plateau's its wall and its scree together, and a coastline's the beach it
+ * was asked for. A tool that says how wide its own band is has no use for a
+ * row saying it again, and two rows naming one band is two rows that disagree.
+ * See `sculptRegionEdge`, where the two are read as one, and
+ * `sculptEdgeShown`, which is what a panel puts into the context.
+ */
+export const SCULPT_REGION = Object.freeze({
+    shape: Object.freeze(choice(SCULPT_REGION_SHAPES, 'ellipse', { when: { 'ctx.gesture': 'region' } })),
+    edge:  Object.freeze(scalar(0, 4000, 400, { slider: true, when: { 'ctx.edge': true } }))
+});
+
+/** The rows of a region, in the order the panel draws them. */
+export const SCULPT_REGION_ROWS = Object.freeze(Object.keys(SCULPT_REGION));
 
 /**
  * The groups the tools are sorted into on the dock, in the order the panel
@@ -124,6 +216,13 @@ export const SCULPT_GROUPS = Object.freeze([
  * called.
  */
 export const SCULPT_GESTURES = Object.freeze(['brush', 'path', 'region', 'click', 'line', 'pick']);
+
+/**
+ * The second gesture to be built, by name: a drag that spans a region. Named
+ * here so the wiring that routes a press by it - `main.js` and `build-mode.js`
+ * - reads the word from the list rather than writing the string again.
+ */
+export const SCULPT_REGION_GESTURE = 'region';
 
 /**
  * Where Flatten takes the one height it levels to: the ground under the
@@ -213,7 +312,29 @@ export const SCULPT_TOOLS = Object.freeze([
     // carried ground is blended in at already say all of that. A figure for how
     // far the drag persists would be a second spelling of the path's length.
     { id: 'smudge',    label: 'SMUDGE',          group: 'shape',   gesture: 'brush'  },
-    { id: 'dig',       label: 'DIG',             group: 'carve',   gesture: 'region' },
+    {
+        id: 'dig', label: 'DIG', group: 'carve', gesture: 'region',
+        ranges: Object.freeze({
+            // How far the pit's floor stands below the ground it was cut into,
+            // in world units. Raise and lower's own bounds, as every figure in
+            // the group that is a distance the ground moves vertically takes
+            // them.
+            depth: Object.freeze(scalar(10, 2000, 300, { slider: true })),
+            // The wall's angle, in degrees. Thermal erosion's `repose` is the
+            // other angle in the group and reads the same way, and the bounds
+            // are wider at both ends because a wall is cut rather than rested:
+            // a shallow basin runs out at 5, and 85 is the sheerest a ground
+            // sampled every 80 units can be asked for before the wall is one
+            // step wide whatever the figure says.
+            slope: Object.freeze(scalar(5, 85, 45, { slider: true })),
+            // Whether the pit is left dry or filled, and how deep the water
+            // stands above its floor. Off by default: a quarry is the plainer
+            // reading of a dug pit, and the row below it is what makes it a
+            // lake.
+            water: Object.freeze(toggle(false)),
+            waterDepth: Object.freeze(scalar(0, 2000, 100, { slider: true, when: { water: true } }))
+        })
+    },
     { id: 'canyon',    label: 'CANYON',          group: 'carve',   gesture: 'path'   },
     { id: 'ridge',     label: 'RIDGE',           group: 'carve',   gesture: 'path'   },
     { id: 'cliff',     label: 'CLIFF',           group: 'carve',   gesture: 'line'   },
@@ -258,10 +379,78 @@ export const SCULPT_TOOLS = Object.freeze([
         })
     },
     { id: 'hydraulic', label: 'HYDRAULIC EROSION', group: 'weather', gesture: 'region' },
-    { id: 'dunes',     label: 'DUNES',           group: 'weather', gesture: 'region' },
-    { id: 'hills',     label: 'HILLS',           group: 'region',  gesture: 'region' },
-    { id: 'plateau',   label: 'PLATEAU',         group: 'region',  gesture: 'region' },
-    { id: 'coastline', label: 'COASTLINE',       group: 'region',  gesture: 'region' },
+    {
+        id: 'dunes', label: 'DUNES', group: 'weather', gesture: 'region',
+        ranges: Object.freeze({
+            // The wind the ridges lie across, as a compass heading in degrees:
+            // the dunes run square to it, which is what a transverse dune
+            // field is. Whole degrees, as every heading in the project is.
+            heading: Object.freeze({ ...scalar(0, 359, 90), step: 1 }),
+            // How far apart two crests stand, in world units. Floored at two
+            // samples of the ground, under which a crest and the trough beside
+            // it fall between the same pair of vertices and the field draws a
+            // flat sheet whatever the height says.
+            apart: Object.freeze(scalar(GROUND_STEP * 2, 4000, 600, { slider: true })),
+            // How tall a crest stands over its trough. Noise's own bounds - the
+            // other figure in the group that is a height laid over the ground
+            // rather than a height the ground is moved to.
+            height: Object.freeze(scalar(1, 600, 80, { slider: true })),
+            // How far the ridges wander off the heading: straight at nothing,
+            // and at the whole of it a crest wanders by half the spacing, which
+            // is as far as it can go before it runs into the crest beside it.
+            wander: Object.freeze(scalar(0, 1, 0.4, { percent: true })),
+            // Which wandering. The same seed over the same ground is the same
+            // field, which is what lets a stroke be read out of a file and
+            // drawn again exactly as it was.
+            seed: Object.freeze({ ...scalar(0, 9999, 1), step: 1 })
+        })
+    },
+    {
+        id: 'hills', label: 'HILLS', group: 'region', gesture: 'region',
+        ranges: Object.freeze({
+            // How many hills stand in the region. More than Mountain's one
+            // peak by a long way, which is what the tool is for; 60 in a
+            // region is a downland rather than a range.
+            count: Object.freeze({ ...scalar(1, 60, 12), step: 1 }),
+            // Their heights and their widths, each as a range the hills are
+            // drawn from rather than as one figure, so a field of them is
+            // varied without a second stroke. Lower and rounder than a
+            // mountain: the heights open an eighth of Raise and lower's reach
+            // and the widths at several samples of the ground across.
+            height: Object.freeze(span(10, 2000, 60, 240, { slider: true })),
+            width: Object.freeze(span(GROUND_STEP * 2, 4000, 400, 1200, { slider: true })),
+            seed: Object.freeze({ ...scalar(0, 9999, 1), step: 1 })
+        })
+    },
+    {
+        id: 'plateau', label: 'PLATEAU', group: 'region', gesture: 'region',
+        ranges: Object.freeze({
+            // How far the flat top stands above the ground it rises from.
+            height: Object.freeze(scalar(10, 2000, 400, { slider: true })),
+            // The wall's angle and the scree's, in degrees, and how much of
+            // the rise the scree at the wall's foot carries. A mesa is a steep
+            // wall with a quarter of the rise in its talus, which is what the
+            // three open at.
+            wall: Object.freeze(scalar(20, 85, 70, { slider: true })),
+            scree: Object.freeze(scalar(5, 45, 20, { slider: true })),
+            apron: Object.freeze(scalar(0, 1, 0.25, { percent: true }))
+        })
+    },
+    {
+        id: 'coastline', label: 'COASTLINE', group: 'region', gesture: 'region',
+        ranges: Object.freeze({
+            // The level the water rests at, in world units. The sea's own
+            // range, so a coastline cut at the world's sea level is typed with
+            // the figure the world conditions carry.
+            sea: Object.freeze(scalar(0, 600, 4, { slider: true })),
+            // How far below that level the ground beyond the beach falls, and
+            // how wide the beach between the land and the water is. The beach
+            // is the region's own band, so it is this tool's answer to `edge`
+            // rather than a figure beside it - see `sculptRegionEdge`.
+            depth: Object.freeze(scalar(0, 2000, 200, { slider: true })),
+            beach: Object.freeze(scalar(GROUND_STEP, 4000, 600, { slider: true }))
+        })
+    },
     { id: 'stamps',    label: 'STAMPS',          group: 'region',  gesture: 'click'  },
     { id: 'grade',     label: 'GRADE TO A ROAD', group: 'region',  gesture: 'pick'   },
     { id: 'copy',      label: 'COPY GROUND',     group: 'region',  gesture: 'region' }
@@ -305,7 +494,8 @@ export const FLATTEN_TOOL = 'flatten';
  * the dock never offer a card that does nothing.
  */
 export const BUILT_SCULPT_TOOLS = Object.freeze([
-    'raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'noise', 'thermal'
+    'raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'dig', 'noise', 'thermal',
+    'dunes', 'hills', 'plateau', 'coastline'
 ]);
 
 export const SCULPT_TOOL_IDS = Object.freeze(SCULPT_TOOLS.map(tool => tool.id));
@@ -331,13 +521,40 @@ export function sculptGesture(id) {
 }
 
 /**
- * The ranges a tool is configured through: the brush, then whatever the tool
- * declares of its own. Empty for a name that is no tool, so a panel pointed at
- * one draws nothing rather than drawing the brush alone.
+ * The ranges a tool is configured through: the rows its gesture is drawn with,
+ * then whatever the tool declares of its own. Empty for a name that is no tool,
+ * so a panel pointed at one draws nothing rather than drawing the brush alone.
+ *
+ * A brush tool takes the brush whole. A region tool takes the two rows a
+ * region is drawn with and the two the brush shares with it - the strength it
+ * is applied at and the curve its edge falls along - and leaves the radius and
+ * the spacing behind, which have nothing to say about a region. A tool whose
+ * gesture is declared and not built yet takes the brush, which is what it took
+ * before any of this: the question is not answerable until the gesture is
+ * written, and the brush is the one set of rows that is.
  */
 export function sculptRanges(id) {
     const tool = sculptTool(id);
-    return tool ? { ...SCULPT_BRUSH, ...tool.ranges } : {};
+    if (tool == null) return {};
+    return { ...(tool.gesture === SCULPT_REGION_GESTURE ? regionRanges(tool) : SCULPT_BRUSH), ...tool.ranges };
+}
+
+/**
+ * The common rows of a region tool, in the order its panel draws them: the
+ * shape the drag fills, the band at its edge where the tool measures none of
+ * its own, then the strength and the falloff the brush shares with it.
+ *
+ * The shape leads because it is what the gesture makes, as the radius leads
+ * the brush because it is what the brush covers; `edge` stands where the
+ * radius stands for the same reason, being the only other figure that is the
+ * region's own shape.
+ */
+function regionRanges(tool) {
+    const { strength, falloff } = SCULPT_BRUSH;
+    const { shape, edge } = SCULPT_REGION;
+    return sculptEdgeShown(tool.id)
+        ? { shape, edge, strength, falloff }
+        : { shape, strength, falloff };
 }
 
 /** True for a sculpt stroke. */
@@ -356,6 +573,10 @@ export function sculptConfig(placement) {
     const resolved = resolveConfig({ ranges: sculptRanges(placement?.tool) }, config);
     return {
         ...resolved,
+        // The tool the figures belong to, carried beside them because three of
+        // the group's measures are read from the tool rather than from a row -
+        // the band a region's own wall comes to, see `sculptRegionEdge`.
+        tool: placement?.tool ?? null,
         radius: Math.max(Number(resolved.radius) || GROUND_STEP, GROUND_STEP),
         invert: config.invert === true,
         smooth: config.smooth === true
@@ -427,6 +648,79 @@ export function sculptSpacing(config = {}) {
     return Math.max(step, GROUND_STEP);
 }
 
+// --- The region a drag spans ------------------------------------------------------
+
+/**
+ * True while the `EDGE` row means anything for a tool, which is a region tool
+ * that measures no band of its own.
+ *
+ * What the panel puts into the context the row is gated against, and what
+ * `regionRanges` leaves the row out of - the two readings of one answer, so a
+ * row that is not there is not also drawn somewhere disabled.
+ */
+export function sculptEdgeShown(id) {
+    return sculptGesture(id) === SCULPT_REGION_GESTURE && !(id in SCULPT_BANDS);
+}
+
+/**
+ * The band at a region's edge, in world units: the figure the tool measures
+ * from its own rows where it measures one, and the `EDGE` row where it does
+ * not.
+ *
+ * It is the footprint's feather, so everything that reads a region's weight
+ * reads this: the wall of a pit, the wall and the scree of a plateau, and the
+ * beach of a coastline are all **the band itself** rather than something drawn
+ * inside it. That is what lets one expression over the weight stand for a
+ * landform with a profile - see the passes - and it is why those three tools
+ * carry no `EDGE`.
+ *
+ * The region vocabulary holds a feather to half the region's own reach, so a
+ * band wider than that is clipped: a 45 degree wall 300 units deep wants 300
+ * units of run, and a pit 400 units across has 100 to give it. The wall is
+ * then as steep as the region allows rather than as steep as it was asked for,
+ * and nothing can be done about that from here - a region has no room that its
+ * drag did not give it. See `feather` in `js/environment/footprints.js`.
+ */
+export function sculptRegionEdge(id, config = {}) {
+    const band = SCULPT_BANDS[id];
+    if (band) return Math.max(band(config), 0);
+    const asked = Number(config.edge);
+    return Math.max(Number.isFinite(asked) ? asked : SCULPT_REGION.edge.default, 0);
+}
+
+/**
+ * The region a drag over the ground comes to: the shape on the tool's own row
+ * filled with the box the drag spanned, carrying the band at its edge and the
+ * curve that band falls along, so the region a tool reads is the region its
+ * two rows describe. Null for a drag that describes no region - a box a few
+ * pixels across, a traced ring of fewer than three points.
+ *
+ * `points` are the ground points the drag gave, `{ x, z }` each in the
+ * canvas's frame, which is the shape vocabulary's own reading of a gesture -
+ * the same `shapeFootprint` the lasso and Extrude draw their shapes with, so a
+ * dug ellipse and a selected ellipse are one kind of region described one way.
+ * `square` is `shift` pressed once the drag is under way, which keeps a box
+ * square and an ellipse round there as it does everywhere else in the builder.
+ */
+export function sculptRegion(id, points = [], config = {}, { square = false } = {}) {
+    if (sculptGesture(id) !== SCULPT_REGION_GESTURE) return null;
+
+    const chosen = SCULPT_REGION_SHAPES.includes(config.shape) ? config.shape : SCULPT_REGION.shape.default;
+    const region = shapeFootprint(chosen, points, {}, { square });
+    if (region == null) return null;
+    return {
+        ...region,
+        feather: sculptRegionEdge(id, config),
+        profile: SCULPT_FALLOFFS.includes(config.falloff) ? config.falloff : SCULPT_BRUSH.falloff.default
+    };
+}
+
+/** True for a footprint a region gesture drew, which is anything that is not a swathe. */
+function isRegionFootprint(footprint) {
+    const drawn = footprint?.kind === 'placed' ? footprint.of : footprint;
+    return isFootprint(drawn) && drawn.kind !== 'stroke';
+}
+
 /**
  * The stroke a drag over the ground comes to: its points as a swathe of the
  * brush's stamp, in the canvas's frame and to the whole unit, so the same drag
@@ -446,27 +740,53 @@ export function sculptStroke(points = [], config = {}) {
 }
 
 /**
- * The same stroke drawn again with a brush that has been stepped since: its
- * points kept, its stamp, feather and profile worked out from the
- * configuration now. Null for a placement carrying no stroke of its own.
+ * The same stroke or region drawn again with rows that have been stepped
+ * since. Null for a placement carrying neither.
  *
  * This is what lets a stroke picked by Select be sculpted again from its rows:
  * the radius and the falloff are the region's shape, so stepping either has to
  * rewrite the region rather than only the figure beside it.
  *
- * A stroke set down in a frame is drawn again inside that frame, so whatever
- * the gumball has done to it - moved, turned, stretched - survives the brush
- * being stepped. The points are the frame's own and do not move, and a swathe
+ * - **A stroke** keeps its points and works its stamp, feather and profile out
+ *   from the configuration now.
+ * - **A region** keeps the figure the drag made - where it stands, how wide,
+ *   how many sides - and works its feather and profile out the same way, so
+ *   stepping a pit's depth or its slope redraws the wall rather than leaving a
+ *   deeper floor inside the old one. The shape row is **not** read here: a
+ *   region already drawn is the figure it was drawn as, and reading the row
+ *   would turn a box into an ellipse without a drag, which is the one thing a
+ *   figure on the ground should not do behind the pilot's back. Choosing
+ *   another shape draws the next region with it.
+ *
+ * A footprint set down in a frame is drawn again inside that frame, so whatever
+ * the gumball has done to it - moved, turned, stretched - survives the rows
+ * being stepped. Its points are the frame's own and do not move, and a swathe
  * widened about them keeps the middle its square had, so the frame still
  * stands where the stroke stands.
  */
 export function reshapeSculpt(footprint, config = {}) {
     const points = sculptPoints(footprint);
-    if (points == null) return null;
+    if (points == null) return isRegionFootprint(footprint) ? reshapeRegion(footprint, config) : null;
 
     const stroke = sculptStroke(points, config);
     if (stroke == null) return null;
     return footprint?.kind === 'placed' ? { ...footprint, of: stroke } : stroke;
+}
+
+/**
+ * A drawn region's band and profile written again from the rows as they stand
+ * now, the figure itself untouched. The tool is read off the configuration's
+ * own `tool`, which is what `sculptConfig` puts there, since the band may be
+ * the tool's own measure rather than the `EDGE` row.
+ */
+function reshapeRegion(footprint, config) {
+    const drawn = footprint?.kind === 'placed' ? footprint.of : footprint;
+    const region = {
+        ...drawn,
+        feather: sculptRegionEdge(config.tool, config),
+        profile: SCULPT_FALLOFFS.includes(config.falloff) ? config.falloff : SCULPT_BRUSH.falloff.default
+    };
+    return footprint?.kind === 'placed' ? { ...footprint, of: region } : region;
 }
 
 /** The ground points a sculpt stroke was drawn over, or null for anything that is not one. */
@@ -576,6 +896,14 @@ export function flattenLevel(field, placement) {
  * drawn inside - is multiplied in, so a stroke clipped at a lasso's edge moves
  * the ground only where it was allowed to.
  *
+ * **The clip is handed to the pass as well as multiplied in**, and that is for
+ * the one tool whose subject is the ground its region does *not* reach:
+ * Coastline keeps what is inside it and takes everything else under the sea.
+ * Read off the product alone, the ground a lasso cut away would weigh nothing
+ * and be flooded - the clip would say "flood here" where it means "leave this
+ * alone" - so that pass reads the two apart. Every other pass reads the
+ * product, which is why it is still the product that is multiplied.
+ *
  * A stroke of a tool that is not built moves nothing **of its own**, which is
  * the same answer the palette gives a tile that does not work. The smoothing is
  * the exception, and it is the brush's rather than the tool's: `shift` smooths
@@ -602,18 +930,21 @@ export function applySculpt(field, placement, built = BUILT_SCULPT_TOOLS) {
     const clip   = isFootprint(placement.clip) ? footprintSampler(placement.clip, field.size) : null;
 
     const weights = new Float32Array(field.count);
+    const clips   = clip ? new Float32Array(field.count) : null;
     let moved = 0;
     for (let i = 0; i < field.count; i++) {
         const x = fieldX(field, i) - field.originX;
         const z = fieldZ(field, i) - field.originZ;
-        const weight = region(x, z) * (clip ? clip(x, z) : 1);
+        const allowed = clip ? clip(x, z) : 1;
+        const weight = region(x, z) * allowed;
+        if (clips) clips[i] = allowed;
         weights[i] = weight;
         if (weight > 0) moved++;
     }
     if (moved === 0) return 0;
 
     if (smoothing) smoothGround(field, weights, config.strength);
-    else SCULPT_PASSES[placement.tool]?.(field, weights, config, placement);
+    else SCULPT_PASSES[placement.tool]?.(field, weights, config, placement, clips);
 
     return moved;
 }
@@ -621,8 +952,10 @@ export function applySculpt(field, placement, built = BUILT_SCULPT_TOOLS) {
 /**
  * What each built tool does to the ground its region reaches, by its id: the
  * field, the region's weight at every vertex of it, the stroke's configuration
- * filled in, and the stroke itself for a tool that has to read something off
- * its shape.
+ * filled in, the stroke or the region itself for a tool that has to read
+ * something off its shape, and - for the one pass whose subject is the ground
+ * its region does **not** reach - any selection's own weight apart from the
+ * region's, per `applySculpt`.
  *
  * One line a tool, declared beside the arithmetic rather than branched on in
  * `applySculpt`, which is how a tool built later arrives: `SCULPT_TOOLS`
@@ -663,8 +996,29 @@ const SCULPT_PASSES = Object.freeze({
     terrace: terraceGround,
     pinch: pinchGround,
     smudge: smudgeGround,
+    dig: digGround,
     noise: noiseGround,
-    thermal: thermalGround
+    thermal: thermalGround,
+    dunes: dunesGround,
+    hills: hillsGround,
+    plateau: plateauGround,
+    coastline: coastGround
+});
+
+/**
+ * The region tools that measure the band at their own edge rather than reading
+ * the `EDGE` row, each answering it in world units from the configuration.
+ *
+ * One line a tool, beside the pass that reads the band, for the same reason
+ * `SCULPT_PASSES` is a table: a tool that measures its own band says so here
+ * and nothing branches on its name. `sculptEdgeShown` is this table read the
+ * other way round - a tool in it has no `EDGE` row - so the two can never
+ * disagree about which tools carry one.
+ */
+const SCULPT_BANDS = Object.freeze({
+    dig: config => config.depth / Math.tan(radians(config.slope)),
+    plateau: plateauBand,
+    coastline: config => config.beach
 });
 
 /**
@@ -1156,6 +1510,506 @@ function thermalGround(field, weights, config) {
 
         for (let i = 0; i < field.count; i++) {
             if (moved[i] !== 0) field.height[i] += moved[i];
+        }
+    }
+}
+
+// --- What a region does to the ground ---------------------------------------------
+
+/**
+ * The surfaces the three landform tools lay, read off the palette's own
+ * elements rather than declared again here.
+ *
+ * A beach is sand, and a flooded pit is water, so the colour each lays is the
+ * colour the `SAND` and `WATER` tiles lay: read off the element's declared
+ * gradient, which is the one place either colour is written down. A pair of
+ * gradients copied into this module would be two sands that drifted apart the
+ * first time one of them was tuned.
+ */
+const SAND_GRADIENT  = getElement('sand').ranges.color.default;
+const WATER_GRADIENT = getElement('water').ranges.color.default;
+
+/** Degrees as the angle in radians a tangent is taken of. */
+function radians(degrees) {
+    return degrees * Math.PI / 180;
+}
+
+/**
+ * A vertex's water line raised to `height`, or set to it where the vertex was
+ * dry - `raiseLine` in `js/environment/elements.js`, which drawn water keeps to
+ * itself.
+ *
+ * Raised rather than written, so a pit dug inside a lake does not lower the
+ * lake: a vertex already under water stays under the higher of the two lines,
+ * which is what every other thing that draws water onto a field does.
+ */
+function raiseWater(line, index, height) {
+    line[index] = Number.isFinite(line[index]) ? Math.max(line[index], height) : height;
+}
+
+/**
+ * The one height a region's landform is measured from on this field: the
+ * ground under the middle of the region, read before the region has moved any
+ * of it.
+ *
+ * A pit is a set depth below *something*, and a plateau a set height above
+ * *something*, and the only reading that gives either a flat floor or a flat
+ * top is one height for the whole region. The middle rather than the lowest or
+ * the mean, because the middle is where the pilot was pointing when the drag
+ * began, and it is the one reading that does not change when the band at the
+ * edge is stepped.
+ *
+ * Read from the field tile by tile, as `flattenLevel` is and for the reason
+ * that docstring gives: every tile of the endless world has different ground
+ * under the same canvas coordinate, so a level carried from the canvas would
+ * cut one tile to its own ground and the eight around it to ground they do not
+ * have. Wrapped onto the canvas for the same reason too - a region carried over
+ * a seam by the gumball has a middle past the edge, which the field has no
+ * ground for.
+ */
+function regionLevel(field, placement) {
+    const box = footprintBounds(placement?.footprint);
+    if (box == null) return 0;
+    const x = wrapOffset((box.minX + box.maxX) / 2, field.size);
+    const z = wrapOffset((box.minZ + box.maxZ) / 2, field.size);
+    return sampleHeight(field, x + field.originX, z + field.originZ);
+}
+
+/**
+ * How far in from a region's boundary its band actually runs, in world units:
+ * what the tool asked for, held to what the region vocabulary allows a feather
+ * to be.
+ *
+ * **The three tools whose band is their landform have to read the held figure
+ * rather than the asked one.** A pit 400 units across has 100 units of band to
+ * give, so a 45 degree wall 300 units deep is cut at whatever angle those 100
+ * units come to; a pass that read the 300 it asked for would place the floor
+ * three times as far in as the weight says it is, and the wall would arrive at
+ * the floor a third of the way down and sit flat from there. See
+ * `sculptRegionEdge`, which says the same thing about the figure, and `feather`
+ * in `js/environment/footprints.js`, which is the hold itself.
+ *
+ * A region set down in a frame is measured by the figure inside the frame,
+ * which is what the vocabulary feathers and then stretches with it.
+ */
+function regionBand(footprint, asked) {
+    const drawn = footprint?.kind === 'placed' ? footprint.of : footprint;
+    const reach = footprintReach(drawn);
+    const held = reach == null ? asked : Math.min(asked, reach * FEATHER_SHARE);
+    return held > 0 ? held : 0;
+}
+
+/**
+ * How far in from the boundary a vertex of weight `weight` stands, in world
+ * units, for a tool whose landform has a profile across its band.
+ *
+ * The weight read as a share of the band. Under the `linear` profile that is
+ * exactly the distance, so the angles a pit's wall and a plateau's scree were
+ * asked for are the angles they are cut at. Under the other three it is the
+ * distance eased - a `smooth` wall leaves the floor flat and arrives at the rim
+ * flat, with the asked angle through the middle of its run - which is what
+ * choosing a profile on a region tool means. A tool that wanted the true
+ * distance whatever the profile would have to invert the curve, and the four
+ * curves are not all invertible.
+ */
+function bandDepth(weight, band) {
+    return Math.min(Math.max(weight, 0), 1) * band;
+}
+
+/**
+ * One draw of a seeded sequence, between nothing and one: the seed and the
+ * draw's number hashed, so the hills a region holds are the same hills every
+ * time the stroke is read back out of a file and the same on every tile of the
+ * endless world.
+ *
+ * A hash of two numbers rather than a generator carried along, because the
+ * draws are taken per hill rather than per vertex and a pass that walked a
+ * generator would depend on the order it walked the hills in.
+ */
+function randomAt(seed, draw) {
+    let t = (Math.imul(seed, 2654435761) + Math.imul(draw, 40503)) >>> 0;
+    t = Math.imul(t ^ (t >>> 15), 2246822519) >>> 0;
+    t = Math.imul(t ^ (t >>> 13), 3266489917) >>> 0;
+    return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+}
+
+/** A figure drawn from a span, which is a pair the row holds in order. */
+function fromSpan(pair, draw) {
+    const low = Number(pair?.[0]) || 0;
+    const high = Number(pair?.[1]) || 0;
+    return low + (high - low) * draw;
+}
+
+/**
+ * The hills a configuration comes to across a square, each `{ x, z, radius,
+ * peak }` in the canvas's frame: one middle, one radius and one height drawn
+ * from the rows per hill, under the seed.
+ *
+ * Pure and exported, as `sculptStroke` and `sculptRegion` are, so what the
+ * placing comes to can be read without a field. Through the ground it moved the
+ * same question is asked past a clipping by the region, a clipping by any
+ * selection and a sampling every 80 units, and the answer cannot tell a field
+ * drawn from its range apart from a field all of one height.
+ *
+ * The strength and the sense are the pass's rather than the hill's - a peak
+ * here is the height the row drew, and `hillsGround` scales every hill by the
+ * one strength and turns them all the same way. `peak` carrying either would
+ * make this answer a question about the stroke rather than about the hills.
+ *
+ * Nothing for a square with no room in it, which is a region narrower than
+ * twice its own band.
+ */
+export function sculptHills(config = {}, box = null) {
+    if (box == null || !(box.maxX > box.minX) || !(box.maxZ > box.minZ)) return [];
+
+    // Floored at 1 by the row, and rounded here because a count has to be whole
+    // and `step: 1` is what the panel steps by - see the rule above
+    // `SCULPT_PASSES`.
+    const count = Math.round(config.count);
+    const seed = config.seed;
+
+    const hills = [];
+    for (let n = 0; n < count; n++) {
+        const radius = fromSpan(config.width, randomAt(seed, n * 4 + 2)) / 2;
+        if (!(radius > 0)) continue;
+        hills.push(Object.freeze({
+            x: box.minX + (box.maxX - box.minX) * randomAt(seed, n * 4),
+            z: box.minZ + (box.maxZ - box.minZ) * randomAt(seed, n * 4 + 1),
+            radius,
+            peak: fromSpan(config.height, randomAt(seed, n * 4 + 3))
+        }));
+    }
+    return hills;
+}
+
+/**
+ * Dig: a region cut into a pit with a flat floor a set depth below the ground
+ * it was dug out of and walls at a set angle, filled with water where the
+ * switch asks for it.
+ *
+ * The wall **is** the region's band, which is why Dig carries no `EDGE` row:
+ * the band is the depth over the tangent of the slope, so the two rows settle
+ * the wall between them and there is nothing left for a third to say. A vertex
+ * is read at the distance in from the boundary its weight says it stands - see
+ * `bandDepth` - and the floor under it is that distance times the tangent,
+ * never deeper than the depth asked for, so the wall meets the floor where the
+ * band ends and the floor is flat from there inward.
+ *
+ * **It cuts and never fills.** A vertex already lower than the floor under it
+ * is left where it is, which is what keeps a pit dug across a gully from
+ * filling the gully in: a pit is what is taken away, and the ground that was
+ * already below the floor is ground that was already taken.
+ *
+ * `invert` turns the pit into a mound of exactly the same profile - the floor
+ * becomes a flat top the same distance above the ground, and the wall rises to
+ * it at the same angle - which is Dig read backwards and the quickest way to a
+ * flat-topped spoil heap beside the hole. **Water is not written for an
+ * inverted dig**: there is no pit to hold it, and a line laid over a mound is a
+ * sheet propped in the air.
+ *
+ * The water is cut to the line at the pit's floor plus the depth asked for,
+ * held to the ground the pit was dug out of - a pit filled past its own rim is
+ * full, and anything above that is water standing proud of the ground around
+ * it. It is written into the field's line where the pit reaches and nowhere
+ * else, as drawn water is, so the sea's own level is left as it was.
+ */
+function digGround(field, weights, config, placement) {
+    const held = heldStrength(config.strength);
+    if (held <= 0) return;
+
+    const down = config.invert === true ? -1 : 1;
+    const ground = regionLevel(field, placement);
+    const band = regionBand(placement?.footprint, sculptRegionEdge('dig', config));
+    const slope = Math.tan(radians(config.slope));
+
+    // Dry for an inverted dig, and for a pit the switch left dry. Held to the
+    // ground the pit was cut out of, so a pit filled to the brim is full.
+    const line = config.water === true && down > 0
+        ? Math.min(ground - config.depth + config.waterDepth, ground)
+        : null;
+    const record = line == null ? null : waterRecord(field);
+
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const cut = Math.min(bandDepth(weight, band) * slope, config.depth);
+        const floor = ground - cut * down;
+        const h = field.height[i];
+        const target = down > 0 ? Math.min(h, floor) : Math.max(h, floor);
+        const next = h + (target - h) * held;
+        field.height[i] = next;
+
+        if (record == null || next >= line) continue;
+        raiseWater(record.line, i, line);
+        // Pale at the bank and deep in the middle, across the pit's own band,
+        // as drawn water is coloured by how far in from its bank it stands.
+        mixColor(field, i, blend(WATER_GRADIENT, weight), weight * held);
+    }
+}
+
+/**
+ * Hills: a region filled with a set number of rolling hills, each drawn from a
+ * range of heights and a range of widths under a seed.
+ *
+ * Lower, rounder and more of them than Mountain's one peak, which is the whole
+ * of what makes this a tool of its own: a hill is a smooth dome of a width in
+ * hundreds of units, and a field of them is what a region of downland is made
+ * of.
+ *
+ * The hills are placed across the square the region's **figure** covers rather
+ * than inside the region itself, and the region's weight is what clips them. A
+ * hill whose middle falls near the edge still shows the part of its skirt that
+ * is inside, which is what keeps the edge of a field of hills from reading as a
+ * row of half domes cut off at a line - and placing them inside would need a
+ * reading of the region at an arbitrary point, which a weight at a vertex is
+ * not.
+ *
+ * The figure's square, not `footprintBounds`'s: that one carries the band
+ * **outward**, for the tiling, while a region's weight falls to nothing at its
+ * boundary and rises inward across the band. So the box the tiling draws round
+ * a region is wider than the ground the region weighs at all, and a hill placed
+ * out there contributes nothing to any vertex. With a 2400 unit box and a 400
+ * unit band that is a quarter of the square and over half the seeds: five of
+ * six single-hill fields read a peak of 0.00.
+ *
+ * Each dome is a smoothstep of how far in from its own edge a vertex stands, so
+ * it meets the ground flat and crests flat; the heights are **added** to the
+ * ground rather than written over it, so hills laid over a slope roll along the
+ * slope rather than flattening it. `invert` sinks them into hollows of the same
+ * shape, which is a region of kettle holes.
+ */
+function hillsGround(field, weights, config, placement) {
+    const held = heldStrength(config.strength);
+    if (held <= 0) return;
+
+    const up = config.invert === true ? -1 : 1;
+    const drawn = footprintBounds(placement?.footprint);
+    if (drawn == null) return;
+
+    // The band back off the tiling's box, which leaves the figure's own square.
+    const band = regionBand(placement?.footprint, sculptRegionEdge('hills', config));
+    const hills = sculptHills(config, {
+        minX: drawn.minX + band, maxX: drawn.maxX - band,
+        minZ: drawn.minZ + band, maxZ: drawn.maxZ - band
+    });
+    if (hills.length === 0) return;
+
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const x = fieldX(field, i) - field.originX;
+        const z = fieldZ(field, i) - field.originZ;
+
+        let lift = 0;
+        for (const hill of hills) {
+            const dx = x - hill.x;
+            const dz = z - hill.z;
+            const span = dx * dx + dz * dz;
+            if (span >= hill.radius * hill.radius) continue;
+            const inside = 1 - Math.sqrt(span) / hill.radius;
+            lift += hill.peak * inside * inside * (3 - 2 * inside);
+        }
+        if (lift !== 0) field.height[i] += lift * weight * held * up;
+    }
+}
+
+/**
+ * How far in from a plateau's boundary its wall and its scree run together, in
+ * world units: the scree's share of the rise over the tangent of the scree's
+ * angle, and the rest of it over the tangent of the wall's.
+ *
+ * The two slopes end to end are the band, which is why Plateau carries no
+ * `EDGE` row either. At an apron of nothing it is the wall alone, which is a
+ * mesa with its talus weathered away.
+ */
+function plateauBand(config) {
+    const scree = config.height * config.apron;
+    return scree / Math.tan(radians(config.scree)) + (config.height - scree) / Math.tan(radians(config.wall));
+}
+
+/**
+ * Plateau: a region raised to a flat top a set height above the ground it rises
+ * from, with a steep wall under it and a scree slope at the wall's foot - a
+ * mesa, or a shelf cut into a mountainside.
+ *
+ * Dig read the other way up, with one more thing in it: the band is two slopes
+ * end to end rather than one. A vertex is read at the distance in from the
+ * boundary its weight says it stands, and the rise under it is the scree's
+ * angle across the outer part of the band and the wall's angle across the rest,
+ * never above the height asked for. So the apron reads as a talus of loose rock
+ * that the wall stands out of, and `APRON` at nothing leaves a sheer-walled
+ * mesa.
+ *
+ * **It raises and never cuts.** Ground already standing higher than the top
+ * under it is left where it is, so a plateau drawn over a mountainside is a
+ * shelf on the mountain rather than a lid over it - which is the second reading
+ * the item asks for, and it comes of the same `max` that keeps Dig from filling
+ * a gully.
+ *
+ * `invert` sinks the whole profile instead: a flat-bottomed basin with the same
+ * wall and the same apron, which is a quarry bench rather than a mesa.
+ */
+function plateauGround(field, weights, config, placement) {
+    const held = heldStrength(config.strength);
+    if (held <= 0) return;
+
+    const up = config.invert === true ? -1 : 1;
+    const ground = regionLevel(field, placement);
+    const band = regionBand(placement?.footprint, sculptRegionEdge('plateau', config));
+    const screeRise = config.height * config.apron;
+    const screeRun = screeRise / Math.tan(radians(config.scree));
+    const wallSlope = Math.tan(radians(config.wall));
+    const screeSlope = Math.tan(radians(config.scree));
+
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const inward = bandDepth(weight, band);
+        const raw = inward <= screeRun
+            ? inward * screeSlope
+            : screeRise + (inward - screeRun) * wallSlope;
+        const top = ground + Math.min(raw, config.height) * up;
+
+        const h = field.height[i];
+        const target = up > 0 ? Math.max(h, top) : Math.min(h, top);
+        field.height[i] = h + (target - h) * held;
+    }
+}
+
+/**
+ * Dunes: a region ridged across a wind heading, the crests laid square to the
+ * wind at a set spacing and height and wandering off it by a set amount, with
+ * sand laid as they are drawn.
+ *
+ * A transverse dune field, which is what a region of sand under a steady wind
+ * comes to. The crests are a cosine of how far along the wind a vertex stands,
+ * taken from nothing at the trough to the whole height at the crest, so the
+ * dunes **sit on** the ground rather than cutting into it: a field laid over a
+ * slope is dunes on a slope.
+ *
+ * The wind's heading is read through `bearingToDirection`, the one pair
+ * everything in the project that turns a bearing into a direction over the
+ * ground goes through, so a dune field laid on 090 lies the same way as a strip
+ * laid on 090.
+ *
+ * The wandering is the same fractal noise the ground itself is shaped from,
+ * read **along** the crest rather than across it - so one crest leaves the
+ * straight line gradually along its length instead of breaking into dabs - and
+ * it shifts the crest's position by up to half the spacing, which is as far as
+ * a crest can wander before it meets the one beside it.
+ *
+ * `invert` cuts the same ridges into the ground instead, which is the swale
+ * pattern wind leaves on hard ground, and takes out exactly what the same
+ * stroke put in. The sand is laid either way: it is the surface the tool lays,
+ * not a part of the shape.
+ */
+function dunesGround(field, weights, config, placement) {
+    const held = heldStrength(config.strength);
+    const lift = config.height * held * (config.invert === true ? -1 : 1);
+    if (lift === 0) return;
+
+    // Floored at two samples of the ground by the row, so a crest and the
+    // trough beside it never fall between the same pair of vertices.
+    const apart = config.apart;
+    const wind = bearingToDirection(config.heading);
+    const wander = config.wander * apart / 2;
+    const shiftX = config.seed * NOISE_SEED_STRIDE_X;
+    const shiftZ = config.seed * NOISE_SEED_STRIDE_Z;
+
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        const x = fieldX(field, i) - field.originX;
+        const z = fieldZ(field, i) - field.originZ;
+        // How far along the wind, and how far along the crest square to it.
+        const along = x * wind.x + z * wind.z;
+        const across = x * wind.z - z * wind.x;
+
+        const drift = wander > 0
+            ? (fbm(across / apart + shiftX, along / (apart * 4) + shiftZ, 3) - 0.5) * 2 * wander
+            : 0;
+        const crest = (1 - Math.cos((along + drift) / apart * Math.PI * 2)) / 2;
+
+        field.height[i] += crest * lift * weight;
+        // Pale on the crests where the sun catches them and deeper in the
+        // troughs, across the sand's own gradient.
+        mixColor(field, i, blend(SAND_GRADIENT, 1 - crest), weight * held);
+    }
+}
+
+/**
+ * Coastline: a region kept as land, the ground beyond it taken down under the
+ * sea, and a beach of a set width falling from the one to the other with sand
+ * laid on it - so an island is one stroke.
+ *
+ * **It is the one pass that writes ground its region does not reach**, and that
+ * is the whole tool rather than an oversight: what a coastline does is decide
+ * which ground is land, and everything else on the tile is therefore sea. So it
+ * walks every vertex of the field, not only the ones the region weighs, and the
+ * ground under a weight of nothing is the sea floor.
+ *
+ * One expression over the weight covers all three parts, which is what the band
+ * is for: the target is the sea floor at a weight of nothing, the ground as it
+ * stands at a weight of one, and the beach between them. There is no step
+ * anywhere in it, which a sea floor written separately from the beach would
+ * have at the beach's outer edge.
+ *
+ * The water is cut to the sea's level wherever the ground ends up under it, and
+ * sand is laid across the beach - the band where the region is neither whole
+ * nor nothing and the ground is still above the water. Below the water it is
+ * the water's own colour, pale at the shore and deep out to sea.
+ *
+ * A **live selection bounds where it acts** rather than reducing the land,
+ * which is why the clip arrives here apart from the region - see `applySculpt`.
+ * Ground a lasso cut away is ground this stroke was told to leave alone, and
+ * read off the product it would have been flooded instead.
+ *
+ * `invert` swaps the two: the region is taken under the sea and the ground
+ * beyond it kept, which is a lake rather than an island and is the same stroke
+ * read backwards.
+ */
+function coastGround(field, weights, config, placement, clips) {
+    const held = heldStrength(config.strength);
+    if (held <= 0) return;
+
+    const sea = config.sea;
+    const bed = sea - config.depth;
+    const inverted = config.invert === true;
+    const record = waterRecord(field);
+
+    for (let i = 0; i < field.count; i++) {
+        const allowed = clips ? clips[i] : 1;
+        if (allowed <= 0) continue;
+
+        // The region's own weight, with the selection divided back out of the
+        // product `applySculpt` handed over - which is what reading the two
+        // apart means across the **whole** of a selection and not only at its
+        // hard edge. A lasso's edge is feathered, so a selection drawn inside
+        // the land carries a band where `allowed` is neither 0 nor 1, and the
+        // product reads that band as part land and part sea: ground the stroke
+        // was told to leave alone, cut toward the sea floor and flooded where
+        // that takes it under the line. Gated above, so the divisor is never 0.
+        const own = Math.min(weights[i] / allowed, 1);
+        const weight = inverted ? 1 - own : own;
+        const h = field.height[i];
+        const next = h + (bed + (h - bed) * weight - h) * held * allowed;
+        field.height[i] = next;
+
+        if (next < sea) {
+            raiseWater(record.line, i, sea);
+            mixColor(field, i, blend(WATER_GRADIENT, 1 - weight), held * allowed);
+        } else if (weight < 1) {
+            // The beach: above the water and inside the band, sand laid
+            // strongest at the water's edge. There is no reading of the band's
+            // own width here, and none is wanted: the weight is where in the
+            // band a vertex stands, and `BEACH` is floored at one sample of the
+            // ground by its row, so a band of nothing is a state the pass cannot
+            // be handed.
+            mixColor(field, i, blend(SAND_GRADIENT, 1 - weight), (1 - weight) * held * allowed);
         }
     }
 }
