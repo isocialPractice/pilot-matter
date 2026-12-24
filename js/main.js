@@ -33,7 +33,7 @@ import {
     holdSelect, selectHeld, releaseSelect, isSelectHoldKey,
     setAutoAccept, drawAgain, editPending,
     buildSculptTool, chooseSculptTool, openSculptSection, sculptFlyoutOpen, toggleSculptFlyout, closeSculptFlyout,
-    sculptBrushLive,
+    sculptBrushLive, sculptValues, laySculptRegion, sculptGestureLive,
     isBuilderOpenKey, BUILDER_ENTRY_ID, CONFIRM_ENTRIES, CONFIRM_HEADINGS, CONFIRM_STAY,
     BUILD_FROM_TITLE, BUILD_FROM_PAUSE,
     confirmEntries, requestLoad, loadCanvas, sessionWorld, saveName, setSaveName, setFileStatus,
@@ -54,7 +54,7 @@ import {
     gathersStroke, gathersRelease,
     insertsTemplate, placesStartPoint, insertsCity, toolForKey, ACCEPT_TOOL, SELECT_TOOL, SCULPT_TOOL
 } from './build-tools.js';
-import { sculptRings } from './environment/sculpt.js';
+import { sculptRings, SCULPT_REGION_GESTURE } from './environment/sculpt.js';
 import {
     sculptToolName, sculptFlyoutTools, sculptTileMark, brushKeyStep, stepSculptBrush,
     LEVEL_PICK_ACTION, TOOL_FLYOUT_MARK, TOOL_FLYOUT_NAME, FLYOUT_HOLD_MS
@@ -3336,7 +3336,13 @@ class FlightSimulator {
             // the ground and projected like any outline - the reach, and where
             // the falloff starts. A pointer over the sky stands nowhere and
             // draws neither.
-            if (isSculptTool(live)) {
+            //
+            // A region tool has no brush to draw: its reach is the region the
+            // drag spans, and the shape being dragged is the feedback. Drawing
+            // the rings there would read a radius off a panel that has no
+            // radius row and put an 80 unit circle under the pointer, which is
+            // what `sculptRings` answers a figure that is no number.
+            if (isSculptTool(live) && sculptGestureLive(this.builder) !== SCULPT_REGION_GESTURE) {
                 const ground = this.pickCanvasPoint(pointer.x, pointer.y);
                 for (const loop of brushRingLoops(ground, sculptRings(brush.radius))) {
                     strokePaths(ctx, this.screenRegion(loop, true, width, height), DRAWING_OUTLINE);
@@ -3686,7 +3692,8 @@ class FlightSimulator {
             // press the stroke just drawn could still be changed.
             if (e.button === 0 && !(e.shiftKey && dropsAtClick(tool)) && drawAgain(this.builder)) this.draftKept();
             if (e.button === 0 && !e.shiftKey && dropsAtClick(tool)) this.dropAt(e);
-            else if (e.button === 0 && (tool === LASSO_PALETTE_TOOL || extrudeDrawing(this.builder))) this.lassoPress(e);
+            else if (e.button === 0 && (tool === LASSO_PALETTE_TOOL || extrudeDrawing(this.builder)
+                || sculptGestureLive(this.builder) === SCULPT_REGION_GESTURE)) this.lassoPress(e);
             else if (e.button === 0 && eyeDropperArmed(this.builder)) this.dropperAt(e);
             else if (e.button === 0 && extrudeStage(this.builder) === EXTRUDE_SURFACES) this.surfacePress(e);
             else if (e.button === 0 && isStrokeTool(tool)) this.strokePress(e);
@@ -4212,7 +4219,15 @@ class FlightSimulator {
         this.lassoDrawing = {
             gesture: LASSO_DRAG, mode, tool: tool.id, shape: tool.shape, pointer: e.pointerId, points: [ground], last: screen,
             start: screen, type: e.pointerType, travelled: false,
-            op, shiftUp: !e.shiftKey, square: false
+            op, shiftUp: !e.shiftKey, square: false,
+            // What a sculpt region reads off the press, as a stroke does and
+            // for the same reason: one region is laid at one strength with one
+            // sense, so a key let go of halfway through the drag does not
+            // change what was drawn. `shift` is not among them - on a drag it
+            // keeps the box square, which is what it means for every shape the
+            // builder draws.
+            ctrl: e.ctrlKey === true || e.metaKey === true,
+            pressure: e.pressure
         };
     }
 
@@ -4257,7 +4272,20 @@ class FlightSimulator {
      * box a few pixels across or a ring of two points, changes nothing.
      */
     finishLasso(drawn) {
-        const { mode, tool, shape, points, op, square = false } = drawn;
+        const { mode, tool, shape, points, op, square = false, ctrl = false, type, pressure } = drawn;
+
+        // A sculpt region is built by the group rather than here: its band and
+        // its profile are the tool's own rows, and `sculptRegion` is where the
+        // two are written onto the figure the drag spanned.
+        if (isSculptTool(mode)) {
+            const laid = laySculptRegion(this.builder, points, {
+                size: this.terrain.size, ctrl, square, pointer: { type, pressure }
+            });
+            if (laid) this.redrawCanvas();
+            this.syncOverlays();
+            return;
+        }
+
         const footprint = shapeFootprint(shape, points, this.shapeValues(mode), { square });
         if (footprint && mode === LASSO_PALETTE_TOOL) drawIntoSelection(this.builder, footprint, op, { tool, size: this.terrain.size });
         else if (footprint && isExtrudeTool(mode)) drawExtrudeShape(this.builder, footprint, op, { size: this.terrain.size });
@@ -4274,11 +4302,29 @@ class FlightSimulator {
         const tool = buildModeTool(this.builder);
         if (tool === LASSO_PALETTE_TOOL) return lassoTool(buildLassoTool(this.builder));
         if (extrudeDrawing(this.builder)) return extrudeTool(buildExtrudeTool(this.builder));
+        if (sculptGestureLive(this.builder) === SCULPT_REGION_GESTURE) {
+            // A sculpt region tool is its own third mode here: the shape is
+            // the one on its `SHAPE` row rather than one of a sub-palette's
+            // tiles, and the tool's id is the sculpt tool's, which is what
+            // `finishLasso` reads to know whose region it is.
+            const chosen = buildSculptTool(this.builder);
+            const shape = sculptValues(this.builder, chosen).shape;
+            return { ...(shapeOf(shape) ?? {}), id: chosen, shape };
+        }
         return null;
     }
 
-    /** The fields of the shape a mode draws with: the lasso's chosen tool's, or Extrude's chosen shape's. */
+    /**
+     * The fields of the shape a mode draws with: the lasso's chosen tool's, or
+     * Extrude's chosen shape's.
+     *
+     * A sculpt region tool has none, and that is the whole reason its row
+     * offers four shapes rather than ten - see `SCULPT_REGION_SHAPES`. An empty
+     * set of fields is what leaves every figure `shapeFootprint` would read
+     * standing at its declaration, which for those four is nothing at all.
+     */
     shapeValues(mode) {
+        if (isSculptTool(mode)) return {};
         return isExtrudeTool(mode) ? extrudeValues(this.builder) : lassoValues(this.builder);
     }
 
@@ -5461,11 +5507,11 @@ class FlightSimulator {
      * letting the press fall through would choose a tool with it.
      */
     pressStepsBrush(e) {
-        const step = brushKeyStep(e.code, e);
+        const step = brushKeyStep(e.code, e, sculptGestureLive(this.builder) ?? 'brush');
         if (step == null || !sculptBrushLive(this.builder)) return false;
 
         e.preventDefault();
-        const stepped = stepSculptBrush(strokeValues(this.builder), step.name, step.step);
+        const stepped = stepSculptBrush(strokeValues(this.builder), step.name, step.step, buildSculptTool(this.builder));
         if (stepped == null) return true;
 
         if (setStrokeValues(this.builder, stepped)) this.redrawCanvas();

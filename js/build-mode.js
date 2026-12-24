@@ -44,8 +44,8 @@ import {
 import { isPlaneId } from './planes.js';
 import { isErase, eraseConfig } from './environment/erase.js';
 import {
-    SCULPT_TYPE, SCULPT_GROUPS, DEFAULT_SCULPT_TOOL, FLATTEN_TOOL, isSculpt, sculptTool, sculptToolBuilt,
-    sculptRanges, sculptConfig, sculptStroke, reshapeSculpt, pressedStrength
+    SCULPT_TYPE, SCULPT_GROUPS, SCULPT_REGION_GESTURE, DEFAULT_SCULPT_TOOL, FLATTEN_TOOL, isSculpt, sculptTool, sculptToolBuilt,
+    sculptRanges, sculptConfig, sculptStroke, sculptRegion, sculptGesture, reshapeSculpt, pressedStrength
 } from './environment/sculpt.js';
 import {
     footprintWeight, isFootprint, combineFootprints, placeFootprint, addToPlaced
@@ -1978,8 +1978,10 @@ export function reviseDraft(state, { config, footprint } = {}) {
     if (config != null) placement.config = { ...placement.config, ...own(config) };
     if (footprint !== undefined) placement.footprint = footprint == null ? undefined : own(footprint);
     // A sculpt stroke's radius and falloff are the shape of its region rather
-    // than figures beside it, so a row stepped on one has to draw the swathe
-    // again - see `reshapeSculpt`. Done here, where every revision passes,
+    // than figures beside it, and so are a region's band and profile - and a
+    // pit's depth and slope, which are what its band comes to. So a row
+    // stepped on either has to draw the region again - see `reshapeSculpt`.
+    // Done here, where every revision passes,
     // rather than only where the panel writes: a pick, a duplicate and a
     // handle all reach a draft through this call.
     if (config != null && footprint === undefined && isSculpt(placement)) {
@@ -3337,12 +3339,77 @@ export function laySculptStroke(state, points = [], { size = 0, ctrl = false, sh
 }
 
 /**
+ * A region let go of: the shape the drag spanned committed as a sculpt
+ * placement of its own, with the one before it kept first.
+ *
+ * Sculpt's second gesture, and the shape of it is `laySculptStroke`'s: one
+ * drag, one placement, the placement before it accepted by the press that
+ * begins this one, so the newest is still in hand to be stepped or cancelled
+ * and everything before it is the world. A region moves the ground again on a
+ * second pass exactly as a brush does - two pits dug over each other are two
+ * pits - so there is no batch here either.
+ *
+ * `ctrl` at the press inverts the tool, read once as it is for a stroke: Dig
+ * raises a mound, Plateau sinks a basin, Hills hollows and Coastline makes a
+ * lake. **`shift` is not the smoothing here.** On a drag that spans a box it
+ * already means "keep it square", which is what it means for every shape the
+ * builder draws, and a region tool has no path along which the smoothing is
+ * the arithmetic `Shift` reaches - that is a brush's answer, which is why the
+ * smoothing stays the brush's. `square` is what the drag made of it.
+ *
+ * With a selection live the region is clipped to it, as every tool that minds
+ * the lasso is, and a region that reaches none of the selected ground lays
+ * nothing. Returns true when the region was laid.
+ */
+export function laySculptRegion(state, points = [], { size = 0, ctrl = false, square = false, pointer = null } = {}) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return false;
+
+    const tool = buildTool(liveTool(state));
+    if (tool?.sculpt !== true) return false;
+
+    const id = state.sculptTool;
+    // Whether the tool works is this door's own question; whether it is drawn
+    // by a region is `sculptRegion`'s, which answers null for a brush tool and
+    // for a name that is no tool, so asking it here as well is a line nothing
+    // reaches - which a mutation run proved by taking it out.
+    if (!sculptToolBuilt(id)) return false;
+
+    const values = sculptValues(state, id);
+    const region = sculptRegion(id, points, values, { square });
+    if (region == null) return false;
+
+    const clip = mindsLasso(tool.id) ? state.selection : null;
+    if (clip != null && !coversGround(combineFootprints('intersect', region, clip), size)) return false;
+
+    if (draftPending(state) && isSculpt(state.draft.placement) && state.draft.replaces == null) acceptDraft(state);
+    else if (draftPending(state)) return false;
+
+    const config = { ...values, ...(ctrl === true ? { invert: true } : {}) };
+    config.strength = pressedStrength(values.strength, pointer ?? {});
+
+    const placement = { type: SCULPT_TYPE, tool: id, config, footprint: placeFootprint(region) };
+    if (clip != null) placement.clip = own(clip);
+    return startDraft(state, placement, tool.id);
+}
+
+/**
  * True when the brush could be stepped at all, which is what `[` and `]` are
  * read against - see `brushKeyStep`. The stepping itself is the panel's, so
  * the keys and the panel's own spinners move the brush by the same figure.
  */
 export function sculptBrushLive(state) {
     return buildModeDrawing(state) && !confirmOpen(state) && isSculptTool(liveTool(state)) && sculptToolBuilt(state.sculptTool);
+}
+
+/**
+ * The gesture the live sculpt tool is drawn with, or null off a canvas and for
+ * any other tool - which is what a press on the canvas is routed by: a brush
+ * gathers a stroke, and a region spans a shape.
+ */
+export function sculptGestureLive(state) {
+    if (!buildModeDrawing(state) || confirmOpen(state)) return null;
+    if (!isSculptTool(liveTool(state)) || !sculptToolBuilt(state.sculptTool)) return null;
+    return sculptGesture(state.sculptTool);
 }
 
 /** The lasso tool the selection was drawn with, while it is one shape, or null. */

@@ -23,8 +23,8 @@
 import { BUILDER_ART } from './build-tools.js';
 import { rangeStep, rangePlaces, moveValue } from './properties-panel.js';
 import {
-    SCULPT_TOOLS, SCULPT_GROUPS, SCULPT_BRUSH, SCULPT_BRUSH_ROWS, BUILT_SCULPT_TOOLS,
-    sculptTool, sculptToolBuilt, sculptRanges, DEFAULT_SCULPT_TOOL
+    SCULPT_TOOLS, SCULPT_GROUPS, SCULPT_BRUSH_ROWS, SCULPT_REGION_ROWS, SCULPT_REGION_GESTURE, BUILT_SCULPT_TOOLS,
+    sculptTool, sculptToolBuilt, sculptRanges, sculptGesture, DEFAULT_SCULPT_TOOL
 } from './environment/sculpt.js';
 
 /** What the sculpt panel is headed, in the palette's own voice. */
@@ -139,8 +139,8 @@ export function levelPickAction(armed = false) {
 // --- The two keys that resize the brush -------------------------------------------
 
 /**
- * The keys a brush is resized with: `[` and `]` step the radius, and the same
- * two with `shift` step the strength.
+ * The keys a tool's reach is resized with: `[` and `]` step the brush's radius,
+ * or a region's band, and the same two with `shift` step the strength.
  *
  * The brackets because every paint program and every engine puts the brush
  * size on them, and because the builder's tool keys are letters and digits -
@@ -166,26 +166,38 @@ export const BRUSH_STRENGTH_COMBOS = Object.freeze([
  * The step is the range's rather than a figure of its own, so a bracket moves
  * the brush by exactly what a press on the panel's own spinner moves it by,
  * and the two readings never disagree.
+ *
+ * `gesture` is the live tool's, and it is what the bare brackets point at: a
+ * brush's `RADIUS`, and a region's `EDGE`, which stands in the same place on
+ * its panel and is the same kind of figure - how far the tool reaches. The
+ * three region tools that measure their own band carry no `EDGE` row, and the
+ * press reaches a row they do not have: `stepSculptBrush` answers null for it,
+ * which is the same answer it gives a row already at the end of its range, so
+ * the key is still the tool's and still swallowed.
  */
-export function brushKeyStep(code, { shiftKey = false, ctrlKey = false, metaKey = false, altKey = false } = {}) {
+export function brushKeyStep(code, { shiftKey = false, ctrlKey = false, metaKey = false, altKey = false } = {}, gesture = 'brush') {
     if (ctrlKey || metaKey || altKey) return null;
     if (code !== BRUSH_KEY_SMALLER && code !== BRUSH_KEY_LARGER) return null;
     return {
-        name: shiftKey ? 'strength' : 'radius',
+        name: shiftKey ? 'strength' : gesture === SCULPT_REGION_GESTURE ? 'edge' : 'radius',
         step: code === BRUSH_KEY_LARGER ? 1 : -1
     };
 }
 
 /**
- * A brush stepped: the values it holds with one row moved by `step` of its
- * own steps, held to what the range allows and put back on the range's own
- * scale. Null where nothing moved, which is a brush already at the end of that
- * range.
+ * A tool's rows stepped: the values it holds with one row moved by `step` of
+ * its own steps, held to what the range allows and put back on the range's own
+ * scale. Null where nothing moved, which is a row already at the end of its
+ * range and a row the tool does not carry.
+ *
+ * The range is read off the tool rather than off the brush, because the rows
+ * the brackets reach are not the same two for every tool - a region tool has
+ * no radius and three of them have no band of their own either.
  */
-export function stepSculptBrush(values = {}, name, step = 0) {
-    const range = SCULPT_BRUSH[name];
-    // The two the brackets name, which are the two the brush holds as numbers.
-    // A choice is stepped along a list rather than along a range, so handing
+export function stepSculptBrush(values = {}, name, step = 0, id = DEFAULT_SCULPT_TOOL) {
+    const range = sculptRanges(id)[name];
+    // The rows the brackets name are the ones the tool holds as numbers. A
+    // choice is stepped along a list rather than along a range, so handing
     // `falloff` to `moveValue` answers NaN and writes it - which is a brush
     // with no profile at all, from a key that was never pointed at it.
     if (range?.kind !== 'scalar' || !step) return null;
@@ -197,17 +209,37 @@ export function stepSculptBrush(values = {}, name, step = 0) {
 }
 
 /**
- * The rows a sculpt tool's panel draws, in order: the brush's, then the tool's
- * own.
+ * The rows a sculpt tool's panel draws, in order: the ones its gesture is
+ * drawn with, then the tool's own.
  *
  * Named here rather than read off `sculptRanges` so the panel can draw the two
- * as what they are - one brush every tool shares, and the figures of the tool
- * chosen - and so a tool that declares a range under one of the brush's names
- * does not quietly take the brush's place.
+ * as what they are - the rows every tool of a gesture shares, and the figures
+ * of the tool chosen - and so a tool that declares a range under one of the
+ * shared names does not quietly take the shared row's place. Both gestures'
+ * names are read, not only the live one's, which is what makes that guard hold
+ * either way round: a brush tool declaring a `shape` is as much a mistake as
+ * one declaring a `radius`.
  */
 export function sculptPanelRows(id) {
     const ranges = sculptRanges(id);
-    const brush = Object.fromEntries(SCULPT_BRUSH_ROWS.filter(name => name in ranges).map(name => [name, ranges[name]]));
-    const own = Object.fromEntries(Object.entries(ranges).filter(([name]) => !SCULPT_BRUSH_ROWS.includes(name)));
+    const shared = [...SCULPT_BRUSH_ROWS, ...SCULPT_REGION_ROWS];
+    const entries = Object.entries(ranges);
+    // Split in the order `sculptRanges` declared them rather than in the order
+    // the two lists happen to run, so a region's `SHAPE` leads its section the
+    // way the brush's `RADIUS` leads one - see `regionRanges`.
+    const brush = Object.fromEntries(entries.filter(([name]) => shared.includes(name)));
+    const own = Object.fromEntries(entries.filter(([name]) => !shared.includes(name)));
     return { brush, own };
+}
+
+/**
+ * What the section holding those shared rows is headed: the brush for a tool
+ * drawn with one, and the region for a tool drawn by a drag that spans one.
+ *
+ * The section keeps its id either way - it is where the panel's answers are
+ * routed - and only the heading moves, because a pilot reading `BRUSH` over a
+ * `SHAPE` row is reading the wrong word for the thing in front of them.
+ */
+export function sculptRowsHeading(id) {
+    return sculptGesture(id) === SCULPT_REGION_GESTURE ? 'REGION' : 'BRUSH';
 }

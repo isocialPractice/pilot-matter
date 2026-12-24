@@ -46,7 +46,7 @@
 import { ELEMENTS_BY_ID, getElement, resolveConfig, resolvePoint } from './environment/elements.js';
 import { BUILDER_ENVIRONMENTS, getEnvironment } from './environment/presets.js';
 import { ERASE_TYPE, ERASE_RANGES } from './environment/erase.js';
-import { SCULPT_TYPE, sculptRanges, isSculptToolId, sculptPoints } from './environment/sculpt.js';
+import { SCULPT_TYPE, SCULPT_REGION_GESTURE, sculptRanges, isSculptToolId, sculptGesture, sculptPoints } from './environment/sculpt.js';
 import { isFootprint } from './environment/footprints.js';
 import { GROUP_TYPE, GROUP_RANGES } from './templates.js';
 import { elementRow } from './element-editor.js';
@@ -503,8 +503,19 @@ function readPlacement(placement, where, problems, groups) {
         if (!isSculptToolId(read.tool)) {
             problems.push(`${where}: tool is not one the sculpt group offers`);
         }
-        if (sculptPoints(read.footprint) == null) {
-            problems.push(`${where}: footprint is not a stroke, so the sculpt covers no ground`);
+        // What the footprint has to be is the tool's **gesture**, not a stroke
+        // for every tool: a brush sweeps a swathe along its drag and a region
+        // tool fills the figure its drag spanned, and both are drawn again from
+        // what the file carries. A region read as a stroke is refused as
+        // covering no ground, which is how a world holding a dug pit came to be
+        // refused whole on the way back in.
+        //
+        // Either way it has to be a region this project can weigh. A brush's
+        // wants its points as well: `reshapeSculpt` draws the swathe again from
+        // them and `sculptFirstPoint` is where Flatten reads its level.
+        const regional = sculptGesture(read.tool) === SCULPT_REGION_GESTURE;
+        if (regional ? !isFootprint(read.footprint) : sculptPoints(read.footprint) == null) {
+            problems.push(`${where}: footprint is not a ${regional ? 'region' : 'stroke'}, so the sculpt covers no ground`);
         }
         for (const key of ['invert', 'smooth']) {
             if (config[key] != null && config[key] !== true) problems.push(`${where}: ${key} is true or is left out`);

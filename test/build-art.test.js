@@ -115,7 +115,8 @@ test('a mark drawn here rather than copied is tracked, named by the code, and ne
     assert.deepEqual(BUILDER_DRAWN, [
         'builder-settings.svg', 'sculpt.svg',
         'sculpt-raise.svg', 'sculpt-smooth.svg', 'sculpt-flatten.svg', 'sculpt-terrace.svg',
-        'sculpt-pinch.svg', 'sculpt-smudge.svg', 'sculpt-noise.svg', 'sculpt-thermal.svg',
+        'sculpt-pinch.svg', 'sculpt-smudge.svg', 'sculpt-dig.svg', 'sculpt-noise.svg', 'sculpt-thermal.svg',
+        'sculpt-dunes.svg', 'sculpt-hills.svg', 'sculpt-plateau.svg', 'sculpt-coastline.svg',
         'tool-flyout.svg'
     ]);
     for (const name of BUILDER_DRAWN) {

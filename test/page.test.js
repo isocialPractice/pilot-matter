@@ -3782,7 +3782,7 @@ test('every pointer handler on the canvas stands down unless a canvas is open', 
     const press = methodBody(mainSource, 'onCanvasPress');
     assert.match(press, /const tool\s*= buildModeTool\(this\.builder\);\s*const gesture = cameraGesture\(e, tool\);/,
         'a press is the camera\'s only when the press and the live tool make a gesture');
-    assert.match(press, /if \(!gesture\) \{\s*(\/\/[^\n]*\n\s*)*if \(e\.button === 0 && !\(e\.shiftKey && dropsAtClick\(tool\)\) && drawAgain\(this\.builder\)\) this\.draftKept\(\);\s*if \(e\.button === 0 && !e\.shiftKey && dropsAtClick\(tool\)\) this\.dropAt\(e\);\s*else if \(e\.button === 0 && \(tool === LASSO_PALETTE_TOOL \|\| extrudeDrawing\(this\.builder\)\)\) this\.lassoPress\(e\);\s*else if \(e\.button === 0 && eyeDropperArmed\(this\.builder\)\) this\.dropperAt\(e\);\s*else if \(e\.button === 0 && extrudeStage\(this\.builder\) === EXTRUDE_SURFACES\) this\.surfacePress\(e\);\s*else if \(e\.button === 0 && isStrokeTool\(tool\)\) this\.strokePress\(e\);\s*else if \(e\.button === 0 && insertsTemplate\(tool\)\) this\.insertAt\(e\);\s*else if \(e\.button === 0 && placesStartPoint\(tool\)\) this\.startPointAt\(e\);\s*else if \(e\.button === 0 && insertsCity\(tool\)\) this\.cityAt\(e\);\s*return;\s*\}/,
+    assert.match(press, /if \(!gesture\) \{\s*(\/\/[^\n]*\n\s*)*if \(e\.button === 0 && !\(e\.shiftKey && dropsAtClick\(tool\)\) && drawAgain\(this\.builder\)\) this\.draftKept\(\);\s*if \(e\.button === 0 && !e\.shiftKey && dropsAtClick\(tool\)\) this\.dropAt\(e\);\s*else if \(e\.button === 0 && \(tool === LASSO_PALETTE_TOOL \|\| extrudeDrawing\(this\.builder\)\s*\|\| sculptGestureLive\(this\.builder\) === SCULPT_REGION_GESTURE\)\) this\.lassoPress\(e\);\s*else if \(e\.button === 0 && eyeDropperArmed\(this\.builder\)\) this\.dropperAt\(e\);\s*else if \(e\.button === 0 && extrudeStage\(this\.builder\) === EXTRUDE_SURFACES\) this\.surfacePress\(e\);\s*else if \(e\.button === 0 && isStrokeTool\(tool\)\) this\.strokePress\(e\);\s*else if \(e\.button === 0 && insertsTemplate\(tool\)\) this\.insertAt\(e\);\s*else if \(e\.button === 0 && placesStartPoint\(tool\)\) this\.startPointAt\(e\);\s*else if \(e\.button === 0 && insertsCity\(tool\)\) this\.cityAt\(e\);\s*return;\s*\}/,
         'and a plain press of the main button is a tool\'s that drops at a click, the lasso\'s, the eye dropper\'s, an extrusion\'s surface\'s, a stroke tool\'s or Insert Runway\'s');
     assert.match(press, /setPointerCapture\(e\.pointerId\)/,
         'and is captured, so a drag over the palette stays the drag it began as');
@@ -5749,8 +5749,8 @@ test('the lasso\'s panel picks its tool, keeps its fields, and drops the selecti
 
 test('a press with the lasso draws, never orbits, and the cursor says so', () => {
     const press = methodBody(mainSource, 'onCanvasPress');
-    assert.match(press, /else if \(e\.button === 0 && \(tool === LASSO_PALETTE_TOOL \|\| extrudeDrawing\(this\.builder\)\)\) this\.lassoPress\(e\);/,
-        'shift and alt included, which are how a shape meets the selection');
+    assert.match(press, /else if \(e\.button === 0 && \(tool === LASSO_PALETTE_TOOL \|\| extrudeDrawing\(this\.builder\)\s*\|\| sculptGestureLive\(this\.builder\) === SCULPT_REGION_GESTURE\)\) this\.lassoPress\(e\);/,
+        'shift and alt included, which are how a shape meets the selection - and a sculpt region tool, which is the third mode that draws a shape');
     assert.match(methodBody(mainSource, 'canvasCursor'), /tool === LASSO_PALETTE_TOOL \|\| isStrokeTool\(tool\) \|\| insertsTemplate\(tool\) \|\| placesStartPoint\(tool\) \|\| insertsCity\(tool\) \|\| extrudeDrawing\(this\.builder\)\) return 'crosshair';/);
 });
 
@@ -5988,14 +5988,16 @@ test('the group says it has a popup, and says whether the popup is open', () => 
 
 test('the brush draws its two rings on the ground, and the brackets step it', () => {
     const overlay = methodBody(mainSource, 'drawBuildOverlay');
-    assert.match(overlay, /if \(isSculptTool\(live\)\) \{\s*const ground = this\.pickCanvasPoint\(pointer\.x, pointer\.y\);\s*for \(const loop of brushRingLoops\(ground, sculptRings\(brush\.radius\)\)\) \{/,
-        'on the ground under the pointer rather than as a stamp on the glass');
+    assert.match(overlay, /if \(isSculptTool\(live\) && sculptGestureLive\(this\.builder\) !== SCULPT_REGION_GESTURE\) \{\s*const ground = this\.pickCanvasPoint\(pointer\.x, pointer\.y\);\s*for \(const loop of brushRingLoops\(ground, sculptRings\(brush\.radius\)\)\) \{/,
+        'on the ground under the pointer rather than as a stamp on the glass, and never for a region tool, which has no radius row to read');
     assert.match(overlay, /strokePaths\(ctx, this\.screenRegion\(loop, true, width, height\), DRAWING_OUTLINE\);/);
 
     const step = methodBody(mainSource, 'pressStepsBrush');
-    assert.match(step, /const step = brushKeyStep\(e\.code, e\);/);
+    assert.match(step, /const step = brushKeyStep\(e\.code, e, sculptGestureLive\(this\.builder\) \?\? 'brush'\);/,
+        'the gesture is what the bare brackets point at: a brush\'s radius, or a region\'s band');
     assert.match(step, /if \(step == null \|\| !sculptBrushLive\(this\.builder\)\) return false;/);
-    assert.match(step, /const stepped = stepSculptBrush\(strokeValues\(this\.builder\), step\.name, step\.step\);/);
+    assert.match(step, /const stepped = stepSculptBrush\(strokeValues\(this\.builder\), step\.name, step\.step, buildSculptTool\(this\.builder\)\);/,
+        'and the range it is held to is the live tool\'s, not the brush\'s');
     assert.match(step, /if \(stepped == null\) return true;/, 'a brush at the end of its range has still answered the key');
     assert.match(step, /if \(setStrokeValues\(this\.builder, stepped\)\) this\.redrawCanvas\(\);/);
 
