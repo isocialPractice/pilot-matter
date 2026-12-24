@@ -17,23 +17,54 @@ The work queued for the next run, moved here from the roadmap sections
 below. Each item carries a nested `From:` line recording the section it came
 from, so its context survives being archived.
 
-- [ ] **Dig**: a region dug into a pit of a set depth, with a flat floor and
-  walls at a set slope, and the choice to fill it with water to a set level
+- [ ] **Hydraulic erosion**: a region rained on - drops running downhill,
+  cutting gullies and laying sediment in the valleys - for a set number of
+  drops under a seed, bounded so one stroke finishes in a second or so
+  - The costliest tool: work it once per stroke over the stroke's region and
+    keep the answer, rather than raining again for every tile.
+  - After: Thermal erosion
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Hills**: a region filled with rolling hills - how many, their heights
-  and widths as ranges, and a seed - lower, rounder and more of them than
-  Mountain's one peak
+- [ ] **Copy, paste and mirror ground**: a region's ground copied and pasted
+  elsewhere, turned, or mirrored across a line, as engines' region tools do
+  - After: Duplicate, copy and paste, under Editor Workflow, whose keys it
+    shares
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Plateau**: a region raised flat-topped to a set height, with steep
-  walls and a scree slope at their feet - a mesa, or a shelf on a mountainside
+- [ ] **The flyout is the menu its tile says it is**: `#build-flyout` is a
+  `role="group"` of toggle buttons, while the tile that opens it carries
+  `aria-haspopup="menu"` from 12.15.2026 - so a reader told a menu opens finds
+  a group. Make the flyout a menu in full: `role="menu"`, `menuitemradio`
+  tools in place of the pressed buttons, arrow keys and `Home`/`End` walking
+  it, `Escape` shutting it back to the tile, and the focus moved into it when
+  it opens and returned when it closes
+  - The tile's half is done and is what this is measured against; nothing
+    about the pointer presses or the dock's group cards changes. Settle it in
+    Chromium from the page's own accessibility tree, as the tile's half was
+    (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Dunes**: a region of sand ridged across a wind heading - the dunes'
-  spacing, height and how far they wander - laid with sand as it is drawn
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Coastline**: a region kept as land and the ground beyond it lowered
-  under the sea, with a beach of a set width falling to the water and sand laid
-  on it, so an island is one stroke
-  - From: Interactive Build Mode `->` Sculpt Environment
+
+### UI/UX Override - the sculpt region gesture
+
+#### Found Issues
+
+- [ ] **Hold a drawn tile mark to the palette's white square in Node**: every
+  mark drawn in the repository for a palette or flyout tile carries the
+  artwork's own rounded square - `x=".5" y=".5" width="30.13" height="30.13"
+  rx="2"`, `.tile{fill:#fff;stroke:#3c6482;}` - and nothing in the suite says
+  so, so a mark drawn without one would ship as a dark figure on the column's
+  navy and read as a tile that failed to load
+  - **Issue**: a test proposed, not a defect found - all fourteen marks carry
+    the square today. `test/build-art.test.js` holds each built sculpt tool's
+    mark to being tracked, square and on the art's 31.13 viewBox, every one of
+    which a tile-less mark passes. The tile itself was settled for the five new
+    marks only by reading them as rendered pixels in Chromium, 38 to 57% of
+    each light against 4 to 8% navy, which is a check that runs only when the
+    UI/UX tester runs.
+  - **Goal**: beside the viewBox assertion in `every built sculpt tool has its
+    own mark in the repository`, assert the mark's source carries that rect and
+    that its `.tile` class fills `#fff`. `sculpt.svg`, the group's own tile,
+    carries one as well; `builder-settings.svg` and `tool-flyout.svg` do not
+    and must not, being marks drawn over a tile rather than tiles.
+  - From: UI/UX Override - the sculpt region gesture
 
 ## Game UI/UX
 
@@ -363,9 +394,12 @@ brush did not already do - with those five every tool declared with
 `gesture: 'brush'` works - while Dig and the region tools under it, Canyon and
 the paths, Slope and the lines, and Crater and the clicks each bring a gesture
 of their own with them, which is the work the items here are in the order of.
-Dig, Hills, Plateau, Dunes and Coastline were queued into `## Current` on
-12.21.2026 as the region gesture's own phase, Dig bringing the gesture; the
-items left below are the ones after them.
+Dig, Hills, Plateau, Dunes and Coastline were built on 12.24.2026 as the region
+gesture's own phase, Dig bringing the gesture, so every region tool but two now
+works. Those two - Hydraulic erosion and Copy, paste and mirror ground - were
+queued into `## Current` on 12.24.2026 with the flyout's menu roles, which
+needs nothing any tool needs; the items left below are the ones after them,
+each bringing a gesture of its own.
 
 - [ ] **Canyon**: a path drawn on the ground carved into a channel - its floor
   width, depth, wall steepness and how far its walls wander - the floor falling
@@ -388,12 +422,6 @@ items left below are the ones after them.
   filled with water and banked with sand, so a river is one stroke rather than
   a canyon, a water stroke and a sand stroke
   - After: Canyon, whose carve it reuses
-- [ ] **Hydraulic erosion**: a region rained on - drops running downhill,
-  cutting gullies and laying sediment in the valleys - for a set number of
-  drops under a seed, bounded so one stroke finishes in a second or so
-  - The costliest tool: work it once per stroke over the stroke's region and
-    keep the answer, rather than raining again for every tile.
-  - After: Thermal erosion
 - [ ] **Grade to a road**: a road or runway over uneven ground, with the
   ground under it levelled along its length and sloped into the ground beside
   it at a set angle, as engines' landscape splines do, so a road no longer
@@ -403,21 +431,6 @@ items left below are the ones after them.
 - [ ] **Stamps**: a library of landforms made by algorithm - a volcano, a
   butte, an atoll, a dune field and a crater field - placed by a click and
   scaled, turned and lifted by the gumball
-- [ ] **Copy, paste and mirror ground**: a region's ground copied and pasted
-  elsewhere, turned, or mirrored across a line, as engines' region tools do
-  - After: Duplicate, copy and paste, under Editor Workflow, whose keys it
-    shares
-- [ ] **The flyout is the menu its tile says it is**: `#build-flyout` is a
-  `role="group"` of toggle buttons, while the tile that opens it carries
-  `aria-haspopup="menu"` from 12.15.2026 - so a reader told a menu opens finds
-  a group. Make the flyout a menu in full: `role="menu"`, `menuitemradio`
-  tools in place of the pressed buttons, arrow keys and `Home`/`End` walking
-  it, `Escape` shutting it back to the tile, and the focus moved into it when
-  it opens and returned when it closes
-  - The tile's half is done and is what this is measured against; nothing
-    about the pointer presses or the dock's group cards changes. Settle it in
-    Chromium from the page's own accessibility tree, as the tile's half was
-    (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
 
 ### Starter Worlds
 
@@ -801,95 +814,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 530 earlier items in `TODO-archive.md`, newest last.
+> 535 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Thermal erosion**: the brush slumping every slope steeper than a set
-  angle of repose, ground moving downhill until it rests, over a set number of
-  passes
-  - **Settled**: two rows, `REPOSE` in degrees and `PASSES`. A pass sheds half
-    the steepest excess over the angle, shared among the downhill neighbours in
-    proportion to theirs, so a pair comes to rest at exactly the drop the angle
-    allows and a spike with four steep sides takes several passes rather than
-    inverting in one. What leaves a vertex lands where it falls, inside the
-    brush or just past its rim - the one pass in the group that writes a vertex
-    its region does not reach, so a slope at the edge sheds onto the ground
-    below it rather than standing as a wall of the tool's own making. `Ctrl` is
-    nothing to it.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Sharpen Multiple**: **Pinch and sharpen**: the brush drawing the ground
-  toward its middle and sharpening the peaks and ridges it passes over, for
-  crags no smoothing tool can make
-  - **Settled**: one row, `SHARPEN`, and one arithmetic - `smoothGround` run
-    the other way, a vertex pushed further from the mean of its four
-    neighbours. On a heightfield that is both halves of the tool at once: the
-    slopes either side of a crest steepen, so the crest narrows and the ground
-    on its flanks moves toward the line it runs along, while a peak standing
-    over all four of its neighbours is moved by the most of anything. `SHARPEN`
-    goes to 4, which is the crag a strength of 1 cannot reach. `Ctrl` is
-    nothing to it: pulling a vertex toward its neighbours is what `Shift`
-    already reaches, and pulling it past them puts a hollow where the peak was.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Ribbed Smear**: **Smudge**: the brush dragging the ground it starts on
-  along the stroke, as a paint program's smudge drags colour
-  - **Settled**: no rows of its own, as Smooth has none. Every vertex the
-    stroke reaches reads the ground from a point put back by how far along the
-    path it lies - the nearest point of the path, less the point the path began
-    at - so the press itself does not move and the far end of the stroke reads
-    the ground that was under the press. It is the first tool to need the whole
-    path rather than only where it began, which `sculptCanvasPoints` answers.
-    `Ctrl` drags the other way, carrying the ground ahead of the stroke back
-    along it.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Ribbed Smear 1**: a Smudge drag at an ordinary canvas zoom leaves a
-  ribbed sawtooth rather than a smear
-  - **Issue**: over a ridge 1,500 units tall, a 340 pixel drag across its near
-    flank left ground alternating up and down by 100 to 280 units from one
-    vertex to the next - the tallest step between two neighbours 282.7 units -
-    where the ground before the stroke read a flat 0 to 4. `smudgeGround` reads
-    each vertex's ground from `nearestOnPath`, the nearest of the stroke's
-    gathered points, so every vertex in one band reads from the same offset and
-    the offset jumps a whole band at each boundary. `nearestOnPath` says it may
-    snap to a point because "the path is already walked at `sculptSpacing`",
-    and nothing walks it at `sculptSpacing`: `dragStroke` in `js/main.js`
-    gathers every `STROKE_SAMPLE_PIXELS`, a flat 6 screen pixels, which was 155
-    world units at the view the reading was taken at, against a ground sampled
-    every 80. Six wheel turns in, where 6 pixels is 3 units, the ribbing is
-    gone. The other four tools read the ground at the vertex itself and are
-    unaffected. Seen in `.claude/ui-shots/tester-72-0/g-smudge-by-eye.png`.
-  - **Goal**: Resolve to [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md)
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Sharpen Multiple 1**: two places say `SHARPEN` at 4 quadruples a
-  crest's stand, where the arithmetic makes it five times
-  - **Issue**: `pinchGround` writes
-    `was[i] + (was[i] - total / count) * amount * weight`, so the figure is what
-    the stand is multiplied by and pushed back *on top of* the stand already
-    there: a vertex standing `d` over the mean of its four neighbours ends up
-    standing `(1 + sharpen) * d` over it. At 1 that is `2d`, which is why
-    "doubles" is right; at the 4 the row reaches it is `5d`, not `4d`. Measured
-    rather than reasoned, on a ridge whose crest stands 100 over flanks at 0 and
-    so 50 over the mean of its four neighbours: at `sharpen: 1` the crest reads
-    150, a stand of 100 - twice 50 - and at `sharpen: 4` it reads 300, a stand
-    of 250, which is five times 50. The same probe on a lone peak reads 200 and
-    500 against the 0 mean of its four neighbours. Two sentences state the 4:
-    `pinchGround`'s docstring at `js/environment/sculpt.js:840`, "at 1 a crest
-    doubles its stand over the ground either side of it, and at the top of the
-    row it quadruples it", which gets the 1 right and the 4 wrong in one
-    sentence; and
-    `docs/features.html:125`, "its `SHARPEN` reaching to four times the stand a
-    crest already has". Nothing fails - the suite holds the arithmetic itself,
-    at `test/sculpt.test.js` on the 150 and the -25, and never the multiple the
-    prose names - so this is two sentences telling a reader, or a model reading
-    the module to extend it, a figure the code does not produce. The copy in
-    `CHANGELOG.md` is corrected in place, a release note's prose not being
-    queued.
-  - **Goal**: Say five times at the 4 in both, keeping the "doubles at 1" that
-    is already right, and name what the multiple is measured against - the mean
-    of the four neighbours, which is what the code subtracts, rather than "the
-    ground either side of it", which is the flank and moves in the same stroke -
-    in that ridge the crest ends 175 over its flank rather than 200, the flank
-    having been pushed to -25 in the same pass. The row's own comment at
-    `js/environment/sculpt.js:202` names no 4 and needs only that second half.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Dropped Tail**: The sculpt brush's `SPACING` row changes nothing
   - **Issue**: `SPACING` is declared on `SCULPT_BRUSH`, drawn on every brush
     tool's panel, stepped, typed and read back, written onto the stroke and
@@ -1053,3 +979,83 @@ how the simulator got here rather than as a list still to be worked.
     rather than reasoned: `.claude/probe-72-2-flank.log` reads 150 / -25 / 175
     at `sharpen: 1` and 300 / -100 / 400 at the 4 the assertion uses.
   - From: UI/UX Override - the stroke's tail at a coarse SPACING
+- [x] **Dig**: a region dug into a pit of a set depth, with a flat floor and
+  walls at a set slope, and the choice to fill it with water to a set level
+  - **Settled**: the region gesture arrives with it, as the section said it
+    would. A region is drawn by a drag that spans one, through the same
+    `shapeFootprint` the lasso and Extrude draw their shapes with, and the
+    `SHAPE` row offers the four drag shapes that declare no fields of their own
+    - ellipse, rectangle, free and triangle - because a sculpt panel's subject
+    is the tool and a second set of shape rows would push a tool's own figures
+    off a dock that has 136px of scrolling room at 320 x 560. The other six are
+    reached through the lasso, which the tile minds. `RADIUS` and `SPACING`
+    leave the panel for a region tool and `SHAPE` and `EDGE` take their place,
+    headed `REGION` rather than `BRUSH`; `[` and `]` step the band where they
+    stepped the radius. Dig's own rows are `DEPTH`, `SLOPE`, `WATER` and the
+    depth the water stands at, and it carries no `EDGE`: the wall **is** the
+    region's band, which is the depth over the tangent of the slope, so two
+    rows settle it and a third naming it again would be a third to disagree.
+    It cuts and never fills, `Ctrl` raises the same profile as a mound, and
+    the water - the one surface a sculpt tool lays besides height, with Dunes'
+    sand and Coastline's - is held to the ground the pit was cut out of and
+    never written for a mound.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Hills**: a region filled with rolling hills - how many, their heights
+  and widths as ranges, and a seed - lower, rounder and more of them than
+  Mountain's one peak
+  - **Settled**: `COUNT`, `HEIGHT` and `WIDTH` as spans the hills are drawn
+    from, and `SEED`. Each hill is a smoothstep dome **added** to the ground
+    rather than written over it, so a field of them laid on a slope rolls along
+    the slope, and they add where they overlap. They are placed across the
+    square the region's figure covers, not `footprintBounds`'s - that one
+    carries the band outward for the tiling while a region's weight rises
+    inward from its boundary, so a quarter of that box is ground the region
+    never weighs, and five of six single-hill seeds read a peak of 0.00 there.
+    `Ctrl` sinks the same domes into hollows.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Plateau**: a region raised flat-topped to a set height, with steep
+  walls and a scree slope at their feet - a mesa, or a shelf on a mountainside
+  - **Settled**: Dig read the other way up, with one more thing in it - the
+    band is two slopes end to end rather than one. `HEIGHT`, `WALL`, `SCREE`
+    and `APRON`, the share of the rise the talus at the wall's foot carries;
+    the band is the scree's share over the tangent of its angle plus the rest
+    over the wall's, so Plateau carries no `EDGE` either. It raises and never
+    cuts, which is what makes a plateau drawn over a mountainside a shelf on
+    the mountain rather than a lid over it, and `Ctrl` sinks the same profile
+    into a quarry bench. An `APRON` of nothing is a sheer-walled mesa.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Dunes**: a region of sand ridged across a wind heading - the dunes'
+  spacing, height and how far they wander - laid with sand as it is drawn
+  - **Settled**: `HEADING`, `APART`, `HEIGHT`, `WANDER` and `SEED` - a
+    transverse dune field, the crests square to the wind. The heading is read
+    through `bearingToDirection`, the one pair everything in the project that
+    turns a bearing into a direction over the ground goes through, so a field
+    laid on 090 lies the way a strip laid on 090 does. The crests are a cosine
+    taken from nothing at the trough to the whole height at the crest, so the
+    dunes sit on the ground rather than cutting into it; the wandering is the
+    world's own fractal noise read **along** a crest rather than across it, so
+    one crest leaves the line gradually instead of breaking into dabs, and is
+    held to half the spacing, which is as far as a crest can go before it meets
+    the one beside it. `APART` is floored at two samples of the ground, under
+    which a crest and its trough fall between the same pair of vertices. The
+    sand is the `sand` element's own gradient rather than a second one declared
+    here. The row is `APART` and not `SPACING`, which is the brush's name: a
+    tool declaring one of the shared names has its row dropped from the panel
+    by `sculptPanelRows`, by design.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Coastline**: a region kept as land and the ground beyond it lowered
+  under the sea, with a beach of a set width falling to the water and sand laid
+  on it, so an island is one stroke
+  - **Settled**: `SEA`, `DEPTH` and `BEACH`, the band. It is the one pass that
+    writes ground its region does not reach, and that is the tool rather than
+    an oversight: what a coastline decides is which ground is land, so
+    everything else on the tile is sea. One expression over the weight covers
+    all three parts - the sea floor at nothing, the ground as it stands at one,
+    the beach between - which is what leaves no step where a separately written
+    sea floor would have one. The sand is laid where the band is above the
+    water, the water's own colour below it. A live selection **bounds where it
+    acts** rather than reducing the land, so the clip is handed to the pass
+    apart from the region: read off the product, ground a lasso cut away weighs
+    nothing and would be flooded, which is the opposite of what the lasso was
+    asked for. `Ctrl` takes the region under instead, which is a lake.
+  - From: Interactive Build Mode `->` Sculpt Environment
