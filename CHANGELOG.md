@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > 65 earlier entries in `CHANGELOG-2026.md`, newest first.
 
+## [1.0.0-alpha.1.73.1] - 2026-12-25
+
+The white tile under a drawn mark, held in Node. Every tile in the palette is
+the artwork's own rounded square with a figure over it, and the fourteen tiles
+among the sixteen marks drawn in the repository rather than copied from the
+artwork have to draw that square themselves - a mark without one is a dark
+figure on the column's dark navy, which reads as a tile that failed to load.
+All fourteen carry it, and nothing in the suite said so: the five newest were
+settled only by reading their rendered pixels in Chromium, which is a check
+that runs when the UI/UX tester runs and at no other time.
+
+### Added
+
+- **A drawn mark is held to the palette's white tile.** `assertDrawsTheTile`
+  in `test/build-art.test.js` reads the `<rect class="tile">` out of a mark's
+  own source, holds its five attributes - `x=".5"`, `y=".5"`,
+  `width="30.13"`, `height="30.13"`, `rx="2"` - and reads what the drawing's
+  stylesheet fills `.tile` with, asserting `#fff`. It is asked off two lists
+  rather than one, so a mark arriving either way is caught: per tool beside
+  the viewBox assertion in `every built sculpt tool has its own mark in the
+  repository`, which is what a tool joining `BUILT_SCULPT_TOOLS` passes
+  through, and over `BUILDER_DRAWN` in a test of its own, which is what a file
+  joining the copy-exempt list passes through. The second holds the two that
+  are figures rather than tiles - the gear that opens the builder's settings,
+  which sits on the white band across the head of the column, and the corner
+  wedge that says a tile is a group, drawn in the corner of the group's own
+  tile - to carrying no square at all, and holds all three of those names to
+  still being on the list they are read off, so neither half of the rule can
+  be satisfied by a name quietly leaving it. The marks copied from the artwork
+  are left where they are: the exporter gives that same rect a numbered class
+  of its own per file - `cls-2`, `cls-4`, `st6` and so on - rather than
+  `.tile`, and `every tool mark is drawn on the art's own square tile` already
+  holds every one of them to the square viewBox.
+
+Held in Node by 2,897 tests, 1 of them new in `test/build-art.test.js`, with
+the per-tool assertion added inside the test that already walks the built
+sculpt tools. A mutation run of 10 mutants caught 10, each by the test it
+names (`.claude/mutate-73-1.log`), and the mutants are in the art rather than
+in a script because the art is what the assertions read: the square taken out
+of a built tool's mark, seen once from each of the two lists; the square
+filled the palette's navy and filled `none`; drawn short of the square, with
+square corners, and from the corner rather than inset; the square taken out of
+`sculpt.svg`, which no built tool's id reaches; and a square given to the
+corner wedge and to the gear, which is the rule broken the other way. Every
+mutated file was restored from a byte copy and the restore checked.
+
+Nothing was settled in Chromium this release, which is the point of it: the
+reading of rendered pixels that had been the only evidence - 38 to 57% of each
+mark light against 4 to 8% navy - is now a Node assertion that runs on every
+`npm test`.
+
 ## [1.0.0-alpha.1.73.0] - 2026-12-24
 
 The sculpt group's second gesture and the five tools drawn with it: Dig, Hills,

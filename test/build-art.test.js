@@ -43,6 +43,46 @@ function scripts(dir = 'js') {
     });
 }
 
+// --- The white tile under a mark -----------------------------------------------------
+
+/**
+ * The artwork draws every palette tile as a white rounded square and the
+ * figure over it, so a mark drawn in the repository has to draw that square
+ * itself: inset half a unit on each side of the 31.13 tile, corners rounded by
+ * two, filled `#fff` and stroked in the palette's blue. A mark drawn without
+ * one ships as a dark figure on the column's own navy and reads as a tile that
+ * failed to load - which until these assertions only a reading of the rendered
+ * pixels in Chromium had ever caught.
+ */
+const TILE_ATTRIBUTES = [/\bx="\.5"/, /\by="\.5"/, /\bwidth="30\.13"/, /\bheight="30\.13"/, /\brx="2"/];
+
+/**
+ * The two drawn here that are not tiles and carry no square: the gear that
+ * opens the builder's settings, which sits on the white band across the head of
+ * the column and is not a tile - `main.js` and the band's own rule both say so
+ * in as many words - and the corner wedge that says a tile is a group, drawn in
+ * the corner of the group's own tile. What the two have in common is white
+ * already behind them, which is what a square of their own would have put there.
+ */
+const NOT_A_TILE = ['builder-settings.svg', 'tool-flyout.svg'];
+
+/** The `<rect class="tile">` a drawing lays under its figure, or null for none. */
+const tileRect = source => source.match(/<rect\b[^>]*\bclass="tile"[^>]*>/)?.[0] ?? null;
+
+/** What a drawing's own stylesheet fills `.tile` with, or null where it names none. */
+const tileFill = source => source.match(/\.tile\s*\{[^}]*?\bfill:\s*([^;}]+)/)?.[1]?.trim() ?? null;
+
+/** Hold a mark to the palette's white tile, drawn under its figure. */
+function assertDrawsTheTile(path) {
+    const source = read(path);
+    const rect = tileRect(source);
+    assert.ok(rect, `${path} draws no <rect class="tile">, so it is a dark figure on the column's navy`);
+    for (const attribute of TILE_ATTRIBUTES) {
+        assert.match(rect, attribute, `${path}'s tile is the artwork's own square: ${attribute.source}`);
+    }
+    assert.equal(tileFill(source), '#fff', `${path}'s .tile is filled white`);
+}
+
 // --- In the repository -----------------------------------------------------------
 
 test('the art is read from one tracked folder beside the scripts', () => {
@@ -128,6 +168,27 @@ test('a mark drawn here rather than copied is tracked, named by the code, and ne
 });
 
 /**
+ * And every one of them that *is* a tile draws the artwork's white square under
+ * its figure, the two that are figures rather than tiles aside. Keyed to
+ * `BUILDER_DRAWN` rather than to a list of its own, so the next mark drawn here
+ * is held to the square in the commit that adds it, without the reading of
+ * rendered pixels that is the only thing to have caught a missing one so far.
+ */
+test('a mark drawn here draws the palette\'s white tile under its figure', () => {
+    for (const name of BUILDER_DRAWN) {
+        const path = `${TARGET}/${name}`;
+        if (NOT_A_TILE.includes(name)) {
+            assert.equal(tileRect(read(path)), null, `${name} is a figure over white rather than a tile of its own`);
+            continue;
+        }
+        assertDrawsTheTile(path);
+    }
+    // The group's own tile is the one that is not named for a built tool.
+    assert.ok(BUILDER_DRAWN.includes('sculpt.svg'), 'the sculpt tile among them');
+    for (const name of NOT_A_TILE) assert.ok(BUILDER_DRAWN.includes(name), `${name} among them`);
+});
+
+/**
  * The sculpt group's own art: the tile, a mark for every nested tool that is
  * built, and the corner wedge that says the tile is a group. Only the built
  * ones, which is the palette's own rule one level down - a tile that does
@@ -141,6 +202,7 @@ test('every built sculpt tool has its own mark in the repository, named for the 
         const [, across, down] = read(sculptToolArt(id)).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/) ?? [];
         assert.equal(across, down, `${id} is square`);
         assert.ok(['31.13', '31.1'].includes(across), `${id} is on the art's tile, not ${across}`);
+        assertDrawsTheTile(sculptToolArt(id));
     }
     assert.equal(sculptToolArt('hammer'), null);
     assert.ok(tracked.has(TOOL_FLYOUT_MARK), 'and the corner that says a tile is a group');

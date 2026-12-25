@@ -42,29 +42,54 @@ from, so its context survives being archived.
     (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the sculpt region gesture
+### Code Review Override - the white tile a mark is held to
 
 #### Found Issues
 
-- [ ] **Hold a drawn tile mark to the palette's white square in Node**: every
-  mark drawn in the repository for a palette or flyout tile carries the
-  artwork's own rounded square - `x=".5" y=".5" width="30.13" height="30.13"
-  rx="2"`, `.tile{fill:#fff;stroke:#3c6482;}` - and nothing in the suite says
-  so, so a mark drawn without one would ship as a dark figure on the column's
-  navy and read as a tile that failed to load
-  - **Issue**: a test proposed, not a defect found - all fourteen marks carry
-    the square today. `test/build-art.test.js` holds each built sculpt tool's
-    mark to being tracked, square and on the art's 31.13 viewBox, every one of
-    which a tile-less mark passes. The tile itself was settled for the five new
-    marks only by reading them as rendered pixels in Chromium, 38 to 57% of
-    each light against 4 to 8% navy, which is a check that runs only when the
-    UI/UX tester runs.
-  - **Goal**: beside the viewBox assertion in `every built sculpt tool has its
-    own mark in the repository`, assert the mark's source carries that rect and
-    that its `.tile` class fills `#fff`. `sculpt.svg`, the group's own tile,
-    carries one as well; `builder-settings.svg` and `tool-flyout.svg` do not
-    and must not, being marks drawn over a tile rather than tiles.
-  - From: UI/UX Override - the sculpt region gesture
+- [ ] **A tile is held to being drawn under the figure, not just to being
+  there**: `a mark drawn here draws the palette's white tile under its figure`
+  asserts the square's geometry and its fill but never where in the drawing it
+  sits, so the half of its own name that says **under** is unchecked
+  - **Issue**: SVG paints in document order. A mark whose
+    `<rect class="tile">` is the last child of its `<g>` rather than the first
+    paints the white square *over* the figure, and every assertion added in
+    1.73.1 passes: `tileRect` finds the rect wherever it is, the five
+    attributes match, and `.tile` is still filled `#fff`. The tile then reads
+    as a blank white square in the column, which is the same "that tile failed
+    to load" the test was written to stop, arrived at from the other side. The
+    mutation run of 10 that settled the release never moved a rect, so this is
+    the one direction it did not probe. Every mark carries the rect first
+    today - `<g id="sculpt-coastline"><rect id="button" class="tile" .../>` and
+    so on - so nothing fails now.
+  - **Goal**: have `assertDrawsTheTile` read the rect's index in the source
+    against the first figure element after it (`<path`, `<circle`, `<polygon`,
+    `<ellipse`) and assert the rect comes first, with a message naming the
+    white square covering the figure. Then add the moved-rect mutant to the
+    run so the new assertion is shown to have teeth. `NOT_A_TILE`'s two are
+    unaffected: they carry no rect to order.
+  - From: Code Review Override - the white tile a mark is held to
+- [ ] **The nineteen copied marks carry the same white square and nothing
+  holds them to it**: the release held the fourteen drawn tiles to the
+  artwork's square and left the copied marks to `every tool mark is drawn on
+  the art's own square tile`, which holds them to a square viewBox only - the
+  very check 1.73.1 was queued because a tile-less mark passes it
+  - **Issue**: `assets/builder/select.svg`, `paint.svg`, `city.svg` and the
+    rest each draw the identical rect - `x=".5" y=".5" width="30.13"`
+    (or `30.1`) `height="30.13" rx="2" ry="2"`, filled `#fff`, stroked
+    `#3c6482` - and a copied mark that arrived without one would ship as a
+    dark figure on the column's navy exactly as a drawn one would, with the
+    suite silent. The release's reason for leaving them - the exporter's class
+    name - explains why `tileRect` cannot find them, not why they need no
+    check. 19 of the 33 drawings in the folder are unheld.
+  - **Goal**: find the rect by its geometry and its `id="button"`, which every
+    mark in the folder shares across both exporters, rather than by a class
+    name, then resolve that rect's own class out of the drawing's `<style>`
+    and assert the fill. The two tile sizes the art ships on, `30.13` and
+    `30.1`, both pass - `every tool mark is drawn on the art's own square
+    tile` already allows both viewBoxes and is the test to extend. The panels
+    the lasso and Extrude cut icons from, the folded tab, and `NOT_A_TILE`'s
+    two are not tiles and stay out of it.
+  - From: Code Review Override - the white tile a mark is held to
 
 ## Game UI/UX
 
@@ -814,26 +839,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 535 earlier items in `TODO-archive.md`, newest last.
+> 536 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Dropped Tail**: The sculpt brush's `SPACING` row changes nothing
-  - **Issue**: `SPACING` is declared on `SCULPT_BRUSH`, drawn on every brush
-    tool's panel, stepped, typed and read back, written onto the stroke and
-    saved into the environment file - and no stroke is laid any differently for
-    it. Three Smudge strokes drawn identically at 5%, 25% and 100% left ground
-    **0.00 units apart**, and each recorded the same 57 path points 153 units
-    apart. `sculptSpacing` is the only function that reads the figure, and
-    nothing in `js/` outside `js/environment/sculpt.js` calls it; the live drag
-    gathers by screen pixels instead. A row that reads back and does nothing is
-    worse than no row, and it is the control that would have prevented
-    **Ribbed Smear 1**.
-  - **Goal**: make `dragStroke` gather a sculpt brush's stroke at
-    `sculptSpacing` rather than at `STROKE_SAMPLE_PIXELS` - it already keeps
-    the `scale` needed to read the threshold in world units, and the cover
-    tools, which have no spacing row, keep the pixel rule. Settled together
-    with **Ribbed Smear 1**; see
-    [ribbed-smear.prompt.md](.claude/prompts/ribbed-smear.prompt.md).
-  - From: UI/UX Override - the sculpt group's last five brush tools
 - [x] The new passes carry the guards this release says it took out
   - **Issue**: the release's own **Changed** entry makes a principle of it -
     "Two figures are held by their rows rather than by a guard in the pass...
@@ -1059,3 +1066,41 @@ how the simulator got here rather than as a list still to be worked.
     nothing and would be flooded, which is the opposite of what the lasso was
     asked for. `Ctrl` takes the region under instead, which is a lake.
   - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Hold a drawn tile mark to the palette's white square in Node**: every
+  mark drawn in the repository for a palette or flyout tile carries the
+  artwork's own rounded square - `x=".5" y=".5" width="30.13" height="30.13"
+  rx="2"`, `.tile{fill:#fff;stroke:#3c6482;}` - and nothing in the suite says
+  so, so a mark drawn without one would ship as a dark figure on the column's
+  navy and read as a tile that failed to load
+  - **Issue**: a test proposed, not a defect found - all fourteen marks carry
+    the square today. `test/build-art.test.js` holds each built sculpt tool's
+    mark to being tracked, square and on the art's 31.13 viewBox, every one of
+    which a tile-less mark passes. The tile itself was settled for the five new
+    marks only by reading them as rendered pixels in Chromium, 38 to 57% of
+    each light against 4 to 8% navy, which is a check that runs only when the
+    UI/UX tester runs.
+  - **Goal**: beside the viewBox assertion in `every built sculpt tool has its
+    own mark in the repository`, assert the mark's source carries that rect and
+    that its `.tile` class fills `#fff`. `sculpt.svg`, the group's own tile,
+    carries one as well; `builder-settings.svg` and `tool-flyout.svg` do not
+    and must not, being marks drawn over a tile rather than tiles.
+  - **Settled**: the square is asserted off two lists rather than one, so a
+    mark arriving either way is held. `assertDrawsTheTile` in
+    `test/build-art.test.js` reads the `<rect class="tile">` out of a mark's
+    own source, holds its five attributes - `x=".5"`, `y=".5"`,
+    `width="30.13"`, `height="30.13"`, `rx="2"` - and reads what the drawing's
+    stylesheet fills `.tile` with, asserting `#fff`. It is called per tool
+    beside the viewBox assertion in `every built sculpt tool has its own mark
+    in the repository`, so a tool joining `BUILT_SCULPT_TOOLS` brings a tiled
+    mark with it; and over `BUILDER_DRAWN` in a test of its own, `a mark drawn
+    here draws the palette's white tile under its figure`, which is what covers
+    `sculpt.svg` and what holds `builder-settings.svg` and `tool-flyout.svg` to
+    carrying **no** tile - those two being figures over white already rather
+    than tiles: the gear on the white band across the head of the column, which
+    `main.js` and the band's own rule both call not a tile, and the wedge in
+    the corner of a group's own tile. The copied marks are left alone on
+    purpose: the artwork's exporter gives that same rect a numbered class of
+    its own per file - `cls-2`, `cls-4`, `st6` and so on - rather than `.tile`,
+    and `every tool mark is drawn on the art's own square tile` already holds
+    all of them to the square viewBox.
+  - From: UI/UX Override - the sculpt region gesture
