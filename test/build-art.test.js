@@ -47,14 +47,23 @@ function scripts(dir = 'js') {
 
 /**
  * The artwork draws every palette tile as a white rounded square and the
- * figure over it, so a mark drawn in the repository has to draw that square
- * itself: inset half a unit on each side of the 31.13 tile, corners rounded by
- * two, filled `#fff` and stroked in the palette's blue. A mark drawn without
- * one ships as a dark figure on the column's own navy and reads as a tile that
- * failed to load - which until these assertions only a reading of the rendered
- * pixels in Chromium had ever caught.
+ * figure over it, so a mark in the repository has to draw that square itself:
+ * inset half a unit on each side of the drawing's own tile, corners rounded by
+ * two, and filled `#fff`. A mark drawn without one ships as a dark figure on
+ * the column's own navy and reads as a tile that failed to load - which until
+ * these assertions only a reading of the rendered pixels in Chromium had ever
+ * caught.
+ *
+ * The square is found by `id="button"`, which every mark in the folder carries
+ * across both of the artwork's exporters, rather than by a class name. The
+ * fourteen drawn here call it `.tile`; the fourteen copied call it `.cls-2`,
+ * `.cls-4`, `.st1` and whatever else the export numbered it, so a class name
+ * would hold the first fourteen and leave the rest to a reading of the viewBox,
+ * which a tile-less mark passes.
  */
-const TILE_ATTRIBUTES = [/\bx="\.5"/, /\by="\.5"/, /\bwidth="30\.13"/, /\bheight="30\.13"/, /\brx="2"/];
+
+/** The elements the artwork draws a figure with, over the tile. */
+const FIGURE = /<(?:path|circle|polygon|ellipse)\b/;
 
 /**
  * The two drawn here that are not tiles and carry no square: the gear that
@@ -66,21 +75,65 @@ const TILE_ATTRIBUTES = [/\bx="\.5"/, /\by="\.5"/, /\bwidth="30\.13"/, /\bheight
  */
 const NOT_A_TILE = ['builder-settings.svg', 'tool-flyout.svg'];
 
-/** The `<rect class="tile">` a drawing lays under its figure, or null for none. */
-const tileRect = source => source.match(/<rect\b[^>]*\bclass="tile"[^>]*>/)?.[0] ?? null;
+/** The `<rect id="button">` a drawing lays under its figure, or null for none. */
+const tileRect = source => source.match(/<rect\b[^>]*\bid="button"[^>]*>/)?.[0] ?? null;
 
-/** What a drawing's own stylesheet fills `.tile` with, or null where it names none. */
-const tileFill = source => source.match(/\.tile\s*\{[^}]*?\bfill:\s*([^;}]+)/)?.[1]?.trim() ?? null;
+/** The side of the square a drawing is drawn on, read from its own viewBox. */
+const viewBoxSide = source => source.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)?.[1] ?? null;
 
-/** Hold a mark to the palette's white tile, drawn under its figure. */
+/** That side less the half unit inset on each side, which is the tile's own. */
+const insetSide = side => (Math.round((Number(side) - 1) * 100) / 100).toString();
+
+/** What a drawing's own stylesheet fills a class with, or null where it names none. */
+function classFill(source, name) {
+    const style = source.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? '';
+    let fill = null;
+    for (const [, selectors, body] of style.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        if (!selectors.split(',').some(selector => selector.trim() === `.${name}`)) continue;
+        const named = body.match(/(?:^|[;{\s])fill\s*:\s*([^;}]+)/);
+        if (named) fill = named[1].trim();
+    }
+    return fill;
+}
+
+/**
+ * Hold a mark's tile to the artwork's white square: drawn where the artwork
+ * draws it, sized to the drawing's own viewBox, and filled white by the
+ * drawing's own stylesheet. Returns the rect, for the caller that then asks
+ * where in the drawing it sits.
+ */
+function assertTheTile(path, source = read(path)) {
+    const rect = tileRect(source);
+    assert.ok(rect, `${path} draws no <rect id="button">, so it is a dark figure on the column's navy`);
+    assert.match(rect, /\bx="\.5"/, `${path}'s tile is inset half a unit from the left`);
+    assert.match(rect, /\by="\.5"/, `${path}'s tile is inset half a unit from the top`);
+    assert.match(rect, /\brx="2"/, `${path}'s tile has the artwork's rounded corners`);
+    assert.match(rect, /\bry="2"/, `${path}'s tile has them the other way too`);
+    const side = insetSide(viewBoxSide(source));
+    const [, across] = rect.match(/\bwidth="([\d.]+)"/) ?? [];
+    const [, down] = rect.match(/\bheight="([\d.]+)"/) ?? [];
+    assert.equal(across, side, `${path}'s tile fills its drawing across, leaving no navy gutter`);
+    assert.equal(down, side, `${path}'s tile fills its drawing down`);
+    const name = rect.match(/\bclass="([^"]+)"/)?.[1] ?? null;
+    assert.ok(name, `${path}'s tile carries the class the drawing fills it by`);
+    assert.equal(classFill(source, name), '#fff', `${path}'s tile is filled white, by .${name}`);
+    return rect;
+}
+
+/**
+ * And, for a mark drawn here, that the square is *under* the figure. SVG paints
+ * in document order, so a tile written as the last child of its group rather
+ * than the first passes every assertion above and paints the white square over
+ * the figure - which is the same blank tile a missing square gives, arrived at
+ * from the other side.
+ */
 function assertDrawsTheTile(path) {
     const source = read(path);
-    const rect = tileRect(source);
-    assert.ok(rect, `${path} draws no <rect class="tile">, so it is a dark figure on the column's navy`);
-    for (const attribute of TILE_ATTRIBUTES) {
-        assert.match(rect, attribute, `${path}'s tile is the artwork's own square: ${attribute.source}`);
-    }
-    assert.equal(tileFill(source), '#fff', `${path}'s .tile is filled white`);
+    const rect = assertTheTile(path, source);
+    const figure = source.search(FIGURE);
+    assert.notEqual(figure, -1, `${path} draws a figure over its tile`);
+    assert.ok(source.indexOf(rect) < figure,
+        `${path} draws its tile after the figure, so the white square covers the figure it sits under`);
 }
 
 // --- In the repository -----------------------------------------------------------
@@ -242,12 +295,21 @@ test('a shipped drawing links nothing outside itself', () => {
  * The art has been exported two ways: on a tile 31.13 across, and - the
  * palette's later marks, and the way out exported again with them - on one
  * 31.1 across. Either is the same square tile, drawn the same size by the page.
+ *
+ * And every one of them draws the artwork's white square on it. The viewBox
+ * alone is the check a mark without that square passes, which is the reason
+ * these assertions exist, so a copied mark is held to the square here exactly
+ * as a mark drawn here is held to it above - the whole palette, both exporters,
+ * one rect found by the `id="button"` they share.
  */
 test('every tool mark is drawn on the art\'s own square tile', () => {
     for (const tool of BUILD_TOOLS.filter(each => !each.bar)) {
-        const [, across, down] = read(toolMark(tool.id)).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/) ?? [];
+        const path = toolMark(tool.id);
+        const source = read(path);
+        const [, across, down] = source.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/) ?? [];
         assert.equal(across, down, `${tool.id} is square`);
         assert.ok(['31.13', '31.1'].includes(across), `${tool.id} is on the art's tile, not ${across}`);
+        assertTheTile(path, source);
     }
 });
 

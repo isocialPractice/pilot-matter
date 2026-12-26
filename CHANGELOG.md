@@ -7,6 +7,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > 65 earlier entries in `CHANGELOG-2026.md`, newest first.
 
+## [1.0.0-alpha.1.73.2] - 2026-12-26
+
+The same white tile asked the two things the release before it left out: where
+in the drawing the square sits, and whether the marks copied from the artwork
+carry one at all. A square drawn last in its group paints *over* the figure it
+is meant to sit under, which is the same blank tile a missing square gives,
+arrived at from the other side - and every assertion 1.73.1 added passed it.
+The fourteen copied marks, meanwhile, were held to a square viewBox and
+nothing else, which is the very check that release was queued because a
+tile-less mark passes. Both were found by the code review of 1.73.1 rather
+than by a failure: all 28 tiles in the folder are correct today, and now 28 of
+them say so.
+
+### Added
+
+- **The square is held to being under the figure.** `assertDrawsTheTile` in
+  `test/build-art.test.js` searches a drawn mark's source for the first
+  `<path`, `<circle`, `<polygon` or `<ellipse` and asserts the tile's own
+  offset is below it, failing with the white square covering the figure it
+  sits under. SVG paints in document order, so this is the whole of the
+  difference between a tile and a blank. It is asked of the marks drawn here
+  alone: eleven of the fourteen copied marks - the ones on the older
+  exporter's 31.13 tile - open with the dark panel their tile was cut out of,
+  whose border is a `<path` drawn before the rect, so the same assertion over
+  the folder would fail on those eleven correct drawings.
+- **And the copied marks are held to drawing it.** `assertTheTile`, which both
+  kinds now share, finds the rect by the `id="button"` all 28 tiles carry
+  across both of the artwork's exporters rather than by the `class="tile"`
+  only the fourteen drawn here carry, and resolves its fill by reading the
+  class off the rect and walking the drawing's own `<style>` for the last rule
+  naming that class that names a fill. The cascade and the grouped selector
+  lists both matter: `water.svg` fills its tile in `.cls-1,.cls-2{fill:#fff;}`
+  and then names `.cls-2` again for the stroke alone, and `accept.svg` does
+  the same the other way up, one exporter each. `every tool mark is drawn on
+  the art's own square tile` now calls it for all fifteen non-bar tools - the
+  fourteen copied marks and `sculpt.svg` - beside the viewBox assertion it
+  already made. The two panels the lasso and Extrude cut their icons from, the
+  folded tab and the two marks that are figures over white rather than tiles
+  stay out of it, the last two still asserted to carry no square at all.
+
+### Changed
+
+- **A tile is sized by its own drawing rather than by a list of sizes.** The
+  side is the viewBox's less the half unit inset on each side, so a drawing on
+  `31.13` wants `30.13`, one on `31.1` wants `30.1`, and neither passes the
+  other's figure - where the assertion it replaces pinned `width="30.13"` and
+  would have had to allow both to reach the copied marks.
+
+Held in Node by 2,897 tests, the whole of the new work going into the three
+tests that already walked the art. A mutation run of 8 caught 8, each by the
+test it names (`.claude/mutate-73-2.log`): the square moved to the end of its
+group in `sculpt-raise.svg` and in `sculpt.svg`, once down each list the drawn
+assertion is reached by; the square taken out of `select.svg`; its class in
+`runway.svg` swapped for one the same drawing fills navy, the geometry
+untouched; the tile dropped from the rule that fills it white in `water.svg`
+and in `accept.svg`; `city.svg`'s square drawn to the other exporter's size;
+and `extrude.svg`'s drawn from the corner rather than inset. 1.73.1's own run
+of 10 was made again against the rewritten helper and still catches 10
+(`.claude/mutate-73-1-again.log`). Every mutated file was restored from a byte
+copy and the restore checked.
+
+Nothing was settled in Chromium this release. The reading that found the two
+gaps was of the drawings themselves - all 33 in the folder, where the rect
+sits in each and what its class resolves to (`.claude/probe-73-2-tile.log`).
+
 ## [1.0.0-alpha.1.73.1] - 2026-12-25
 
 The white tile under a drawn mark, held in Node. Every tile in the palette is
