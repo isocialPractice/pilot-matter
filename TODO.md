@@ -42,77 +42,79 @@ from, so its context survives being archived.
     (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### Code Review Override - the half of the palette the tile order is asked of
+### Code Review Override - the figure a group reading cannot see
 
-#### Found Issues
-
-- [ ] **Half the palette's tiles may be drawn over their figures and nothing
-  says so**: the ordering assertion 1.73.2 added is asked of the fourteen marks
-  drawn here, and the fourteen copied from the artwork - which is the other
-  half of the same palette - are held to the square's geometry and its fill
-  without ever being asked where in the drawing it sits
-  - **Issue**: the release closed the geometry and the fill gap for the copied
-    marks and left the ordering gap open on exactly those marks, so a copied
-    tile moved to the end of its group - `select.svg`'s
-    `<rect id="button" class="cls-2" x=".5" y=".5" width="30.13" .../>` written
-    after `<path id="select-arrow">` instead of before it - paints the white
-    square over the figure and passes the whole suite. That is the same blank
-    tile the two items of 1.73.1 and 1.73.2 were both queued for, reached from
-    the one direction still unguarded, on 14 of the 28 tiles. The reason the
-    release gives for the scope is true as far as it goes but does not reach
-    this far: the eleven copied marks on the older exporter's 31.13 tile open
-    with a `<g id="Panel">` whose border `<path>` is drawn before the rect, so
-    `FIGURE` against the whole source would fail them - but `city.svg`,
-    `plane.svg` and `accept.svg`, the three on 31.1, carry no such group and
-    would pass it today, so the choice was between fourteen marks held by a
-    check that cannot see them and eleven held by none.
-  - **Goal**: ask the ordering of the rect's own group rather than of the whole
-    source, which every tile in the folder answers: all 28 write
-    `<rect id="button">` as the first child of the `<g>` that encloses it - the
-    sculpt marks inside `<g id="sculpt-raise">` and the like, the copied marks
-    inside `<g id="select-built-area">` and the like - while the Panel border
-    that defeats `FIGURE` sits in a sibling group entirely. So have
-    `assertTheTile` assert the rect is the first element after its nearest
-    enclosing `<g ...>` open tag, fold `assertDrawsTheTile`'s `FIGURE` reading
-    into it or drop it as the weaker form of the same question, and let the
-    assertion run for all 28 tiles. Then extend the mutation run with a copied
-    mark's square moved to the end of its group - `select.svg` for the 31.13
-    exporter and `city.svg` for the 31.1 one - so the new reach is shown to
-    have teeth on both. `NOT_A_TILE`'s two carry no rect at all and are
-    unaffected.
-  - From: Code Review Override - the half of the palette the tile order is
-    asked of
-- [ ] **`assertTheTile` reads a tile's width with a pattern that also reads
-  `stroke-width`**: `/\bwidth="([\d.]+)"/` matches inside a hyphenated
-  attribute name, because `\b` sits between the `-` and the `w`, so the figure
-  the assertion compares against the viewBox is whichever of the two the
-  exporter wrote first
-  - **Issue**: nothing fails today - all 28 tile rects style themselves by
-    class and carry no inline `stroke-width`, and every one writes `width`
-    fifth, after `id`, `class`, `x` and `y`. But a rect exported as
-    `<rect id="button" class="cls-2" stroke-width=".5" x=".5" y=".5"
-    width="30.13" height="30.13" rx="2" ry="2"/>` reads `.5` where it means
-    `30.13` and fails with `${path}'s tile fills its drawing across, leaving no
-    navy gutter`, which names the one thing that is not wrong with it. The
-    attribute order is the artwork's to change and this checkout has already
-    taken marks from two exporters that differ in more than that. The pattern
-    it replaced, `/\bwidth="30\.13"/`, was immune because it matched a literal:
-    the exposure arrived with the capture. `height` has no hyphenated
-    counterpart in SVG and `x`, `rx` and `ry` are reached with no boundary
-    inside `rx`/`ry`, so `width` is the only one of the five.
-  - **Goal**: guard the name in `assertTheTile` - `/(?<![-\w])width="([\d.]+)"/`
-    reads `30.13` off the rect above where `\bwidth` reads `.5` - and add an
-    inline `stroke-width` before the `width` of one tile to the mutation run as
-    a drawing that must still pass, which is the direction a mutant normally
-    does not cover. While that helper is open, give `viewBoxSide` returning
-    null a message of its own: `insetSide(null)` is `Number(null) - 1`, so a
-    drawing whose viewBox is not `0 0 W H` is compared against the string
-    `"-1"` and reported as a navy gutter rather than as a drawing with no
-    viewBox to measure from. `a shipped drawing links nothing outside itself`
-    asserts a viewBox exists but not its shape, so the two readings disagree
-    about what counts.
-  - From: Code Review Override - the half of the palette the tile order is
-    asked of
+- [ ] **A figure drawn before the rect's own group paints under the tile and
+  the suite passes it**: 1.73.3 asked the ordering of the rect's enclosing
+  group, which let all 28 tiles answer it, and the figure search it replaced is
+  gone - so the one direction that search covered and the group reading does
+  not is now covered by nothing
+  - **Issue**: the group reading asks only what sits between the group's open
+    tag and the rect, and whether the group draws anything after it. A figure
+    lifted out of that group and written *ahead* of it still paints first, so
+    the white square paints over it and the figure is invisible - the same
+    blank tile the three releases before this were queued for, from a third
+    side. Measured rather than reasoned: the first `<path>` of
+    `sculpt-raise.svg` moved out of `<g id="sculpt-raise">` and written before
+    its open tag, with the group's other figures left where they are, **passes
+    the whole suite**, while a copy of the suite carrying 1.73.2's
+    `assertDrawsTheTile` caught the same drawing by name - "draws its tile
+    after the figure, so the white square covers the figure it sits under"
+    (`.claude/code-review-outside-group.log`, the mutant restored byte-for-byte
+    and the restore checked). The release note called the replacement stronger;
+    it is stronger in the two directions it names - a figure that is a `<line>`,
+    a tile with no figure at all - and weaker in this one. That sentence is
+    corrected in the note, but the gap itself is open.
+  - **Goal**: hold what the drawing paints *before* the rect as well as what it
+    paints inside the group, without failing the eleven correct marks the whole
+    reading was moved for. The panel those eleven open with is drawn inside
+    `<g id="Panel">`, which **closes before** the group enclosing the rect ever
+    opens - `snow.svg` is `<g id="Panel">...</g><g id="buttons"><g
+    id="select-build-snow-button"><rect id="button">` - while the lifted figure
+    above sits in no group at all, directly under `<svg>`, and a figure moved
+    into the rect's own ancestry would sit in a group still open at the rect.
+    So assert that every figure element before the rect sits inside a group the
+    drawing has closed by the time the rect's outermost enclosing group opens,
+    which passes all 28 today and fails both of those. Then put the lifted
+    figure in the mutation run down each exporter - `sculpt-raise.svg` for a
+    mark drawn here, `select.svg` for a copied one - so the new reach is shown
+    to have teeth on both, and say in `assertTheTile`'s docstring which of the
+    three directions each assertion covers.
+  - From: Code Review Override - the figure a group reading cannot see
+- [ ] **The two items 1.73.3 archived record no settlement**: both were checked
+  off and moved to `## Complete` carrying their `**Issue**` and `**Goal**` and
+  nothing saying what was done about them
+  - **Issue**: `## Complete` is the record of how the simulator got here, and
+    the two items archived on 12.27.2026 - **Half the palette's tiles may be
+    drawn over their figures and nothing says so** and **`assertTheTile` reads
+    a tile's width with a pattern that also reads `stroke-width`** - state only
+    the complaint. A reader looking up how the tile-order gap was closed finds
+    the question and no answer, and cannot tell from the file whether the goal
+    was followed, departed from, or exceeded. The departure is the part that
+    matters: the goal offered "fold `FIGURE` in **or** drop it", the run
+    dropped it, and the reason - `snow.svg` drawing its flake with `<line>` and
+    `<polyline>`, which `FIGURE` never named - is in `CHANGELOG.md` and the
+    run's log and nowhere in the queue's own record. The run's log says "both
+    items checked and archived" and never claims to have written a `Settled`.
+    Measured, not assumed: 52 of the 60 most recently archived items carry a
+    nested `- **Settled**:` line and 8 do not, and those 8 are override
+    findings like these two - **Ribbed Smear 1**, **Dropped Tail**, **Five on
+    one bar** among them. So this is a recurring drift rather than a first, and
+    scoping the fix to today's two is a choice, not a reading of the file.
+    Older history is no guide here: 316 of the 540 items in `TODO-archive.md`
+    carry none, from before the property was the habit.
+  - **Goal**: write a `- **Settled**:` line into each of today's two, nested
+    with the item's other properties and above its `From:` line, saying what
+    the turn did: for the first, the ordering moved onto the rect's own group
+    so all 28 answer it, `assertDrawsTheTile` dropped rather than folded and
+    why, and the mutation run of 5 that holds it; for the second, the
+    `(?<![-\w])` guard, the new viewBox message, and the stroked-tile mutant
+    that has to keep passing. Leave both items checked and their titles and
+    `From:` lines exactly as they are - nothing in the release or the code
+    changes, this is the archive saying what the release already says. The
+    other 8 are the same gap and are not in this item's scope; raise them
+    separately if they are worth reopening at all.
+  - From: Code Review Override - the figure a group reading cannot see
 
 ## Game UI/UX
 
@@ -862,72 +864,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 538 earlier items in `TODO-archive.md`, newest last.
+> 540 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Gather Floor Prose**: two docstrings written with the new step state
-  what bounds a brush's gathering, and neither figure is the one the code
-  produces
-  - **Issue**: `STROKE_SAMPLE_PIXELS` in `js/build-tools.js:560` is introduced
-    as "the step a tool with no spacing row of its own is gathered at ... **and
-    the closest a stroke is ever gathered, whatever a row asks for**", and
-    `strokeStep` thirty lines below floors a sculpt brush at
-    `STROKE_CLOSEST_PIXELS`, which is 1. Measured:
-    `strokeStep(buildTool('sculpt'), { radius: 400, spacing: 0.05 }, 25)` is
-    **3.2** pixels, and `test/sculpt.test.js:273` asserts exactly that figure
-    seven lines before asserting `STROKE_SAMPLE_PIXELS === 6`. So the file carries
-    two constants that each call themselves the closest a stroke is gathered,
-    and the 6 is not one of them - a reader or a model extending the module
-    would write `Math.max(step, STROKE_SAMPLE_PIXELS)` on that sentence's
-    authority and silently undo the fine end of the row. The second sentence is
-    `nearestOnPath`'s, `js/environment/sculpt.js:988`: "`strokeStep` now walks a
-    brush's path at `sculptSpacing`, so the gathering is a sample of the ground
-    at its coarsest and the teeth would be short." One sample of the ground is
-    the **floor** the row is held at, not its ceiling - at `RADIUS` 4000 /
-    `SPACING` 100% the gathering is 4000 world units, 50 samples, which is the
-    whole reason reading the segment still matters. The line the change replaced
-    said "a sample of the ground at its closest", so the one word carries the
-    claim the other way.
-  - **Goal**: Say in `STROKE_SAMPLE_PIXELS`'s docstring that it is the step for
-    the tools with no spacing row, and leave the closest a stroke is gathered to
-    `STROKE_CLOSEST_PIXELS`, which already states it. In `nearestOnPath`, read
-    the floor as a floor: the gathering is at its finest a sample of the ground
-    and at the top of the row a whole brush radius, which is where the teeth
-    would be tall. Neither edit changes arithmetic, so the suite holding at
-    2,865 is the whole check.
-  - **Settled**: both sentences, as the goal gives them.
-    `STROKE_SAMPLE_PIXELS` is the step for the tools with no spacing row and no
-    floor under the ones that have one, naming `STROKE_CLOSEST_PIXELS` for how
-    close a reading may ever come; `nearestOnPath` reads `sculptSpacing`'s
-    sample of the ground as the floor it is - the gathering at its finest,
-    where the teeth would be too short to see, against a whole brush radius at
-    the top of the row, fifty samples at `RADIUS` 4000, where they stand
-    tallest. The suite held, at 2,868 by the end of the run. One thing was
-    added past the goal: a claim in these comments has now been wrong three
-    times, so both are pinned in `test/sculpt.test.js`'s existing comment test,
-    beside the measured 3.2 px the 6 was being called a floor over.
-  - From: UI/UX Override - the stroke's tail at a coarse SPACING
-- [x] **Flank Figure Comment**: the comment above the Pinch flank assertion
-  gives the `sharpen: 1` figures over an assertion that measures `sharpen: 4`
-  - **Issue**: `test/sculpt.test.js:1024` reads "Measured against the mean
-    rather than against the flanks, which move the other way in the same pass:
-    the crest ends 175 over its flank, not 200", and the assertion under it is
-    `(heightAt(four, 0, 0) - heightAt(four, GROUND_STEP, 0)).toFixed(2)` against
-    `'400.00'`. The 175 and the 200 are the `sharpen: 1` pair from
-    `pinchGround`'s own docstring - a crest at 150 over flanks at -25 - and the
-    `one` field in this test never reads a flank, so no assertion anywhere
-    produces them. At the 4 the test does measure, the crest stands 400 over its
-    flank where the against-the-flanks reading would say 500. A reader checking
-    the comment against the line it sits on finds neither figure.
-  - **Goal**: Give the comment the pair its own assertion produces - 400 over
-    the flank rather than the 500 the flanks-only reading expects - or move it
-    to the `sharpen: 1` case whose figures it already states. The suite holding
-    at 2,865 is the check either way.
-  - **Settled**: the first of the two, the comment carrying its own
-    assertion's pair - the crest 400 over a flank pushed to -100, against the
-    500 a flanks-only reading makes of five times a stand of 100. Measured
-    rather than reasoned: `.claude/probe-72-2-flank.log` reads 150 / -25 / 175
-    at `sharpen: 1` and 300 / -100 / 400 at the 4 the assertion uses.
-  - From: UI/UX Override - the stroke's tail at a coarse SPACING
 - [x] **Dig**: a region dug into a pit of a set depth, with a flat floor and
   walls at a set slope, and the choice to fill it with water to a set level
   - **Settled**: the region gesture arrives with it, as the section said it
@@ -1129,3 +1067,70 @@ how the simulator got here rather than as a list still to be worked.
     drawn to the other exporter's size; and `extrude.svg`'s drawn from the
     corner rather than inset.
   - From: Code Review Override - the white tile a mark is held to
+- [x] **Half the palette's tiles may be drawn over their figures and nothing
+  says so**: the ordering assertion 1.73.2 added is asked of the fourteen marks
+  drawn here, and the fourteen copied from the artwork - which is the other
+  half of the same palette - are held to the square's geometry and its fill
+  without ever being asked where in the drawing it sits
+  - **Issue**: the release closed the geometry and the fill gap for the copied
+    marks and left the ordering gap open on exactly those marks, so a copied
+    tile moved to the end of its group - `select.svg`'s
+    `<rect id="button" class="cls-2" x=".5" y=".5" width="30.13" .../>` written
+    after `<path id="select-arrow">` instead of before it - paints the white
+    square over the figure and passes the whole suite. That is the same blank
+    tile the two items of 1.73.1 and 1.73.2 were both queued for, reached from
+    the one direction still unguarded, on 14 of the 28 tiles. The reason the
+    release gives for the scope is true as far as it goes but does not reach
+    this far: the eleven copied marks on the older exporter's 31.13 tile open
+    with a `<g id="Panel">` whose border `<path>` is drawn before the rect, so
+    `FIGURE` against the whole source would fail them - but `city.svg`,
+    `plane.svg` and `accept.svg`, the three on 31.1, carry no such group and
+    would pass it today, so the choice was between fourteen marks held by a
+    check that cannot see them and eleven held by none.
+  - **Goal**: ask the ordering of the rect's own group rather than of the whole
+    source, which every tile in the folder answers: all 28 write
+    `<rect id="button">` as the first child of the `<g>` that encloses it - the
+    sculpt marks inside `<g id="sculpt-raise">` and the like, the copied marks
+    inside `<g id="select-built-area">` and the like - while the Panel border
+    that defeats `FIGURE` sits in a sibling group entirely. So have
+    `assertTheTile` assert the rect is the first element after its nearest
+    enclosing `<g ...>` open tag, fold `assertDrawsTheTile`'s `FIGURE` reading
+    into it or drop it as the weaker form of the same question, and let the
+    assertion run for all 28 tiles. Then extend the mutation run with a copied
+    mark's square moved to the end of its group - `select.svg` for the 31.13
+    exporter and `city.svg` for the 31.1 one - so the new reach is shown to
+    have teeth on both. `NOT_A_TILE`'s two carry no rect at all and are
+    unaffected.
+  - From: Code Review Override - the half of the palette the tile order is
+    asked of
+- [x] **`assertTheTile` reads a tile's width with a pattern that also reads
+  `stroke-width`**: `/\bwidth="([\d.]+)"/` matches inside a hyphenated
+  attribute name, because `\b` sits between the `-` and the `w`, so the figure
+  the assertion compares against the viewBox is whichever of the two the
+  exporter wrote first
+  - **Issue**: nothing fails today - all 28 tile rects style themselves by
+    class and carry no inline `stroke-width`, and every one writes `width`
+    fifth, after `id`, `class`, `x` and `y`. But a rect exported as
+    `<rect id="button" class="cls-2" stroke-width=".5" x=".5" y=".5"
+    width="30.13" height="30.13" rx="2" ry="2"/>` reads `.5` where it means
+    `30.13` and fails with `${path}'s tile fills its drawing across, leaving no
+    navy gutter`, which names the one thing that is not wrong with it. The
+    attribute order is the artwork's to change and this checkout has already
+    taken marks from two exporters that differ in more than that. The pattern
+    it replaced, `/\bwidth="30\.13"/`, was immune because it matched a literal:
+    the exposure arrived with the capture. `height` has no hyphenated
+    counterpart in SVG and `x`, `rx` and `ry` are reached with no boundary
+    inside `rx`/`ry`, so `width` is the only one of the five.
+  - **Goal**: guard the name in `assertTheTile` - `/(?<![-\w])width="([\d.]+)"/`
+    reads `30.13` off the rect above where `\bwidth` reads `.5` - and add an
+    inline `stroke-width` before the `width` of one tile to the mutation run as
+    a drawing that must still pass, which is the direction a mutant normally
+    does not cover. While that helper is open, give `viewBoxSide` returning
+    null a message of its own: `insetSide(null)` is `Number(null) - 1`, so a
+    drawing whose viewBox is not `0 0 W H` is compared against the string
+    `"-1"` and reported as a navy gutter rather than as a drawing with no
+    viewBox to measure from. `a shipped drawing links nothing outside itself`
+    asserts a viewBox exists but not its shape, so the two readings disagree
+    about what counts.
+  - From: Code Review Override - the half of the palette the tile order is
+    asked of

@@ -5,7 +5,96 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 65 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 66 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.73.3] - 2026-12-27
+
+The ordering 1.73.2 added was asked of fourteen of the palette's twenty-eight
+tiles, and the fourteen it left out are the ones it had just brought under the
+square's geometry and fill. A copied mark's rect moved to the end of its group
+paints the white square over the figure and passed the whole suite - the same
+blank tile the two releases before it were queued for, reached from the one
+direction still unguarded, on half the palette. The reason the release gave was
+true as far as it went: the eleven copied marks on the older exporter's 31.13
+tile open with the dark panel their tile was cut out of, whose border is a
+`<path` drawn before the rect, so a search of the whole source for the first
+figure fails those eleven correct drawings. What it missed is that the question
+has a narrower form every tile in the folder answers.
+
+### Changed
+
+- **Where the square sits is asked of its own group, which lets all 28 answer
+  it.** `assertTheTile` in `test/build-art.test.js` now finds the `<g ...>` the
+  `<rect id="button">` is drawn directly inside and asserts the rect is the
+  first thing in it, with only whitespace between the open tag and the rect, and
+  that it is not the last - something of the group's is drawn over it. All 28
+  tiles write it that way, the marks drawn here inside `<g id="sculpt-raise">`
+  and the like and the copied ones inside `<g id="select-built-area">` and the
+  like, while the panel that defeated the old reading sits in a sibling group
+  entirely, behind the tile and correctly so. The nearest open tag before the
+  rect is the enclosing one: a group that opened and closed again leaves its
+  `</g>` above the rect, which is not whitespace, so the reading guards itself.
+- **`assertDrawsTheTile` is gone, and with it the figure search it was built
+  on.** It could not be folded in as written: `snow.svg` draws its flake with
+  `<line>` and `<polyline>`, neither of which the pattern ever named, so the
+  figure it found in that drawing was the Panel's border - before the rect - and
+  a fold would have failed a correct mark. *Not the last thing its group draws*
+  replaces it and holds two things the figure search did not: a tile whose
+  figure is a line, and a tile shipped with no figure at all. It does not hold
+  the one thing the figure search did hold, so the trade is a trade rather than
+  a gain all round - a figure drawn *before* the rect's own group paints under
+  the square as surely as one drawn after it, and a reading asked only about
+  that group cannot see it. Measured both ways against the same drawing, a
+  figure of `sculpt-raise.svg` lifted out of its group and written ahead of it:
+  the reading that ships passes it, the one dropped caught it by name
+  (`.claude/code-review-outside-group.log`). Telling that figure from the panel
+  eleven correct marks draw before their group is a reading of its own, so it is
+  queued rather than written here. Its two callers now ask `assertTheTile`
+  directly.
+
+### Fixed
+
+- **The tile's width is no longer read off a `stroke-width`.**
+  `/\bwidth="([\d.]+)"/` matched inside the hyphenated name, because `\b` sits
+  between the `-` and the `w`, so a rect exported as `stroke-width=".5" ...
+  width="30.13"` compared `.5` against the viewBox and failed with
+  `tile fills its drawing across, leaving no navy gutter`, which names the one
+  thing not wrong with it. `/(?<![-\w])width="/` reads the rect's own width.
+  Nothing failed today - all 28 rects style themselves by class and write
+  `width` fifth - but the attribute order is the artwork's to change and this
+  checkout already carries marks from two exporters that differ in more than
+  that. The pattern it replaced in 1.73.2, `/\bwidth="30\.13"/`, was immune
+  because it matched a literal: the exposure arrived with the capture. `height`
+  has no hyphenated counterpart in SVG, and `\bx=` cannot reach inside `rx=`
+  because there is no boundary between two word characters, so `width` was the
+  only one of the six the rect is read by - `x`, `y`, `width`, `height`, `rx`
+  and `ry`.
+- **A drawing with no `0 0 W H` viewBox says so.** `viewBoxSide` returns null
+  for one, and `insetSide(null)` is `Number(null) - 1`, so the tile was compared
+  against the string `"-1"` and reported as a navy gutter rather than as a
+  drawing with no side to measure from. `a shipped drawing links nothing outside
+  itself` asserts a viewBox exists but not its shape, so the two readings
+  disagreed about what counts.
+
+Held in Node by 2,897 tests, the same count as the release before it: the work
+is reach and wording inside three assertions the suite already made, not a test
+of its own. A mutation run of 5 answered as it should
+(`.claude/mutate-73-3.log`), four caught and one required to pass: a copied
+mark's square moved to the end of its group on each exporter, `select.svg` on
+31.13 and `city.svg` on 31.1 - the second of which the old reading would pass
+today, since marks on that exporter carry no panel; `sculpt-raise.svg` with the
+three figures over its tile taken out, which is first and last at once; its
+viewBox moved off the origin, checked on the new message and not only on the
+test; and, passing, a tile that styles its stroke inline before its own width.
+That last one says nothing unless the reading it was written for would have
+failed it, so the old pattern was put back in a copy of the suite and run
+against the same drawing: it failed with the navy gutter, having read `.5` as
+the tile's width (`.claude/probe-73-3-width.log`). Every mutated file was
+restored from a byte copy, the restore checked, and the copy removed.
+
+Nothing was settled in Chromium this release. The reading that settled the
+scope was of the drawings themselves: all 33 in the folder, where each rect's
+nearest enclosing group opens and what stands between.
 
 ## [1.0.0-alpha.1.73.2] - 2026-12-26
 
@@ -7033,184 +7122,3 @@ neighbour lit all 201 by 201 vertices of it to find the three the join had moved
 - `js/api/matter.js` publishes the water surface a world settled at, as
   `environment.water`, which is what lets `join` settle an assembly's water
   without each tile reaching into the next one's closure.
-
-## [1.0.0-alpha.1.30.0] - 2026-10-27
-
-The endless world stops showing its joins, and the element registry grows the
-range kind the mountain's footprint items were waiting on. Both were items the
-10.25.2026 pruning pass read against the source and deliberately left unchecked,
-so this is the half of that pass that was real work rather than bookkeeping.
-
-The `TODO.md` entries below, from the pruning pass itself, had been sitting
-unreleased because every change in them was to `TODO.md` and this file. They
-ship here.
-
-### Added
-
-- **A fourth range kind: `gated`, a pair of bounds a switch turns on.** The
-  three kinds were `span`, `scalar` and `gradient`, and none of them was a pair
-  of bounds a checkbox turns on, which is what blocked the four mountain-shape
-  items in `## Environment Design` - there was nothing to build them with.
-  `gated(low, high, defaultLow, defaultHigh)` declares one, `resolveConfig`
-  resolves it to `{ on, range }`, and it is clamped and uncrossed by the same
-  code a `span` is: `test/environment-elements.test.js` holds the two kinds
-  against each other over nine awkward pairs rather than writing the clamp's
-  answers out twice.
-
-  The reason it has to be a kind of its own, rather than a span with a value
-  that means nothing: a span always applies, so saying "leave this alone" with
-  one means finding a figure the generator reads as no opinion - and then the
-  generator can never be asked for that figure. A switch says it outright.
-
-  It is off unless something turns it on, so declaring one on an element every
-  preset places moves no world already described. A bare `[low, high]` turns it
-  on, because a caller that troubled to name bounds is asking for them to be
-  used, and anything other than `true` at `on` reads as off, so what a generator
-  gets is always an answer rather than a value to test for truthiness.
-- **The mountain's footprint can be said outright, as a gated `length` and
-  `width`.** They are the two axes of the ellipse a peak is drawn on. Off, each
-  gives way to what was always there - `width` to `radius`, and `length` to
-  `radius` stretched by `girth` - so a peak is round, stretched by a random
-  amount, or exactly the footprint it was asked for. With both given, `girth`
-  has nothing left to say about that peak; with only the width given it still
-  does, because the long axis is then the one the generator is working out.
-- **The panel draws a gated range as three rows: the switch, then its `MIN` and
-  `MAX`.** The switch is a range like any other, so the one stepper, the one
-  typing path and the one clamp all reach it and the panel grows no second kind
-  of row - what it declares instead is a step of its own, `GATE_RANGE`, without
-  which a press would move a fiftieth of the way from off to on and take fifty
-  presses to throw. It reads `OFF` or `ON` rather than `0` or `1`, and a refused
-  figure is refused in the same words. Its bounds stay listed while it is off,
-  so a range can be set up before it is turned on and no row moves under the
-  cursor as the switch is worked.
-- **`tilesTouching(index)` in `js/world-tiles.js`: the eight tiles one tile can
-  share a vertex with.** Four meet it along a side and four only at a corner,
-  and the corners have to be on the list - a corner vertex is a place four tiles
-  reach, so a tile settled against its sides alone leaves four corners of its
-  own ground unmatched. `test/world-tiles.test.js` measures the list against the
-  field arithmetic rather than against itself: every tile named shares a vertex,
-  every tile not named shares none, and a sides-only list fails it.
-
-### Changed
-
-- **Every tile of the endless world is now settled against the tiles already
-  laid beside it, as it is laid.** `matchEdges` had no caller outside
-  `js/api/matter.js`, so a host assembling its own world got settled joins and
-  the simulator did not. The base ground hid it: `applyBase` samples the noise
-  at world coordinates, so the ground runs on across a join whatever tile draws
-  it. What did not run on was anything an element added, because elements are
-  placed from a per-tile seed - a peak whose radius reached past the edge was
-  raised on one side of it and not the other.
-
-  `Terrain.joinTile` hands the new field and every drawn neighbour to
-  `matchEdges` in a single call, because a vertex four tiles reach has to be
-  settled against all four at once or it closes against neither. It runs before
-  the mesh is built, so the tile is drawn once from matched ground rather than
-  drawn and corrected, and the neighbours whose own ground moved are written
-  back into the geometry they already carry rather than rebuilt - a join moves a
-  few vertices either side of one edge, and rebuilding a plane to redraw that
-  would spend the cost of generating a tile on a frame already generating one.
-  Only the tile being added is read, so the per-frame budget `drawTiles` spends
-  is the budget it always was.
-
-  A redrawn tile records its water again. The resting heights and colours are
-  read off the finished field, so a surface recorded before a join rests on
-  ground that has since moved, and `watered` comes off with it or a paused world
-  leaves the old surface over the new ground.
-- **Five roadmap sections were pruned of the work the simulator had already
-  built.** `## Flight Controls`, `## Simulator Configuration`,
-  `## Simulator API` and sixteen of the twenty items in
-  `## Environment Design` were read against the source, checked off and
-  archived, along with three of the four edge-algorithm items in
-  `## World & Environment` - 49 items in all. Nothing was deleted and no
-  section header was removed: each kept its heading and its opening paragraph
-  as the record of that area of work, which is what
-  **Roadmap Section Structure** asks for. `node todo.mjs --pending` read 67
-  before the pass.
-- **Five items were read against the source and left unchecked, which is the
-  half of pruning that is easy to skip.** The four mountain-shape items in
-  `## Environment Design` ask for checkbox-gated `min`/`max` length, width and
-  girth; `mountain` in `js/environment/elements.js` declares `radius` as one
-  footprint span and `girth` as `scalar(0, 1, 0)`, and the three range kinds
-  are `span`, `scalar` and `gradient`, so there is no gate for them to be built
-  on. In `## World & Environment`, reassembling the five environments against
-  the seam algorithm is not done: `matchEdges` has no caller outside
-  `js/api/matter.js`, so a host that assembles its own world gets settled joins
-  and the simulator does not. Each item carries the finding beneath it, so the
-  next run reads a conclusion rather than repeating the search.
-
-  Three of those five are the ones this version closes.
-- **`### Pruning the Roadmap` no longer opens on the condition its own pass
-  removed.** The section's opening paragraph described five sections as still
-  listing built work and carried a count of the queue, both of which the pruning
-  pass had just made false - a reader taking it at its word would re-open a pass
-  against five sections whose remaining items are genuinely unfinished. The
-  paragraph now names the five sections as read and says nothing built is left
-  listed under any of them - `## Environment Design` and `## World & Environment`
-  hold the outstanding work, and the other three hold nothing at all, keeping
-  their headings as the record of that area of work. The count is dropped rather
-  than corrected: a figure for a moving queue is stale by the time it is read,
-  so the paragraph points at `node todo.mjs --pending` instead of quoting a
-  number. The mechanism sentence above it and the standing procedure below it
-  are unchanged, since both are still true and are why the section keeps its
-  items.
-- **The Canyon Run pruning item states one counter instead of three numbers.**
-  The item called its straggler the sixth instance, then set the trigger for
-  changing how items are queued at a third instance, then named the thing not to
-  write as a seventh pruning item - three numbers for one decision, with nothing
-  saying which was being counted. It now names a single counter, pruning items
-  the section has produced, standing at six, and says where to count it:
-  `TODO-archive.md`, which is the full record, rather than `## Complete`, which
-  `recentsByNumber` holds to the ten newest items and which four more
-  completions would roll the first of the five out of. While all five sit in
-  both files a search across the two double-counts them. The item also now says
-  where the fix belongs: `## Current` is a staging area whose copies archive on
-  their own, `todo.mjs` carries no notion of item identity across the two
-  copies, and no rule covers the original left behind - so the change the item
-  gestures at is a change to the automation tool rather than to this repository.
-- **The `local-weather` branch is not going to be merged, and the item that
-  asked for it now says what to do instead.** It made the merge conditional on
-  the branch's API stabilizing, and nobody had recorded an answer. The answer is
-  that the condition will never be met: the surface is `export const WEATHER`
-  hand-edited in the module and `STYLE = resolve(WEATHER)` resolved once at
-  import, which is a build-time constant rather than an API settling down.
-  Nothing of `js/weather-style.js` can come across either - its `day`/`night`
-  switch is superseded by the continuous cycle in `js/day-night.js`, and its one
-  shared terrain colouring function has no seam to attach to an element
-  registry. What is worth having is `js/weather.js`: the cloud deck, the rain,
-  the strike timing and the celestial sprite, lifted onto main's own surfaces.
-  The branch is one commit off the initial commit of 02.21.2026 and describes a
-  repository with no test suite, no tiles, no presets and no water; merging it
-  conflicts across about a hundred files and resolves to deleting main. The item
-  carries the whole reading, dated, so no later run asks the question again.
-
-### Fixed
-
-- **A copy of an element's configuration no longer reads "an object, therefore
-  a gradient".** `structuredCloneConfig` in `js/element-editor.js` copied any
-  non-array object by spreading its `light` and `dark`, which was safe only
-  while a gradient was the one range kind resolving to an object. A gated range
-  resolves to one too, so the old branch order would have thrown on the way out
-  of the panel rather than copying the wrong thing. It reads the pair first now,
-  and the panel's placements round-trip through `resolveConfig` unchanged.
-
-### Testing
-
-- **A seeded mountain world is pinned to a recorded fingerprint, not to a second
-  run of the same code.** The claim behind the footprint gates is that no world
-  already described moved: each gate is read in place of the one draw the value
-  it replaces spent, so the random stream is the same length whichever way the
-  gates are set, and every peak is laid where it was. A test comparing
-  gated-off against ungated within the current code passes on any change that
-  moves both - which is every change to the draw order, and the draw order is
-  the thing that has to hold. The fingerprint catches it; verified by reordering
-  the generator and watching it fail. All five preset worlds were also hashed
-  before and after the change and are byte-identical.
-- **`js/terrain.js` is read as source text, the way `js/walls.js` is.** It
-  imports Three.js and cannot be constructed in Node, so what
-  `test/page.test.js` pins is the ordering and the completeness a renderer has
-  to hold and that nothing else can see: that the join runs before the mesh is
-  built, that every neighbour goes into one `matchEdges` call, and that a
-  redrawn tile records its water again. Each was verified by mutation - settling
-  after the draw, settling one neighbour at a time, and dropping the water -
-  with the suite failing on all three.
