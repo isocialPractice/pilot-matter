@@ -60,10 +60,17 @@ function scripts(dir = 'js') {
  * `.cls-4`, `.st1` and whatever else the export numbered it, so a class name
  * would hold the first fourteen and leave the rest to a reading of the viewBox,
  * which a tile-less mark passes.
+ *
+ * And where in the drawing it sits is asked of the rect's *own group* rather
+ * than of the whole source, which is what lets all 28 answer it. Every mark in
+ * the folder writes `<rect id="button">` as the first child of the group that
+ * encloses it - `<g id="sculpt-raise">` for a mark drawn here, `<g
+ * id="select-built-area">` for a copied one - while the dark panel the copied
+ * marks were cut out of sits in a sibling group entirely, behind the tile and
+ * correctly so. A search of the whole source for the first figure element
+ * instead, which is what this asked until 12.27.2026, read that panel's border
+ * and so could only be asked of the fourteen drawn here.
  */
-
-/** The elements the artwork draws a figure with, over the tile. */
-const FIGURE = /<(?:path|circle|polygon|ellipse)\b/;
 
 /**
  * The two drawn here that are not tiles and carry no square: the gear that
@@ -80,6 +87,18 @@ const tileRect = source => source.match(/<rect\b[^>]*\bid="button"[^>]*>/)?.[0] 
 
 /** The side of the square a drawing is drawn on, read from its own viewBox. */
 const viewBoxSide = source => source.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)?.[1] ?? null;
+
+/**
+ * The `<g ...>` tag the rect is drawn directly inside, with whatever its group
+ * drew above it. The nearest open tag before the rect is the enclosing one: a
+ * group that opened and closed again leaves its `</g>` in `above`, which is
+ * not whitespace, so the reading guards itself.
+ */
+function enclosingGroup(source, rect) {
+    const before = source.slice(0, source.indexOf(rect));
+    const open = [...before.matchAll(/<g\b[^>]*>/g)].pop();
+    return open ? { tag: open[0], above: before.slice(open.index + open[0].length) } : null;
+}
 
 /** That side less the half unit inset on each side, which is the tile's own. */
 const insetSide = side => (Math.round((Number(side) - 1) * 100) / 100).toString();
@@ -98,9 +117,12 @@ function classFill(source, name) {
 
 /**
  * Hold a mark's tile to the artwork's white square: drawn where the artwork
- * draws it, sized to the drawing's own viewBox, and filled white by the
- * drawing's own stylesheet. Returns the rect, for the caller that then asks
- * where in the drawing it sits.
+ * draws it, sized to the drawing's own viewBox, filled white by the drawing's
+ * own stylesheet, and drawn first in its own group so the figure paints over
+ * it. SVG paints in document order, so a tile written as the last child of its
+ * group rather than the first passes every other assertion here and paints the
+ * white square over the figure - the same blank tile a missing square gives,
+ * arrived at from the other side. Returns the rect.
  */
 function assertTheTile(path, source = read(path)) {
     const rect = tileRect(source);
@@ -109,31 +131,26 @@ function assertTheTile(path, source = read(path)) {
     assert.match(rect, /\by="\.5"/, `${path}'s tile is inset half a unit from the top`);
     assert.match(rect, /\brx="2"/, `${path}'s tile has the artwork's rounded corners`);
     assert.match(rect, /\bry="2"/, `${path}'s tile has them the other way too`);
-    const side = insetSide(viewBoxSide(source));
-    const [, across] = rect.match(/\bwidth="([\d.]+)"/) ?? [];
+    const viewBox = viewBoxSide(source);
+    assert.ok(viewBox, `${path} has no "0 0 W H" viewBox to measure its tile against`);
+    const side = insetSide(viewBox);
+    // `(?<![-\w])` and not `\b`, which sits between the `-` and the `w` of a
+    // `stroke-width` and would read its figure as the tile's own width.
+    const [, across] = rect.match(/(?<![-\w])width="([\d.]+)"/) ?? [];
     const [, down] = rect.match(/\bheight="([\d.]+)"/) ?? [];
     assert.equal(across, side, `${path}'s tile fills its drawing across, leaving no navy gutter`);
     assert.equal(down, side, `${path}'s tile fills its drawing down`);
     const name = rect.match(/\bclass="([^"]+)"/)?.[1] ?? null;
     assert.ok(name, `${path}'s tile carries the class the drawing fills it by`);
     assert.equal(classFill(source, name), '#fff', `${path}'s tile is filled white, by .${name}`);
+    const group = enclosingGroup(source, rect);
+    assert.ok(group, `${path}'s tile is drawn in no group, so nothing in the drawing sits over it`);
+    assert.equal(group.above.trim(), '',
+        `${path}'s tile is not the first thing its group draws, so the white square covers the figure it sits under`);
+    const over = source.slice(source.indexOf(rect) + rect.length).trimStart();
+    assert.ok(!over.startsWith('</g>'),
+        `${path}'s tile is the last thing its group draws, so the tile ships blank`);
     return rect;
-}
-
-/**
- * And, for a mark drawn here, that the square is *under* the figure. SVG paints
- * in document order, so a tile written as the last child of its group rather
- * than the first passes every assertion above and paints the white square over
- * the figure - which is the same blank tile a missing square gives, arrived at
- * from the other side.
- */
-function assertDrawsTheTile(path) {
-    const source = read(path);
-    const rect = assertTheTile(path, source);
-    const figure = source.search(FIGURE);
-    assert.notEqual(figure, -1, `${path} draws a figure over its tile`);
-    assert.ok(source.indexOf(rect) < figure,
-        `${path} draws its tile after the figure, so the white square covers the figure it sits under`);
 }
 
 // --- In the repository -----------------------------------------------------------
@@ -234,7 +251,7 @@ test('a mark drawn here draws the palette\'s white tile under its figure', () =>
             assert.equal(tileRect(read(path)), null, `${name} is a figure over white rather than a tile of its own`);
             continue;
         }
-        assertDrawsTheTile(path);
+        assertTheTile(path);
     }
     // The group's own tile is the one that is not named for a built tool.
     assert.ok(BUILDER_DRAWN.includes('sculpt.svg'), 'the sculpt tile among them');
@@ -255,7 +272,7 @@ test('every built sculpt tool has its own mark in the repository, named for the 
         const [, across, down] = read(sculptToolArt(id)).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/) ?? [];
         assert.equal(across, down, `${id} is square`);
         assert.ok(['31.13', '31.1'].includes(across), `${id} is on the art's tile, not ${across}`);
-        assertDrawsTheTile(sculptToolArt(id));
+        assertTheTile(sculptToolArt(id));
     }
     assert.equal(sculptToolArt('hammer'), null);
     assert.ok(tracked.has(TOOL_FLYOUT_MARK), 'and the corner that says a tile is a group');
@@ -296,10 +313,11 @@ test('a shipped drawing links nothing outside itself', () => {
  * palette's later marks, and the way out exported again with them - on one
  * 31.1 across. Either is the same square tile, drawn the same size by the page.
  *
- * And every one of them draws the artwork's white square on it. The viewBox
- * alone is the check a mark without that square passes, which is the reason
- * these assertions exist, so a copied mark is held to the square here exactly
- * as a mark drawn here is held to it above - the whole palette, both exporters,
+ * And every one of them draws the artwork's white square on it, first in its
+ * own group. The viewBox alone is the check a mark without that square passes,
+ * which is the reason these assertions exist, so a copied mark is held to the
+ * square here exactly as a mark drawn here is held to it above, and to the same
+ * reading of where in the drawing it sits - the whole palette, both exporters,
  * one rect found by the `id="button"` they share.
  */
 test('every tool mark is drawn on the art\'s own square tile', () => {
