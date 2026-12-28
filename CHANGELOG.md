@@ -5,7 +5,80 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 66 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 67 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.73.4] - 2026-12-28
+
+The blank tile is reached from three directions and the palette's check now
+covers all three. 1.73.3 closed two of them for the whole folder and said so:
+its own note recorded that the figure search it dropped had held a third
+direction the group reading cannot see, and queued that remainder rather than
+claiming it. This is the remainder. A figure lifted clear of the rect's groups
+and written *ahead* of them paints before the white square and is covered by
+it, while both of 1.73.3's readings pass untouched - the group above the rect is
+still empty, and the group still paints over it. Nothing in the artwork moved;
+the work is reach and wording inside one helper.
+
+### Changed
+
+- **Everything a drawing paints before its tile has to sit in a group it has
+  closed again.** `assertTheTile` in `test/build-art.test.js` takes the third
+  direction in two assertions. `outermostGroup` walks the `<g>` opens and closes
+  before the `<rect id="button">` and returns the foot of its ancestry - every
+  group opened earlier than that one the drawing has closed, by definition, so
+  the rest of the reading needs only to ask how deep a thing is.
+  `paintedOutsideAnyGroup` then reports everything painted above that tag
+  outside any group and has to report nothing, and what stands between that tag
+  and the rect has to be group open tags alone, which is what reaches a figure
+  moved into the ancestry but above the group the rect sits in directly. All 28
+  tiles pass unchanged.
+- **The reading names what paints nothing, not what paints.** `PAINTS_NOTHING`
+  is `svg`, `defs`, `title`, `desc`, `metadata`, `style` and `script`, with
+  `<defs>` skipped whole because a `<path>` inside it is a definition something
+  else points at; anything else written outside a group paints, whatever it is
+  called. That is the half of 1.73.2's reading that went stale and could not be
+  folded into 1.73.3: `FIGURE` named `path`, `circle`, `polygon` and `ellipse`,
+  `snow.svg` draws its flake with `<line>` and `<polyline>`, and a list of
+  figure elements grows with the artwork while the set of things that paint
+  nothing is closed by the format. The seven named are the ones this folder's
+  two exporters write today, not every one the format closes over: a
+  `<clipPath>` or a gradient written outside `<defs>`, or a `<title>` inside
+  the tile's own ancestry, is read as paint and fails a correct drawing. No
+  mark in the folder writes one, so all 28 pass; closing the rest is queued.
+- **A closed group's painting before the tile is still allowed, deliberately.**
+  The eleven copied marks on the 31.13 exporter open with the dark panel they
+  were cut out of, in a `<g id="Panel">` that closes before `<g id="buttons">`
+  opens, and it belongs behind the tile. A figure that has been *moved* has no
+  group of its own, or sits in one still open at the rect, and that is what the
+  two assertions tell apart. The limit this leaves - a figure hidden inside a
+  closed group ahead of the tile - is the price of holding those eleven, and is
+  written into the helper's docstring alongside which assertion takes which of
+  the three directions.
+
+Held in Node by 2,897 tests, the same count as the two releases before it: the
+work is two assertions inside a helper the suite already called 28 times, not a
+test of its own. A mutation run of 6 answered as it should
+(`.claude/mutate-73-4.log`), four caught and two required to pass. Caught: a
+figure lifted out of its group and written ahead of it on `sculpt-raise.svg`,
+drawn here, and the same lift on `snow.svg`, copied - each leaving the group's
+other figures where they are, so the two older readings pass and only the new
+one answers, which the run holds by naming the message and not only the test;
+one arm of `snow.svg`'s flake moved into `<g id="buttons">` above the group the
+rect sits in, the direction a nearest-group reading cannot see; and the lift on
+`select.svg`, which the queued item named - its tile group holds one figure and
+nothing else, so lifting it leaves the group with nothing to paint over its tile
+and 1.73.3's *last thing its group draws* answers first, which the run records
+as such rather than reporting only that something caught it. Passing: a second
+closed decorative group before the tile's ancestry, the shape the copied marks'
+own panel already has, and a `<clipPath>` holding a `<path>` inside `<defs>`.
+Every mutated file was restored from a byte copy, the restore checked, and the
+copy removed.
+
+Nothing was settled in Chromium this release, and no drawing in the folder
+changed. The reading that settled the scope was of the 28 tiles themselves:
+where each rect's outermost enclosing group opens, and what the drawing paints
+before that tag (`.claude/probe-73-4-before-group.mjs`, 28 tiles, 0 that the
+new reading would fail).
 
 ## [1.0.0-alpha.1.73.3] - 2026-12-27
 
@@ -7029,96 +7102,3 @@ either way, which is why this took a second look to find.
   them" - the easing is part of what one tile makes of a place, so a surface that
   recorded `alone` half way through working it out would settle every join onto
   an unsmoothed shoreline while agreeing about it perfectly.
-
-## [1.0.0-alpha.1.31.0] - 2026-10-28
-
-The two things the last release's joins left behind. The ground either side of a
-join met exactly and the water on it did not, and the pass that lit a settled
-neighbour lit all 201 by 201 vertices of it to find the three the join had moved.
-
-### Added
-
-- **`matchWater(surfaces)`, the water's half of a settled join.** `matchEdges`
-  averages the height and the colour of every vertex an assembly shares, so the
-  ground meets exactly - and the water surface is read off that settled ground,
-  which is why its resting height and its base colour already agreed at a join.
-  What did not agree is `open`, the shoreline fade `animateWater` multiplies both
-  the swell and the glint by.
-
-  `openness` counts a water vertex's four neighbours and reads a neighbour off
-  the field as water. That is deliberate and it is half the answer: it is what
-  keeps each tile from drawing a shoreline down its own edge. But the neighbour
-  that is *on* the field is a different vertex on each side of the line, and the
-  smoothing pass under it skips off-field neighbours outright, so two tiles
-  reached two values for the openness of one place. Measured in a browser over a
-  four-by-four block, `lakeside` disagreed by 0.3333 of the fade at the vertices
-  it shared, which came out as 0.117 world units of height and 16/255 in red
-  between the two quads meeting there.
-
-  `matchWater` settles it the way `matchEdges` settles a height: the average of
-  what every tile at that place had, keyed by the same rounded position
-  `matchEdges` keys a vertex by, so the two passes agree on what counts as the
-  same place. A vertex only one tile calls water is left exactly as it is -
-  averaging it against a tile that calls the same place land is how a bank walks.
-
-  Teaching `openness` to read into a neighbour's field was the alternative and
-  lands in the wrong layer: `waterSurface` takes one field, and handing it an
-  assembly would make a tile's water depend on the order the tiles happened to be
-  laid in.
-
-- **`edge` on a water surface: which of its vertices lie on the outside of the
-  field.** Recorded while the surface is being read rather than worked out again,
-  because it is the only water a tile can share with the tile laid beside it and
-  a flooded tile holds thousands of vertices that cannot be.
-
-### Changed
-
-- **A settled neighbour is lit over the strip the join moved rather than over the
-  whole plane.** `redrawTile` in `js/terrain.js` is written to avoid rebuilding a
-  neighbour's geometry - its own note says building a whole plane "would spend the
-  cost of generating a tile to redraw a strip of it" - and then called
-  `computeVertexNormals()` on all 201 by 201 vertices of it, which spent most of
-  what that saved. Measured in a browser across the ten presets, laying a tile
-  beside others cost 58.5ms against 46.9ms for one laid alone; the strip brings
-  that to 50.2ms, so about seven tenths of what the join was adding has gone.
-
-  `matchEdges` now records on each field which vertices its own correction
-  reached, which it knows exactly - a side's correction is held per line, so the
-  vertices it moves are a band down part of a side rather than the whole of one.
-  `js/terrain-normals.js` reads that band and rebuilds the normals around it.
-
-  The rim is the half of this that is easy to get wrong. A vertex's normal is the
-  sum of the normals of the faces meeting at it, so the normals that change are
-  not only the ones that moved: every vertex sharing a face with a moved vertex
-  changes too. Each of those is rebuilt from nothing over *every* face meeting
-  it, rather than over the faces that moved, which is what makes the band come
-  out bit for bit as a pass over the whole mesh would have lit it rather than
-  close to it. `test/terrain-normals.test.js` holds it against a reference pass
-  over the whole mesh, vertex for vertex, and a version that accumulated only the
-  moved faces fails it.
-
-- **The water of an assembly is settled after its tiles are drawn again, not
-  before.** `Terrain.addTile`, `join` and `createTiledEnvironment` all read a
-  surface off the field again when a join moves the ground under it, so a pass
-  run before the redraws is a pass undone by them.
-
-  `Terrain` settles a wider assembly than the tiles the join moved: every tile
-  touching one of them as well. A redrawn surface comes back with the openness
-  one tile alone makes of *every* join it is on, not only of the one with the
-  tile just laid, and a neighbour redrawn here also meets the tiles further out -
-  whose joins were settled on a frame that is over. Reading those in too is what
-  keeps the world agreeing about its water as the aircraft flies across it rather
-  than only about the join just made.
-
-  Every tile that assembly reaches comes off watered, which is wider than the
-  tiles the join drew again. `Terrain.updateWater` returns early on a tile
-  already written when `dt` is 0 - every frame behind the title screen, a pause,
-  the settings panel or the editor, and the ground is still laid a tile a frame
-  on all of them. Simulated over a three-by-three block of flooded tiles, 12
-  settlings move the openness of a tile already marked watered, which left the
-  water as drawn disagreeing across its joins by up to 0.125 of the shoreline
-  fade until the flight ran again.
-
-- `js/api/matter.js` publishes the water surface a world settled at, as
-  `environment.water`, which is what lets `join` settle an assembly's water
-  without each tile reaching into the next one's closure.

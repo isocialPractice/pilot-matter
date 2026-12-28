@@ -100,6 +100,62 @@ function enclosingGroup(source, rect) {
     return open ? { tag: open[0], above: before.slice(open.index + open[0].length) } : null;
 }
 
+/**
+ * The outermost `<g ...>` still open where the rect is drawn: the foot of the
+ * rect's own ancestry, found by walking the opens and the closes before it.
+ * Every group the drawing opened earlier than this one it has closed again, by
+ * definition - one still open would be this one instead - which is what lets
+ * the reading below ask only how deep a thing is rather than which group it is
+ * in.
+ */
+function outermostGroup(source, rect) {
+    const before = source.slice(0, source.indexOf(rect));
+    const open = [];
+    for (const tag of before.matchAll(/<g\b[^>]*>|<\/g\s*>/g)) {
+        if (tag[0].startsWith('</')) open.pop();
+        else open.push(tag);
+    }
+    return open[0] ?? null;
+}
+
+/**
+ * The elements a drawing may write outside a group without painting anything
+ * where it stands: the document itself, the parts that only describe it, and
+ * the definitions a figure refers to by id. Anything else written at that level
+ * paints, whatever it is called.
+ *
+ * Named this way round on purpose. A list of figure *elements* is the reading
+ * that goes stale - `snow.svg` draws its flake with `<line>` and `<polyline>`,
+ * which the list this replaced never named - while the set of things that paint
+ * nothing is closed by the format and does not grow as the artwork does.
+ */
+const PAINTS_NOTHING = ['svg', 'defs', 'title', 'desc', 'metadata', 'style', 'script'];
+
+/**
+ * Everything the drawing paints in `head` outside any group, named by element
+ * and by the character it starts at. `<defs>` is skipped whole: a `<path>`
+ * inside it is a definition something else points at, and paints nothing where
+ * it is written.
+ */
+function paintedOutsideAnyGroup(head) {
+    const painted = [];
+    let depth = 0;
+    let skipTo = 0;
+    for (const tag of head.matchAll(/<(\/?)([a-zA-Z][\w:.-]*)\b[^>]*?(\/?)>/g)) {
+        if (tag.index < skipTo) continue;
+        const [, closing, name, selfClosing] = tag;
+        if (name === 'g') { depth += closing ? -1 : 1; continue; }
+        if (closing || depth > 0) continue;
+        if (name === 'defs' && !selfClosing) {
+            const end = head.indexOf('</defs>', tag.index);
+            skipTo = end === -1 ? head.length : end + '</defs>'.length;
+            continue;
+        }
+        if (!PAINTS_NOTHING.includes(name)) painted.push(`<${name}> at ${tag.index}`);
+    }
+    return painted;
+}
+
 /** That side less the half unit inset on each side, which is the tile's own. */
 const insetSide = side => (Math.round((Number(side) - 1) * 100) / 100).toString();
 
@@ -118,11 +174,36 @@ function classFill(source, name) {
 /**
  * Hold a mark's tile to the artwork's white square: drawn where the artwork
  * draws it, sized to the drawing's own viewBox, filled white by the drawing's
- * own stylesheet, and drawn first in its own group so the figure paints over
- * it. SVG paints in document order, so a tile written as the last child of its
- * group rather than the first passes every other assertion here and paints the
- * white square over the figure - the same blank tile a missing square gives,
- * arrived at from the other side. Returns the rect.
+ * own stylesheet, and drawn before anything the figure is made of, so the
+ * figure paints over it rather than under it.
+ *
+ * SVG paints in document order, so the blank tile is reached from three
+ * directions, and four of the assertions below hold them:
+ *
+ * 1. **The figure is written before the tile, inside the tile's own group.**
+ *    It lands in `enclosingGroup`'s `above`, which the "not the first thing its
+ *    group draws" assertion reads.
+ * 2. **The tile is its group's last child**, with nothing left to paint over
+ *    it. Nothing sits above it and nothing sits over it, so the only thing that
+ *    says so is the `</g>` straight after the rect, which the "last thing its
+ *    group draws" assertion reads.
+ * 3. **The figure is lifted clear of the tile's groups and written ahead of
+ *    them.** Both readings above pass untouched - the group above the rect is
+ *    still empty, and the group still paints over it - while the figure paints
+ *    first and the square covers it. The last two assertions hold this one, and
+ *    between them they say: everything the drawing paints before the rect sits
+ *    inside a group it has closed again by the time the rect's outermost group
+ *    opens. Nothing outside a group before that tag, and nothing but further
+ *    group open tags between that tag and the rect.
+ *
+ * A *closed* group's painting before that tag is correct art rather than a
+ * defect, which is why the third reading allows it: the eleven copied marks on
+ * the 31.13 exporter open with the dark panel they were cut out of, drawn in a
+ * `<g id="Panel">` that closes before `<g id="buttons">` opens, and it belongs
+ * behind the tile. A figure that has been *moved* has no group of its own, or
+ * sits in one still open at the rect, and that is what the two tell apart.
+ *
+ * Returns the rect.
  */
 function assertTheTile(path, source = read(path)) {
     const rect = tileRect(source);
@@ -150,6 +231,15 @@ function assertTheTile(path, source = read(path)) {
     const over = source.slice(source.indexOf(rect) + rect.length).trimStart();
     assert.ok(!over.startsWith('</g>'),
         `${path}'s tile is the last thing its group draws, so the tile ships blank`);
+    const outer = outermostGroup(source, rect);
+    assert.ok(outer, `${path}'s tile is drawn in no group that is still open where it sits`);
+    const outside = paintedOutsideAnyGroup(source.slice(0, outer.index));
+    assert.equal(outside.length, 0,
+        `${path} paints ${outside.join(', ')} outside any group before ${outer[0]} opens, so the white square covers it`);
+    const ancestry = source.slice(outer.index + outer[0].length, source.indexOf(rect))
+        .replace(/<g\b[^>]*>/g, '').trim();
+    assert.equal(ancestry, '',
+        `${path} paints ${JSON.stringify(ancestry.slice(0, 70))} inside the tile's own groups before the tile, so the white square covers it`);
     return rect;
 }
 

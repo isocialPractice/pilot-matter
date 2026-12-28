@@ -42,78 +42,65 @@ from, so its context survives being archived.
     (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### Code Review Override - the figure a group reading cannot see
+### Code Review Override - the paints-nothing list is seven of about twenty
 
-- [ ] **A figure drawn before the rect's own group paints under the tile and
-  the suite passes it**: 1.73.3 asked the ordering of the rect's enclosing
-  group, which let all 28 tiles answer it, and the figure search it replaced is
-  gone - so the one direction that search covered and the group reading does
-  not is now covered by nothing
-  - **Issue**: the group reading asks only what sits between the group's open
-    tag and the rect, and whether the group draws anything after it. A figure
-    lifted out of that group and written *ahead* of it still paints first, so
-    the white square paints over it and the figure is invisible - the same
-    blank tile the three releases before this were queued for, from a third
-    side. Measured rather than reasoned: the first `<path>` of
-    `sculpt-raise.svg` moved out of `<g id="sculpt-raise">` and written before
-    its open tag, with the group's other figures left where they are, **passes
-    the whole suite**, while a copy of the suite carrying 1.73.2's
-    `assertDrawsTheTile` caught the same drawing by name - "draws its tile
-    after the figure, so the white square covers the figure it sits under"
-    (`.claude/code-review-outside-group.log`, the mutant restored byte-for-byte
-    and the restore checked). The release note called the replacement stronger;
-    it is stronger in the two directions it names - a figure that is a `<line>`,
-    a tile with no figure at all - and weaker in this one. That sentence is
-    corrected in the note, but the gap itself is open.
-  - **Goal**: hold what the drawing paints *before* the rect as well as what it
-    paints inside the group, without failing the eleven correct marks the whole
-    reading was moved for. The panel those eleven open with is drawn inside
-    `<g id="Panel">`, which **closes before** the group enclosing the rect ever
-    opens - `snow.svg` is `<g id="Panel">...</g><g id="buttons"><g
-    id="select-build-snow-button"><rect id="button">` - while the lifted figure
-    above sits in no group at all, directly under `<svg>`, and a figure moved
-    into the rect's own ancestry would sit in a group still open at the rect.
-    So assert that every figure element before the rect sits inside a group the
-    drawing has closed by the time the rect's outermost enclosing group opens,
-    which passes all 28 today and fails both of those. Then put the lifted
-    figure in the mutation run down each exporter - `sculpt-raise.svg` for a
-    mark drawn here, `select.svg` for a copied one - so the new reach is shown
-    to have teeth on both, and say in `assertTheTile`'s docstring which of the
-    three directions each assertion covers.
-  - From: Code Review Override - the figure a group reading cannot see
-- [ ] **The two items 1.73.3 archived record no settlement**: both were checked
-  off and moved to `## Complete` carrying their `**Issue**` and `**Goal**` and
-  nothing saying what was done about them
-  - **Issue**: `## Complete` is the record of how the simulator got here, and
-    the two items archived on 12.27.2026 - **Half the palette's tiles may be
-    drawn over their figures and nothing says so** and **`assertTheTile` reads
-    a tile's width with a pattern that also reads `stroke-width`** - state only
-    the complaint. A reader looking up how the tile-order gap was closed finds
-    the question and no answer, and cannot tell from the file whether the goal
-    was followed, departed from, or exceeded. The departure is the part that
-    matters: the goal offered "fold `FIGURE` in **or** drop it", the run
-    dropped it, and the reason - `snow.svg` drawing its flake with `<line>` and
-    `<polyline>`, which `FIGURE` never named - is in `CHANGELOG.md` and the
-    run's log and nowhere in the queue's own record. The run's log says "both
-    items checked and archived" and never claims to have written a `Settled`.
-    Measured, not assumed: 52 of the 60 most recently archived items carry a
-    nested `- **Settled**:` line and 8 do not, and those 8 are override
-    findings like these two - **Ribbed Smear 1**, **Dropped Tail**, **Five on
-    one bar** among them. So this is a recurring drift rather than a first, and
-    scoping the fix to today's two is a choice, not a reading of the file.
-    Older history is no guide here: 316 of the 540 items in `TODO-archive.md`
-    carry none, from before the property was the habit.
-  - **Goal**: write a `- **Settled**:` line into each of today's two, nested
-    with the item's other properties and above its `From:` line, saying what
-    the turn did: for the first, the ordering moved onto the rect's own group
-    so all 28 answer it, `assertDrawsTheTile` dropped rather than folded and
-    why, and the mutation run of 5 that holds it; for the second, the
-    `(?<![-\w])` guard, the new viewBox message, and the stroked-tile mutant
-    that has to keep passing. Leave both items checked and their titles and
-    `From:` lines exactly as they are - nothing in the release or the code
-    changes, this is the archive saying what the release already says. The
-    other 8 are the same gap and are not in this item's scope; raise them
-    separately if they are worth reopening at all.
+#### Resolve Issues
+
+- [ ] **Paints Nothing List 1**: the deny-list that replaced `FIGURE` names
+  seven elements where SVG has about twenty that paint nothing, so a correct
+  re-export is read as paint and fails with the blank-tile message
+  - **Issue**: 1.73.4 argued the new reading cannot go stale because "the set
+    of things that paint nothing is closed by the format" - true of the format,
+    not of `PAINTS_NOTHING` in `test/build-art.test.js:132`, which names `svg`,
+    `defs`, `title`, `desc`, `metadata`, `style` and `script` and leaves out
+    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
+    `linearGradient`, `radialGradient` and their children. All three are
+    measured, not reasoned, each mutant valid SVG that paints nothing where it
+    stands, run against the suite and the file restored byte-for-byte with the
+    restore checked (`.claude/code-review-73-4.mjs`, `git status` shows no SVG
+    modified):
+    - a `<clipPath>` written after `</defs>` on `sculpt-raise.svg` - *paints
+      `<clipPath>` at 295, `<rect>` at 315 outside any group before `<g
+      id="sculpt-raise">` opens, so the white square covers it*
+    - a `<linearGradient>` in the same place - *paints `<linearGradient>` at
+      295, `<stop>` at 321 outside any group ...*
+    - `<title>Snow</title>` inside `<g id="buttons">` on `snow.svg`, above the
+      group the rect sits in - *paints `"<title>Snow</title>"` inside the
+      tile's own groups before the tile, so the white square covers it*
+
+    The second half is the one the release note does not mention at all: the
+    ancestry assertion strips `<g ...>` opens and requires whitespace, so it
+    honours no paints-nothing set whatever - the two halves of one reading
+    disagree about what paints. Both exporters already write `<clipPath>`
+    (`extrude-tools.svg`, `mountain.svg`), inside `<defs>` today, and
+    Illustrator writes `<title>` when object names are included, so the input
+    is a re-export rather than a hypothetical. Nothing in the folder writes one
+    now, which is why all 28 pass and this is a latent false positive rather
+    than a red suite - but a false positive here points the next run at the
+    artwork with a message saying the white square covers a figure it does not.
+    This is the fourth release in a row spent on a hardcoded element list in
+    this helper going stale against what the exporter writes; the list changed
+    sides, not shape.
+  - **Goal**: hold the reading to elements that paint nothing *as a set*, not
+    as seven names, and have both halves honour the same one. The `<defs>`
+    branch in `paintedOutsideAnyGroup` already skips a whole subtree, so the
+    cheapest shape is to generalise it - a `PAINTS_NOTHING_WHOLE` of `defs`,
+    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
+    `linearGradient` and `radialGradient`, skipped to their own close tag,
+    which takes their children with them and needs no entry for `<stop>` - and
+    to read the ancestry through the same walk instead of the `<g>` strip, so
+    a `<title>` or a `<defs>` nested in the ancestry is allowed exactly where
+    it is allowed above it. Weigh that against inverting once more to "what
+    paints", which is what the whole arc moved away from, and say in the
+    release note which was chosen and why rather than repeating that the set is
+    closed by the format. Put the three mutants above in the run as **required
+    to pass**, down both exporters, beside the four from 1.73.4 that must still
+    be caught; the restore discipline of `.claude/mutate-73-4.mjs` is the
+    pattern. Correct `assertTheTile`'s docstring, which still carries the
+    closed-by-the-format premise, and
+    `.claude/skills/interactive-build-mode/SKILL.md`'s trap paragraph, which
+    repeats it. The 1.73.4 changelog entry already carries the limit - this
+    review wrote it in - so leave that entry alone.
   - From: Code Review Override - the figure a group reading cannot see
 
 ## Game UI/UX
@@ -858,48 +845,93 @@ items in this section applies a patch version update.
     far cheaper and reaches a different reader; alternating keeps both and
     settles neither cadence cleanly.
   - **After**: `repo-content-skills`
+- [ ] `drop-ported-builder-items`: The 27 roadmap items that moved to the builder package are still listed here
+  - **Issue**: Interactive Build Mode has been ported out of this repository
+    into `interactive-environment-builder`, whose own `TODO.md` now holds the
+    roadmap for it, and this file still lists the same work, so 27 open items
+    stand in both. They are, by title: under `## Interactive Build Mode` `->`
+    `Sculpt Environment`, Canyon, Ridge, Slope, Crater, Cliff, River bed,
+    Grade to a road and Stamps; under `->` `Starter Worlds`, Valley airfield,
+    Coastal towns and Mountain pass; under `->` `Export Formats`, Export the
+    world as glTF, Export the ground as a heightmap, Export the placements,
+    Export for a game engine and The export guide; under `->` `Interactive
+    Build Game Mode`, Write plan and Implement plan; under `## Current`, the
+    three carrying `From: Interactive Build Mode -> Sculpt Environment`,
+    Hydraulic erosion, Copy, paste and mirror ground, and The flyout is the
+    menu its tile says it is; under `## Post Interactive Build`,
+    `alt-click-turns-piece`, `roads-own-section` and
+    `interstate-road-pieces`; and under `## User Feedback`,
+    `extrude-water-on-top`, `extrude-paint-on-top` and
+    `build-water-spot-removal`. A refill that reaches any of those sections
+    queues this repository to build what the other repository owns.
+  - **Goal**: Delete those 27 items with their nested lines, rather than
+    checking them off, none of the work being finished here. Leave
+    `repo-content-skills`, `instructional-video-posts` and
+    `educational-content-posts` under `## User Feedback` in place, those being
+    about the simulator rather than the builder, and leave the ten finished
+    builder items in `## Complete` and everything in `TODO-archive.md` exactly
+    as they are, since they were copied across rather than moved and the
+    record of finished builder work stands in both files. Keep every level 2
+    and level 3 heading with its opening paragraph as the record of that area
+    of work even where nothing is left under it, each paragraph saying the
+    work moved and naming `interactive-environment-builder` as where it went.
+    The builder's code stays in this repository until the switch; only the
+    work for it has moved.
+  - **Done when**: `node todo.mjs --pending` counts 27 fewer open items than
+    it does now, no title in the list above is left outside `## Complete` or
+    `TODO-archive.md`, and every heading the deletion emptied still carries a
+    paragraph naming where its items went.
+- [ ] `name-builder-dependency`: Name the builder package as a dependency so faults in it are sent rather than fixed here
+  - **Issue**: There is no `.claude/dependencies.md` in this repository, so
+    the automation has no dependency to send a fault to. Interactive Build
+    Mode has been ported out into `interactive-environment-builder` and this
+    repository will depend on that package, but with nothing naming it a fault
+    found in builder code reads as this repository's own: it is raised as a
+    `TODO.md` override and patched here, against a copy that is no longer the
+    source, while the package it came from keeps the defect.
+  - **Goal**: Write `.claude/dependencies.md`, creating the file, holding one
+    line in the `- <name>: <absolute folder>` form the automation reads:
+    `interactive-environment-builder` as the name, and as the folder the
+    absolute path of that repository, which sits beside this one under the
+    same parent directory. With the line in place,
+    `node dependencies.mjs send . interactive-environment-builder "<the
+    issue>" --pauses "<the item it holds up>"` puts the fault in the builder's
+    own feedback inbox and pauses the item here that waits on it, and
+    `node dependencies.mjs check . --apply` at the head of every turn ticks
+    the entry and unpauses the item once the builder has fixed it. See
+    **Dependency Issues** in the automation instructions.
+  - **Done when**: `node dependencies.mjs check . --apply` runs in this
+    folder and reports the dependency rather than no dependency file, and a
+    `send` naming `interactive-environment-builder` is accepted.
+- [ ] `dependency-issues-section`: A `## Dependency Issues` section for faults whose cause is in the builder package
+  - **Issue**: `TODO.md` has no `## Dependency Issues` section, which is where
+    the automation records a fault it has sent to a repository this one
+    depends on. Without it, a fault in `interactive-environment-builder` has
+    no entry to be recorded under and nothing holds the item here that waits
+    on it, so the issue is either patched locally against a copy that is no
+    longer the source or lost.
+  - **Goal**: Add a level 2 `## Dependency Issues` section above
+    `## Complete`, empty, with an opening paragraph describing it as the
+    record of faults whose cause is in a repository this one depends on, sent
+    to that repository and waited on rather than fixed here or raised as an
+    override. The paragraph says the entries are a record and not work: never
+    moved into `## Current`, never ticked, and never edited by hand, a
+    `Waits on:` line and a `Paused:` prefix that carries one belonging to
+    `node dependencies.mjs check . --apply` alone. `dependencies.mjs send`
+    fills the section, and it does nothing until `.claude/dependencies.md`
+    names the dependency.
+  - **Done when**: The section stands in `TODO.md` with its paragraph and no
+    items, and a `send` to `interactive-environment-builder` writes its entry
+    under that heading.
+  - After: `name-builder-dependency`
 
 ## Complete
 
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 540 earlier items in `TODO-archive.md`, newest last.
+> 542 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Dig**: a region dug into a pit of a set depth, with a flat floor and
-  walls at a set slope, and the choice to fill it with water to a set level
-  - **Settled**: the region gesture arrives with it, as the section said it
-    would. A region is drawn by a drag that spans one, through the same
-    `shapeFootprint` the lasso and Extrude draw their shapes with, and the
-    `SHAPE` row offers the four drag shapes that declare no fields of their own
-    - ellipse, rectangle, free and triangle - because a sculpt panel's subject
-    is the tool and a second set of shape rows would push a tool's own figures
-    off a dock that has 136px of scrolling room at 320 x 560. The other six are
-    reached through the lasso, which the tile minds. `RADIUS` and `SPACING`
-    leave the panel for a region tool and `SHAPE` and `EDGE` take their place,
-    headed `REGION` rather than `BRUSH`; `[` and `]` step the band where they
-    stepped the radius. Dig's own rows are `DEPTH`, `SLOPE`, `WATER` and the
-    depth the water stands at, and it carries no `EDGE`: the wall **is** the
-    region's band, which is the depth over the tangent of the slope, so two
-    rows settle it and a third naming it again would be a third to disagree.
-    It cuts and never fills, `Ctrl` raises the same profile as a mound, and
-    the water - the one surface a sculpt tool lays besides height, with Dunes'
-    sand and Coastline's - is held to the ground the pit was cut out of and
-    never written for a mound.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Hills**: a region filled with rolling hills - how many, their heights
-  and widths as ranges, and a seed - lower, rounder and more of them than
-  Mountain's one peak
-  - **Settled**: `COUNT`, `HEIGHT` and `WIDTH` as spans the hills are drawn
-    from, and `SEED`. Each hill is a smoothstep dome **added** to the ground
-    rather than written over it, so a field of them laid on a slope rolls along
-    the slope, and they add where they overlap. They are placed across the
-    square the region's figure covers, not `footprintBounds`'s - that one
-    carries the band outward for the tiling while a region's weight rises
-    inward from its boundary, so a quarter of that box is ground the region
-    never weighs, and five of six single-hill seeds read a peak of 0.00 there.
-    `Ctrl` sinks the same domes into hollows.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Plateau**: a region raised flat-topped to a set height, with steep
   walls and a scree slope at their feet - a mesa, or a shelf on a mountainside
   - **Settled**: Dig read the other way up, with one more thing in it - the
@@ -1101,6 +1133,31 @@ how the simulator got here rather than as a list still to be worked.
     exporter and `city.svg` for the 31.1 one - so the new reach is shown to
     have teeth on both. `NOT_A_TILE`'s two carry no rect at all and are
     unaffected.
+  - **Settled**: the ordering moved onto the rect's own group, which all 28
+    tiles answer. `enclosingGroup` in `test/build-art.test.js` finds the `<g
+    ...>` open tag nearest before the rect and `assertTheTile` asserts two
+    things of it: only whitespace between that tag and the rect, and the rect
+    not followed straight away by `</g>`, so something of the group's is drawn
+    over it. The reading guards itself - a group that opened and closed again
+    leaves its `</g>` above the rect, which is not whitespace - and it runs for
+    the whole folder, so the eleven copied marks the old reading could not be
+    asked of are held now. `assertDrawsTheTile` was **dropped rather than
+    folded**, which is a departure from the goal's "fold it in or drop it" and
+    the half worth recording: it could not be folded as written, because
+    `snow.svg` draws its flake with `<line>` and `<polyline>` and `FIGURE` named
+    neither, so the first figure it found in that drawing was the Panel's
+    border, before the rect, and the fold would have failed a correct mark.
+    *Not the last thing its group draws* took its place and holds two things it
+    did not - a tile whose figure is a line, a tile shipped with no figure at
+    all - and not the one thing it did hold, a figure lifted ahead of the
+    rect's own group. That remainder was queued rather than patched here, and is
+    the item **A figure drawn before the rect's own group paints under the tile
+    and the suite passes it**. Five mutants hold what landed
+    (`.claude/mutate-73-3.mjs`): a copied mark's square drawn last in its group
+    on each exporter, `select.svg` for 31.13 and `city.svg` for 31.1; a group
+    that paints nothing over its tile, which is first and last at once; a
+    viewBox that does not start at the origin, held to its own message; and a
+    tile carrying an inline `stroke-width`, which must still pass.
   - From: Code Review Override - the half of the palette the tile order is
     asked of
 - [x] **`assertTheTile` reads a tile's width with a pattern that also reads
@@ -1132,5 +1189,139 @@ how the simulator got here rather than as a list still to be worked.
     viewBox to measure from. `a shipped drawing links nothing outside itself`
     asserts a viewBox exists but not its shape, so the two readings disagree
     about what counts.
+  - **Settled**: both halves of the goal, as written. The tile's own width is
+    read by `/(?<![-\w])width="([\d.]+)"/` in `assertTheTile`, which cannot
+    reach inside `stroke-width` because the lookbehind refuses a preceding `-`
+    or word character where `\b` accepted one; `height` has no hyphenated
+    counterpart in SVG and `x` cannot reach inside `rx`, so `width` was the only
+    one of the six attributes the rect is read by that needed guarding. A
+    drawing whose viewBox is not `0 0 W H` now fails on `has no "0 0 W H"
+    viewBox to measure its tile against` rather than on the navy gutter
+    message: `viewBoxSide` returning null is asserted before `insetSide` is
+    asked for a side, so `Number(null) - 1` never reaches the comparison. Two
+    mutants in `.claude/mutate-73-3.mjs` hold them, and the first runs the other
+    way round: a tile styling its stroke inline, `stroke-width=".5"` written
+    before its own `width`, is **correct art the suite must keep passing**,
+    which is what shows the reading was widened rather than loosened; and a
+    viewBox moved to `0.5 0.5 31.13 31.13` is caught, with its own message named
+    in the run rather than only the test. Nothing in the artwork changed - all
+    28 rects still style themselves by class and write `width` fifth - so the
+    release carries no new figure for the tiles.
   - From: Code Review Override - the half of the palette the tile order is
     asked of
+- [x] **Paints Nothing List**: **A figure drawn before the rect's own group
+  paints under the tile and the suite passes it**: 1.73.3 asked the ordering
+  of the rect's enclosing
+  group, which let all 28 tiles answer it, and the figure search it replaced is
+  gone - so the one direction that search covered and the group reading does
+  not is now covered by nothing
+  - **Issue**: the group reading asks only what sits between the group's open
+    tag and the rect, and whether the group draws anything after it. A figure
+    lifted out of that group and written *ahead* of it still paints first, so
+    the white square paints over it and the figure is invisible - the same
+    blank tile the three releases before this were queued for, from a third
+    side. Measured rather than reasoned: the first `<path>` of
+    `sculpt-raise.svg` moved out of `<g id="sculpt-raise">` and written before
+    its open tag, with the group's other figures left where they are, **passes
+    the whole suite**, while a copy of the suite carrying 1.73.2's
+    `assertDrawsTheTile` caught the same drawing by name - "draws its tile
+    after the figure, so the white square covers the figure it sits under"
+    (`.claude/code-review-outside-group.log`, the mutant restored byte-for-byte
+    and the restore checked). The release note called the replacement stronger;
+    it is stronger in the two directions it names - a figure that is a `<line>`,
+    a tile with no figure at all - and weaker in this one. That sentence is
+    corrected in the note, but the gap itself is open.
+  - **Goal**: hold what the drawing paints *before* the rect as well as what it
+    paints inside the group, without failing the eleven correct marks the whole
+    reading was moved for. The panel those eleven open with is drawn inside
+    `<g id="Panel">`, which **closes before** the group enclosing the rect ever
+    opens - `snow.svg` is `<g id="Panel">...</g><g id="buttons"><g
+    id="select-build-snow-button"><rect id="button">` - while the lifted figure
+    above sits in no group at all, directly under `<svg>`, and a figure moved
+    into the rect's own ancestry would sit in a group still open at the rect.
+    So assert that every figure element before the rect sits inside a group the
+    drawing has closed by the time the rect's outermost enclosing group opens,
+    which passes all 28 today and fails both of those. Then put the lifted
+    figure in the mutation run down each exporter - `sculpt-raise.svg` for a
+    mark drawn here, `select.svg` for a copied one - so the new reach is shown
+    to have teeth on both, and say in `assertTheTile`'s docstring which of the
+    three directions each assertion covers.
+  - **Settled**: `assertTheTile` in `test/build-art.test.js` now holds the
+    third direction in two assertions, and together they say what the goal
+    asked: everything the drawing paints before the rect sits inside a group it
+    has closed again by the time the rect's outermost group opens.
+    `outermostGroup` walks the opens and the closes before the rect and returns
+    the foot of its ancestry; `paintedOutsideAnyGroup` reports everything above
+    that tag outside any group, and must report nothing; and what lies between
+    that tag and the rect must be group open tags alone, which is what reaches
+    a figure moved into the ancestry but above the group the rect sits in
+    directly. The reading is written as the set of elements that paint
+    **nothing** - `svg`, `defs`, `title`, `desc`, `metadata`, `style`,
+    `script`, with `<defs>` skipped whole - rather than as a list of figure
+    elements, because the list is the half that goes stale: `FIGURE` never
+    named `<line>` or `<polyline>` and `snow.svg` draws its flake with both,
+    which is the whole reason the search it belonged to could not be folded in.
+    A *closed* group's painting before that tag is still allowed, and that is
+    deliberate rather than an oversight: the eleven copied marks on the 31.13
+    exporter open with the dark panel they were cut out of, in a `<g id="Panel">`
+    that closes before `<g id="buttons">` opens, and it belongs behind the tile.
+    All 28 tiles pass unchanged, and the docstring now names which assertion
+    takes which of the three directions. Six mutants hold it
+    (`.claude/mutate-73-4.mjs`, `.claude/mutate-73-4.log`): the lift on
+    `sculpt-raise.svg` and on `snow.svg`, each leaving the group's other figures
+    in place so only the new reading answers and the message proves it; the move
+    into the ancestry on `snow.svg`; the lift on `select.svg`, which the item
+    named and whose tile group holds one figure and nothing else, so the older
+    *last thing its group draws* reading answers it first - the run records
+    which of the two caught which shape rather than only that something did; and
+    two that must still pass, a second closed decorative group before the tile's
+    ancestry and a `<clipPath>` holding a `<path>` inside `<defs>`.
+  - From: Code Review Override - the figure a group reading cannot see
+- [x] **The two items 1.73.3 archived record no settlement**: both were checked
+  off and moved to `## Complete` carrying their `**Issue**` and `**Goal**` and
+  nothing saying what was done about them
+  - **Issue**: `## Complete` is the record of how the simulator got here, and
+    the two items archived on 12.27.2026 - **Half the palette's tiles may be
+    drawn over their figures and nothing says so** and **`assertTheTile` reads
+    a tile's width with a pattern that also reads `stroke-width`** - state only
+    the complaint. A reader looking up how the tile-order gap was closed finds
+    the question and no answer, and cannot tell from the file whether the goal
+    was followed, departed from, or exceeded. The departure is the part that
+    matters: the goal offered "fold `FIGURE` in **or** drop it", the run
+    dropped it, and the reason - `snow.svg` drawing its flake with `<line>` and
+    `<polyline>`, which `FIGURE` never named - is in `CHANGELOG.md` and the
+    run's log and nowhere in the queue's own record. The run's log says "both
+    items checked and archived" and never claims to have written a `Settled`.
+    Measured, not assumed: 52 of the 60 most recently archived items carry a
+    nested `- **Settled**:` line and 8 do not, and those 8 are override
+    findings like these two - **Ribbed Smear 1**, **Dropped Tail**, **Five on
+    one bar** among them. So this is a recurring drift rather than a first, and
+    scoping the fix to today's two is a choice, not a reading of the file.
+    Older history is no guide here: 316 of the 540 items in `TODO-archive.md`
+    carry none, from before the property was the habit.
+  - **Goal**: write a `- **Settled**:` line into each of today's two, nested
+    with the item's other properties and above its `From:` line, saying what
+    the turn did: for the first, the ordering moved onto the rect's own group
+    so all 28 answer it, `assertDrawsTheTile` dropped rather than folded and
+    why, and the mutation run of 5 that holds it; for the second, the
+    `(?<![-\w])` guard, the new viewBox message, and the stroked-tile mutant
+    that has to keep passing. Leave both items checked and their titles and
+    `From:` lines exactly as they are - nothing in the release or the code
+    changes, this is the archive saying what the release already says. The
+    other 8 are the same gap and are not in this item's scope; raise them
+    separately if they are worth reopening at all.
+  - **Settled**: both items now carry a `- **Settled**:` paragraph nested above
+    their `From:` line, in `## Complete`, and nothing else about either changed
+    - the boxes are still checked, the titles, `**Issue**`, `**Goal**` and
+    `From:` lines are word for word as they were, and no code or release note
+    moved for this. The first names the departure the goal left open, that
+    `assertDrawsTheTile` was dropped rather than folded, and why `snow.svg`'s
+    `<line>` and `<polyline>` flake made folding fail a correct mark; it also
+    names what the drop left uncovered and the item in this same override that
+    took it, so a reader following the tile-order question forward reaches the
+    end of it. The second names the `(?<![-\w])` guard and why `width` was the
+    only one of the rect's six attributes that needed it, the viewBox message
+    asserted before `insetSide` is asked for a side, and the stroked tile that
+    is correct art the suite must keep passing. The other 8 archived items with
+    no such line are left alone, as the goal says.
+  - From: Code Review Override - the figure a group reading cannot see
