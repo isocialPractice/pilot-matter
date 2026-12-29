@@ -42,67 +42,6 @@ from, so its context survives being archived.
     (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### Code Review Override - the paints-nothing list is seven of about twenty
-
-#### Resolve Issues
-
-- [ ] **Paints Nothing List 1**: the deny-list that replaced `FIGURE` names
-  seven elements where SVG has about twenty that paint nothing, so a correct
-  re-export is read as paint and fails with the blank-tile message
-  - **Issue**: 1.73.4 argued the new reading cannot go stale because "the set
-    of things that paint nothing is closed by the format" - true of the format,
-    not of `PAINTS_NOTHING` in `test/build-art.test.js:132`, which names `svg`,
-    `defs`, `title`, `desc`, `metadata`, `style` and `script` and leaves out
-    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
-    `linearGradient`, `radialGradient` and their children. All three are
-    measured, not reasoned, each mutant valid SVG that paints nothing where it
-    stands, run against the suite and the file restored byte-for-byte with the
-    restore checked (`.claude/code-review-73-4.mjs`, `git status` shows no SVG
-    modified):
-    - a `<clipPath>` written after `</defs>` on `sculpt-raise.svg` - *paints
-      `<clipPath>` at 295, `<rect>` at 315 outside any group before `<g
-      id="sculpt-raise">` opens, so the white square covers it*
-    - a `<linearGradient>` in the same place - *paints `<linearGradient>` at
-      295, `<stop>` at 321 outside any group ...*
-    - `<title>Snow</title>` inside `<g id="buttons">` on `snow.svg`, above the
-      group the rect sits in - *paints `"<title>Snow</title>"` inside the
-      tile's own groups before the tile, so the white square covers it*
-
-    The second half is the one the release note does not mention at all: the
-    ancestry assertion strips `<g ...>` opens and requires whitespace, so it
-    honours no paints-nothing set whatever - the two halves of one reading
-    disagree about what paints. Both exporters already write `<clipPath>`
-    (`extrude-tools.svg`, `mountain.svg`), inside `<defs>` today, and
-    Illustrator writes `<title>` when object names are included, so the input
-    is a re-export rather than a hypothetical. Nothing in the folder writes one
-    now, which is why all 28 pass and this is a latent false positive rather
-    than a red suite - but a false positive here points the next run at the
-    artwork with a message saying the white square covers a figure it does not.
-    This is the fourth release in a row spent on a hardcoded element list in
-    this helper going stale against what the exporter writes; the list changed
-    sides, not shape.
-  - **Goal**: hold the reading to elements that paint nothing *as a set*, not
-    as seven names, and have both halves honour the same one. The `<defs>`
-    branch in `paintedOutsideAnyGroup` already skips a whole subtree, so the
-    cheapest shape is to generalise it - a `PAINTS_NOTHING_WHOLE` of `defs`,
-    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
-    `linearGradient` and `radialGradient`, skipped to their own close tag,
-    which takes their children with them and needs no entry for `<stop>` - and
-    to read the ancestry through the same walk instead of the `<g>` strip, so
-    a `<title>` or a `<defs>` nested in the ancestry is allowed exactly where
-    it is allowed above it. Weigh that against inverting once more to "what
-    paints", which is what the whole arc moved away from, and say in the
-    release note which was chosen and why rather than repeating that the set is
-    closed by the format. Put the three mutants above in the run as **required
-    to pass**, down both exporters, beside the four from 1.73.4 that must still
-    be caught; the restore discipline of `.claude/mutate-73-4.mjs` is the
-    pattern. Correct `assertTheTile`'s docstring, which still carries the
-    closed-by-the-format premise, and
-    `.claude/skills/interactive-build-mode/SKILL.md`'s trap paragraph, which
-    repeats it. The 1.73.4 changelog entry already carries the limit - this
-    review wrote it in - so leave that entry alone.
-  - From: Code Review Override - the figure a group reading cannot see
-
 ## Game UI/UX
 
 Player-facing interface and experience around the flight model, beyond the
@@ -930,19 +869,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 542 earlier items in `TODO-archive.md`, newest last.
+> 543 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Plateau**: a region raised flat-topped to a set height, with steep
-  walls and a scree slope at their feet - a mesa, or a shelf on a mountainside
-  - **Settled**: Dig read the other way up, with one more thing in it - the
-    band is two slopes end to end rather than one. `HEIGHT`, `WALL`, `SCREE`
-    and `APRON`, the share of the rise the talus at the wall's foot carries;
-    the band is the scree's share over the tangent of its angle plus the rest
-    over the wall's, so Plateau carries no `EDGE` either. It raises and never
-    cuts, which is what makes a plateau drawn over a mountainside a shelf on
-    the mountain rather than a lid over it, and `Ctrl` sinks the same profile
-    into a quarry bench. An `APRON` of nothing is a sheer-walled mesa.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **Dunes**: a region of sand ridged across a wind heading - the dunes'
   spacing, height and how far they wander - laid with sand as it is drawn
   - **Settled**: `HEADING`, `APART`, `HEIGHT`, `WANDER` and `SEED` - a
@@ -1324,4 +1252,60 @@ how the simulator got here rather than as a list still to be worked.
     asserted before `insetSide` is asked for a side, and the stroked tile that
     is correct art the suite must keep passing. The other 8 archived items with
     no such line are left alone, as the goal says.
+  - From: Code Review Override - the figure a group reading cannot see
+- [x] **Paints Nothing List 1**: the deny-list that replaced `FIGURE` names
+  seven elements where SVG has about twenty that paint nothing, so a correct
+  re-export is read as paint and fails with the blank-tile message
+  - **Issue**: 1.73.4 argued the new reading cannot go stale because "the set
+    of things that paint nothing is closed by the format" - true of the format,
+    not of `PAINTS_NOTHING` in `test/build-art.test.js:132`, which names `svg`,
+    `defs`, `title`, `desc`, `metadata`, `style` and `script` and leaves out
+    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
+    `linearGradient`, `radialGradient` and their children. All three are
+    measured, not reasoned, each mutant valid SVG that paints nothing where it
+    stands, run against the suite and the file restored byte-for-byte with the
+    restore checked (`.claude/code-review-73-4.mjs`, `git status` shows no SVG
+    modified):
+    - a `<clipPath>` written after `</defs>` on `sculpt-raise.svg` - *paints
+      `<clipPath>` at 295, `<rect>` at 315 outside any group before `<g
+      id="sculpt-raise">` opens, so the white square covers it*
+    - a `<linearGradient>` in the same place - *paints `<linearGradient>` at
+      295, `<stop>` at 321 outside any group ...*
+    - `<title>Snow</title>` inside `<g id="buttons">` on `snow.svg`, above the
+      group the rect sits in - *paints `"<title>Snow</title>"` inside the
+      tile's own groups before the tile, so the white square covers it*
+
+    The second half is the one the release note does not mention at all: the
+    ancestry assertion strips `<g ...>` opens and requires whitespace, so it
+    honours no paints-nothing set whatever - the two halves of one reading
+    disagree about what paints. Both exporters already write `<clipPath>`
+    (`extrude-tools.svg`, `mountain.svg`), inside `<defs>` today, and
+    Illustrator writes `<title>` when object names are included, so the input
+    is a re-export rather than a hypothetical. Nothing in the folder writes one
+    now, which is why all 28 pass and this is a latent false positive rather
+    than a red suite - but a false positive here points the next run at the
+    artwork with a message saying the white square covers a figure it does not.
+    This is the fourth release in a row spent on a hardcoded element list in
+    this helper going stale against what the exporter writes; the list changed
+    sides, not shape.
+  - **Goal**: hold the reading to elements that paint nothing *as a set*, not
+    as seven names, and have both halves honour the same one. The `<defs>`
+    branch in `paintedOutsideAnyGroup` already skips a whole subtree, so the
+    cheapest shape is to generalise it - a `PAINTS_NOTHING_WHOLE` of `defs`,
+    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
+    `linearGradient` and `radialGradient`, skipped to their own close tag,
+    which takes their children with them and needs no entry for `<stop>` - and
+    to read the ancestry through the same walk instead of the `<g>` strip, so
+    a `<title>` or a `<defs>` nested in the ancestry is allowed exactly where
+    it is allowed above it. Weigh that against inverting once more to "what
+    paints", which is what the whole arc moved away from, and say in the
+    release note which was chosen and why rather than repeating that the set is
+    closed by the format. Put the three mutants above in the run as **required
+    to pass**, down both exporters, beside the four from 1.73.4 that must still
+    be caught; the restore discipline of `.claude/mutate-73-4.mjs` is the
+    pattern. Correct `assertTheTile`'s docstring, which still carries the
+    closed-by-the-format premise, and
+    `.claude/skills/interactive-build-mode/SKILL.md`'s trap paragraph, which
+    repeats it. The 1.73.4 changelog entry already carries the limit - this
+    review wrote it in - so leave that entry alone.
   - From: Code Review Override - the figure a group reading cannot see

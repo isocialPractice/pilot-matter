@@ -5,7 +5,104 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 67 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 68 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.73.5] - 2026-12-29
+
+The three readings of the blank tile ask one helper the same question. 1.73.4
+closed the third direction with two assertions that disagreed about what paints:
+`paintedOutsideAnyGroup` honoured a set of seven element names, and the ancestry
+assertion honoured no set at all - it stripped `<g ...>` opens and asked for
+whitespace, so anything else written in the tile's ancestry read as paint. SVG
+paints nothing with about twenty elements rather than seven, both exporters
+write `<clipPath>` today, and Illustrator writes `<title>` when object names are
+included, so the input is a re-export rather than a hypothetical. No mark in the
+folder writes one, so the suite was green either way; what it would have done is
+fail a correct drawing with a message sending the next run to look for a figure
+under the white square that was never there. Nothing in the artwork moved and no
+test was added: the work is reach and wording inside one helper.
+
+### Changed
+
+- **What paints nothing is read as a subtree, not as a list of names.**
+  `PAINTS_NOTHING_WHOLE` in `test/build-art.test.js` names the definition
+  containers - `defs`, `clipPath`, `mask`, `pattern`, `marker`, `symbol`,
+  `filter`, `linearGradient` and `radialGradient` - and the descriptive ones -
+  `title`, `desc`, `metadata`, `style` and `script` - and `subtreeEnd` skips
+  each to its own close tag, which takes its children with it. A `<stop>` inside
+  a gradient, an `<feGaussianBlur>` inside a `<filter>` and an `<rdf:RDF>`
+  inside `<metadata>` therefore paint nothing where they are written without any
+  of them being named, which is the half a list of names cannot reach: the
+  children outnumber the containers and arrive with whatever the exporter is
+  asked to write. The close is found by counting that name's own opens and
+  closes rather than by the first close in the stretch, because a container
+  nested inside one of its own name closes first - a `<pattern>` inside a
+  `<pattern>` - and ending the skip there would hand the outer container's
+  remaining children back to the walk as paint. `svg` is the one element skipped
+  without its children, because its children are the drawing.
+- **One walk, asked three times.** `paints(slice, { outside })` replaces
+  `paintedOutsideAnyGroup` and answers all three readings of the tile's order.
+  `outside: true` counts only what paints with no group open, which is what a
+  closed decorative group before the tile's ancestry is allowed to do;
+  `outside: false` counts every depth, which is what the tile's own ancestry and
+  the rect's own group are held to. The ancestry assertion's `<g>` strip is gone
+  and the group assertion's `trim()` with it - the third reading carried the
+  same false positive one level further in, and a `<title>` written directly
+  above the rect on a mark drawn here lands in both of them, a mark drawn here
+  having one group level where a copied mark has two. All three now report what
+  paints and where it starts, in one wording.
+- **Generalised rather than inverted a third time.** The alternative was to go
+  back to naming what *paints*, which is where 1.73.2 stood and what every
+  release since has moved away from. It was not taken: a list of figure elements
+  grows with the artwork, as `<line>` and `<polyline>` showed, while this one
+  grows only if SVG gains a container, and a container's children never have to
+  be named at all. The premise that the set of things painting nothing is
+  "closed by the format" is withdrawn with it. What the format closes is the
+  *shape* - a definition paints where something points at it and never where it
+  is written - and any set of names is a reading of that shape rather than the
+  thing itself. The helper's docstrings and the trap paragraph in the builder
+  skill say so, and say that no wording in the file should be read as promising
+  a list of names cannot go stale.
+
+Held in Node by 2,897 tests, the same count as the three releases before it: the
+work is one helper the suite already called 28 times, and no mark in the folder
+moved. A mutation run of 14 answered as it should
+(`.claude/mutate-73-5.log`), ten required to pass and four required to be
+caught. The three the review measured are the reason for the release and each is
+run down both exporters, `sculpt-raise.svg` drawn here and `snow.svg` copied: a
+`<clipPath>` and a `<linearGradient>` written after `</defs>` at the top level,
+and a `<title>` written into the tile's ancestry. The `<title>` on
+`sculpt-raise.svg` is the one that reached the third assertion - a mark drawn
+here has one group level, so its ancestry and the rect's own group are the same
+stretch of the drawing, and the reading that had to widen was the one 1.73.4
+left alone. Passing beside them: 1.73.4's own two, a second closed decorative
+group before the tile's ancestry and a `<clipPath>` inside `<defs>`; six more
+definition containers written together at the top level, `<mask>`, `<pattern>`,
+`<marker>`, `<symbol>`, `<filter>` and `<radialGradient>` each with a child of
+its own; and a `<desc>` with a `<metadata>` holding RDF in the ancestry. That
+measures twelve of the fourteen names rather than the set entire. `<style>` and
+`<script>` are the two left reasoned, and the 28 marks do not reach them either:
+both exporters write their `<style>` inside `<defs>`, where the subtree skip
+takes it before the name is ever read, and neither writes a `<script>` at all.
+Caught: the four lifts from `.claude/mutate-73-4.mjs`, carried word for word
+with the test name and the message each must still fail with, so the widening
+cost the reading none of its teeth. Every mutated file was restored from a byte
+copy, the restore checked, the copy removed, and `git diff -- assets/` left
+empty. The review that followed measured two more shapes the run had not
+(`.claude/code-review-73-5-suite.log`): a `<pattern>` nested in a `<pattern>`
+at the top level, which failed a correct drawing until `subtreeEnd` counted the
+nesting, and a self-closing `<g/>` ahead of a lifted figure, which is still
+caught - `outermostGroup` counts a `<g/>` as an open too, so the tag becomes the
+foot of the ancestry and the every-depth reading reaches the figure there.
+
+The limit this leaves is written into the helper rather than left to be found: a
+paints-nothing container that opens in a stretch of the drawing and does not
+close in it takes the rest of that stretch with it, so a figure written after an
+unclosed `<defs>` would go unreported. That is malformed markup neither exporter
+writes, and reporting it as paint would be the wrong message for it, but it is a
+hole and not a guarantee. It is the only one the walk has: a nested container
+and a close tag written with a space before its `>` are both answered where the
+subtree ends.
 
 ## [1.0.0-alpha.1.73.4] - 2026-12-28
 
@@ -7043,62 +7140,3 @@ nothing could tell the presence of from the absence.
   settling the hand-built surface rather than passing it over turns 36 shared
   places into 148. The finiteness assertions are the second line against the
   quiet one, held on `open` and on the height it is drawn with.
-
-## [1.0.0-alpha.1.31.1] - 2026-10-29
-
-The last release settled the water across a join, and settled it to a value that
-depended on the order the ground happened to be laid in. The joins were invisible
-either way, which is why this took a second look to find.
-
-### Fixed
-
-- **A place two tiles share now settles on the same openness however the block
-  around it was assembled.** `matchWater` averaged `open`, the shoreline fade
-  `animateWater` scales both the swell and the glint by, and `open` is not a
-  reading - it is the answer a previous pass wrote there. A world is laid a tile
-  at a time: a tile laid later moves a neighbour's ground, `redrawTile` reads
-  that neighbour's surface off the moved ground again, and the join settles a
-  second time. So the pass was averaging a fresh reading against one it had
-  already settled, and the already-settled one carried the weight of whichever
-  tile went down first.
-
-  Measured over a three-by-three block of flooded tiles laid nearest-first, all
-  425 shared places still agreed exactly between their tiles - no join was
-  visible, which is what the pass is there for - but the value they agreed on sat
-  up to 0.125 of the fade away from what one `matchWater` over the nine fresh
-  surfaces comes to. On screen that is a shoreline reading a little differently
-  depending on which way the aircraft first flew into it.
-
-  `waterSurface` now records `alone` beside `open`: what that field alone makes
-  of how open each place is, written once after the easing pass and never after.
-  `matchWater` settles from `alone` and writes `open`, so every pass over a place
-  averages the same numbers and arrives at the same answer. It also makes the
-  pass idempotent by construction rather than by arithmetic - the old version
-  only held still across a second call because averaging equal values returns
-  them.
-
-  Teaching the settling to recognize an already-averaged value was the
-  alternative and there is nothing to recognize it by: a settled `open` and a
-  read one are both a number between 0 and 1 on the same array.
-
-### Changed
-
-- **`alone` is a documented member of a water surface**, listed with `open` and
-  `edge` in the API reference. A host that builds a surface by hand rather than
-  through `waterSurface` gives it one; `matchWater` passes over a surface without
-  it, the way it already passes over one with no `edge`.
-
-### Testing
-
-- The three-by-three laying pass in `test/environment-tiles.test.js` asked only
-  whether the tiles at a place agreed with each other, which the defect satisfied
-  exactly. It now also holds what they agreed on against one `matchWater` over
-  the nine surfaces read fresh, over the same 425 shared places. It fails at
-  0.125 on the old settling.
-
-- Two mutations, to check the test reads what it claims to: settling from `open`
-  fails the new assertion at 0.125, and taking `alone` before the easing pass
-  rather than after fails "the settled openness is what the tiles had between
-  them" - the easing is part of what one tile makes of a place, so a surface that
-  recorded `alone` half way through working it out would settle every join onto
-  an unsmoothed shoreline while agreeing about it perfectly.
