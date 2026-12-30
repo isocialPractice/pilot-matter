@@ -5,7 +5,227 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 68 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 69 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.74.0] - 2026-12-30
+
+The last two tools drawn with the region gesture, and the flyout made into the
+menu its tile has said it is since 12.15.2026. Hydraulic erosion rains on a
+region and lets the drops cut it; Copy ground lays the ground from somewhere
+else on the canvas inside it, turned, mirrored and matched to the ground it
+lands on. With them every tool `SCULPT_TOOLS` declares with the region gesture
+works - fifteen of the group's twenty-three in all - and the tools after them
+each bring a gesture of their own: a path, a line, a click or a pick.
+
+### Added
+
+- **Hydraulic erosion, which rains on a region and lets the drops cut it.**
+  Five rows of its own over the region's four: `DROPS`, how many fall;
+  `RUN`, how far one runs before it stops, in world units; `DEPTH`, how far
+  the ground moves where the rain cuts deepest, on Noise's own bounds, the
+  other figure in the group that is a weathering laid over the ground; and
+  `SEDIMENT`, the share of what a drop has picked up that it lays down again
+  as the ground flattens under it - at nothing the rain carries everything out
+  of the region and the tool is incision alone, at the whole of it every grain
+  cut from a slope is laid in the hollow the water stopped in. `SEED` says
+  which rain. The rain is walked **once for the whole region** rather than
+  asked again at every vertex, which is what keeps the costliest tool in the
+  group inside a stroke's worth of time: each drop runs from vertex to
+  steepest downhill neighbour over the field's own lattice, and every cut and
+  every grain laid is gathered into one answer before a vertex is moved.
+  `DROPS` and `RUN` between them bound the work - 2000 drops of an 8000 unit
+  run is 200,000 readings of a field, which is the most a stroke can ask for.
+  Every drop reads the ground **as it stood**, which is what `thermalGround`
+  does and for the same reason: a drop that ran over the gullies the drops
+  before it cut would make the answer depend on the order the rain fell in,
+  and the order is nothing the seed promises to keep. Channels form without
+  it, a path being steepest descent. `Ctrl` lays the whole answer the other
+  way up and takes out exactly what the same stroke put in.
+- **`DEPTH` is the answer's scale, measured against the cut the region
+  keeps.** The run is worked in slopes - how far a vertex stands above its
+  lowest neighbour over one sample of the ground, held at a 45 degree fall -
+  and the answer is then scaled so the deepest cut anywhere in it is exactly
+  the figure asked for. That is what lets the row mean what it says, where a
+  figure for how much one drop takes at one step would be a figure nobody
+  could read off the ground afterwards. The region's weight is in that
+  reading, and has to be: the drops are drawn across the square the tiling put
+  round the region, and a rectangle's square is measured round its diagonal,
+  so rain falls a good way outside the ground the region weighs at all. Read
+  against the raw answer instead, a steep piece of ground out there sets the
+  scale for everything inside and the row quietly stops being the depth - 54.26
+  units of cut where 60 was asked for, on the field the test for it is built
+  on. The cost of scaling is stated rather than hidden: the scale is the
+  region's own, so the same stroke over gentler ground cuts the same depth
+  into it, and `DEPTH` reads as how pronounced the weathering is rather than
+  as how much water fell.
+- **`sculptRaindrops`, the pure half of the rain.** Where the rain fell is the
+  seed's to say and is answered without a field, as `sculptHills` is: through
+  the ground it moved the same question goes past a clipping by the region, a
+  clipping by any selection and a sampling every 80 units, and the answer
+  cannot tell rain drawn from the square apart from rain that all fell on one
+  vertex. Where a drop *ran* is the ground's, and stays in the pass.
+- **Copy ground, which lays the ground from somewhere else on the canvas.**
+  `AWAY` and `HEADING` say where the ground is taken from - the heading read
+  through `bearingToDirection`, the one pair in the project that turns a
+  bearing into a direction over the ground, so a patch taken from 090 comes
+  from the side a strip laid on 090 points along - and `TURN`, `MIRROR` and
+  `MATCH` say how it is laid. **The drag draws where the ground is pasted**,
+  and that way round for a reason: the band at a region's edge is what every
+  region tool blends across, and the edge that wants blending is the patch's.
+  A paste reads the ground as it stands at a weight of nothing, the copied
+  ground at a weight of one, and eases between them across `EDGE`, so a patch
+  is let into the ground round it rather than dropped on top of it with a step
+  at its boundary. Drawn the other way, the band would feather the ground
+  being read and nothing would say how the patch met what it landed in.
+  `MIRROR` flips the patch across the line its own `TURN` leaves it on, so the
+  two rows together reach a mirror across any line and neither says what the
+  other says. `Ctrl` takes the ground from the opposite side of the patch,
+  which is the quickest way to the other of a pair.
+- **A patch reads the ground as it stood, and brings the colour with it.** The
+  field is copied before a vertex is written, because a source overlapping the
+  patch would otherwise read ground this pass had already laid: the vertices
+  are walked a row at a time with x running fastest, so a source a few hundred
+  units west is ground written a moment ago, and a ramp copied 400 units along
+  itself came out dead level at -300 everywhere rather than as the ramp moved.
+  The colour is copied with the height - a patch of dunes that arrived without
+  its sand would be half a copy.
+- **`MATCH`, on by default, brings the patch to the level of the ground under
+  it**, so what is copied is the source's shape and not the height it stood
+  at. The level is read at the middle of each through `regionLevel`, the one
+  reading in the group for the height a region is measured from, so a pit's
+  floor, a plateau's top and a patch's match cannot drift apart. What follows
+  from that is worth knowing rather than discovering: a source pointed at the
+  top of a hill arrives with that top at the height of the ground under the
+  patch, the hill falling away below it. Pointing the source at the hill's
+  foot is what lays the hill on the ground; `MATCH` turned off keeps the
+  height it really stood at, which is what levels two sides of a valley to one
+  another.
+
+### Changed
+
+- **The flyout is a menu rather than a group of toggle buttons.** The tile has
+  carried `aria-haspopup="menu"` since 12.15.2026 while `#build-flyout` was a
+  `role="group"` of `aria-pressed` buttons, so a reader told a menu opens from
+  the tile found a group of toggles on the other side of the press. It is now
+  `role="menu"` with `aria-orientation="horizontal"`, its tiles
+  `menuitemradio` items carrying `aria-checked` - the sheet lighting the
+  checked one by that state rather than by a pressed one - with a **roving tab
+  stop** that opens on the tool in hand and then follows the focus, so `Tab`
+  leaves the menu rather than walking it a tile at a time. The focus moves into
+  the menu onto the tool in hand when it opens and back to the tile when it
+  shuts, which is the half of `Escape` that a role cannot do; a pointer press
+  gives the focus up before the flyout shuts, so a mouse leaves no ring behind
+  on the palette's tile. The four arrows, `Home` and `End` walk it with a wrap
+  at either end, and `Enter` or `Space` chooses the item under the focus -
+  walking moves the focus and chooses nothing, which is the whole difference
+  between `aria-checked` and focus. Nothing about the corner wedge, the long
+  press, the pointer presses or the dock's group cards changed.
+- **The menu's keys are read where the builder reads every other key.** Bound
+  to the flyout element, which is where they were first written, they did
+  nothing at all: every key this menu answers is one `isMenuControlKey` names,
+  and the listener that reads those is a *capture* listener on the window that
+  calls `onKeyDown` and then stops the event on its way down. So no arrow ever
+  reached a `keydown` on the flyout, and `Enter` never reached the button under
+  the focus to click it. `flyoutMenuKey` is read from `onBuilderKey` ahead of
+  everything the canvas does with an arrow, which is the same rule `setupKeys`
+  states for a menu over a flight. Only Chromium could have said so: in Node
+  the listener is there and the handler is correct.
+- **A held key is answered by the menu rather than turned away at its door.**
+  Read as a one-shot first, `flyoutMenuKey` returned on `e.repeat` - and a key
+  it returns on does not stop: `BUILD_MOVE_KEYS` names all four arrows as the
+  canvas's own and `Home` is the key that puts the hold back, both read a few
+  lines further down `onBuilderKey`, so every repeat of a held arrow fell
+  through to the camera and the view slid behind the open menu for as long as
+  the key was down. A repeat now walks the menu on, which is what a held arrow
+  in a menu is for, and only the choosing is held to the press, being the
+  one-shot of the three.
+- **`regionMiddle` and `groundAt` are read through one function each.** The
+  middle of the square a region reaches was `regionLevel`'s alone and is now
+  its own helper, Copy ground measuring its patch and its source from the same
+  point; and the reading that wraps a canvas point onto the repeat a field
+  draws, which `regionLevel` had inline, is `groundAt` - a patch's source
+  stands `AWAY` units off and may be further out still, so a reading that did
+  not wrap would answer sea level for ground the canvas has.
+- **The region door's built guard refuses nothing it did not already.** With
+  every region-gesture tool built, the only ids left to reach
+  `laySculptRegion` with are drawn by some other gesture, and `sculptRegion`
+  answers null for each of them two lines further down. The guard stays as the
+  door's own question - the next region tool declared arrives unbuilt - and
+  both the code and its test now say so rather than leaving a reader to
+  measure it.
+
+Held in Node by 2,907 tests, 10 of them new: Hydraulic erosion's rows and the
+bounds the two costly ones carry; the rain cutting the slopes it runs down and
+laying what it carries in the hollows, moving nothing at all on ground with no
+fall in it, scaling to the depth asked for at a figure and at half the
+strength, raising nothing at a sediment of nothing and more of the ground the
+more of it settles, repeating on its seed, differing on another and inverting
+exactly; the depth measured against the cut the region keeps rather than the
+deepest the rain made anywhere, on a field whose steepest ground stands just
+outside the region; the drops drawn across the square, spread rather than
+stacked, whole in number and empty for a square with no room in it; Copy
+ground's rows; a patch taking the ground from `AWAY` units off along its
+heading and leaving the source where it was, at a strength and at half of one,
+with the colour travelling with it and `Ctrl` reading the other side; a patch
+turned, flipped and matched to the ground it lands on; a patch whose source
+overlaps it reading the ground as it stood rather than the ground it has laid;
+and the four arrows, `Home` and `End` walking the menu with a wrap at either
+end and answering nothing else - in `test/sculpt.test.js`; with the two marks
+and the drawn list in `test/build-art.test.js`, and the menu's roles, its
+roving stop, its focus both ways and where its keys are read pinned in
+`test/page.test.js`. A mutation run of 23 mutants caught all 23, each
+named by the test written for it (`.claude/mutate-73-6.log`).
+
+Three of the readings above exist because the mutants were run rather than
+reasoned about. The weighted reading of the rain's deepest cut and the copy's
+snapshot of the ground both survived every assertion first written for them -
+the first because a rectangle's drops happened to cut deepest inside the region
+on the field that test used, the second because no test had a source
+overlapping its patch - and a field was built for each, a steep cone standing
+just outside the region and a ramp copied 400 units along itself. The third was
+found by the run itself and is the one no amount of reading would have caught:
+the sign of the turn. A ridge is symmetrical about both of its own axes, so a
+quarter turn one way and a quarter turn the other lay it identically, and the
+mutant that swapped the sign passed a test whose name says the patch is turned.
+A wedge with a long side and a short one is what tells them apart, and it is
+the same figure the mirror is read off. The first pass is kept as
+`.claude/mutate-73-6-first.log`: it caught 22 of 24.
+
+The one mutant dropped between the two passes took out the guard against
+dividing the depth by a cut of nothing, and it was dropped because the guard
+cannot be reached - a drop that moves at all cuts at its first step, and one
+that cannot move carries nothing to lay, so an answer with anything in it
+always carries a cut. There is no test to write for it, so it is written as
+arithmetic rather than as a dead `return`, and says in as many words that it is
+there for the day the two loops above it change.
+
+Settled in Chromium in 49 checks over four sections
+(`.claude/chromium-73-6.log`): the page's own accessibility tree reading the
+flyout as a horizontal menu named `Sculpt tools` with fifteen `menuitemradio`
+items, exactly one of them checked, none of them a pressed toggle and nothing
+left reading as the group it was; one tab stop between them, opening on the
+tool in hand with the focus on it; the arrows stepping from item to item and
+back, `End` reaching Copy ground, `Home` reaching Raise and lower and
+`ArrowLeft` wrapping round the start, with the tool in hand unmoved by any of
+it and the tab stop following the focus; `Enter` choosing the item under the
+focus and shutting the menu with the focus back on the tile; `Escape` shutting
+it the same way without also leaving the canvas; a pointer press choosing and
+giving the focus up rather than ringing the tile; both new marks drawing the
+palette's white tile with a figure over it, and the row of fifteen standing
+852px wide inside a 1280px window; each tool's panel drawing every row it
+declares, headed `REGION` over the shared four, and a drag laying a region of
+its own with its figures written onto it; and both tools moving the ground of a
+world that has relief in it, Highlands, which a blank canvas has none of - the
+one reading a flat canvas cannot give, Hydraulic erosion correctly moving
+nothing on ground with no fall in it.
+
+The held arrow is a reading of its own, in 8 checks
+(`.claude/code-review-73-6.mjs`), because Playwright sends no autorepeat: a
+held key is one keydown to it, so every check above read the menu's keys as
+single presses and the repeats went unmeasured. The repeat is dispatched at
+the item the focus is on, which is where a real keydown lands, and the reading
+is the menu walking on while `buildKeys` stays empty and the camera target
+stands where the menu was opened over it.
 
 ## [1.0.0-alpha.1.73.5] - 2026-12-29
 
@@ -7100,43 +7320,3 @@ surfaces rather than merged off a branch that has not seen main since February.
   mountain, `toggle` in the registry, and `WEATHER` in the settings panel. The
   recorded mountain fingerprint is unchanged, which is the claim that no world
   already described has moved.
-
-## [1.0.0-alpha.1.31.2] - 2026-10-30
-
-The guard the last release put on `matchWater` was the one thing in that change
-nothing could tell the presence of from the absence.
-
-### Added
-
-- **A test for the `alone` guard `matchWater` filters its surfaces on.**
-  `matchWater` settles from `alone`, so it passes over any surface that has not
-  got one - and `docs/api.md` states that contract outright: a host that builds
-  a surface by hand rather than through `waterSurface` gives it an `alone`, or
-  the pass leaves it with the dry fields. No test reached the branch. Deleting
-  `&& surface.alone` left all 1447 tests passing, so the suite could not tell
-  the guard was there.
-
-  The new assertion sits beside the four sibling guards it was out of step with
-  - a tile that does not touch, a single surface, an empty array, a dry
-  neighbour. It hands `matchWater` two real surfaces and, alongside them, the
-  surface the docs invite: every documented member of one and no `alone`, shaped
-  off a real surface so it stands at the same places and the guard is the only
-  thing holding it out. The pair has to settle the same count of places on the
-  same values it settles without it, nothing may be written into the surface
-  that was passed over, and every place the two share has to keep an openness
-  that is a number - read both off `open` and off the height `animateWater`
-  draws with it.
-
-  Both halves earn their place, because the guard has two failure modes rather
-  than one. Dropping it from the filter makes `surface.alone[i]` a read off
-  `undefined`, which throws at the first shared place. Leaving the filter open
-  and reading the member tolerantly - the obvious repair for that throw - is the
-  quiet one: the group total comes out NaN at every place the hand-built surface
-  stands, which is all 148 of its edge vertices - 148 NaN openings on the real
-  surface it was shaped off and 36 on the one that shares the join - and since
-  `animateWater` multiplies both the swell and the glint by `open`, the NaN lands
-  in the vertex positions and the mesh corrupts without raising anything. The
-  count assertion catches both: the first as the throw, and the second because
-  settling the hand-built surface rather than passing it over turns 36 shared
-  places into 148. The finiteness assertions are the second line against the
-  quiet one, held on `open` and on the height it is drawn with.

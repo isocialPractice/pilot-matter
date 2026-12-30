@@ -12,7 +12,7 @@ import {
     createMenuState, resetSelection, applyMenuKey, applyMenuPointer, isMenuKey, selectedId,
     isMenuAdjustKey, isMenuControlKey, menuAdjustStep, setMenuEntries, moveSelection,
     MenuList, followPointers, startMenuEntries, pauseMenuEntries,
-    START_MENU_ENTRIES, PAUSE_MENU_ENTRIES
+    START_MENU_ENTRIES, PAUSE_MENU_ENTRIES, MENU_SELECT_KEYS
 } from './menu.js';
 import {
     createBuildState, openBuildMode, closeBuildMode, buildModeShowing,
@@ -56,7 +56,7 @@ import {
 } from './build-tools.js';
 import { sculptRings, SCULPT_REGION_GESTURE } from './environment/sculpt.js';
 import {
-    sculptToolName, sculptFlyoutTools, sculptTileMark, brushKeyStep, stepSculptBrush,
+    sculptToolName, sculptFlyoutTools, sculptTileMark, brushKeyStep, stepSculptBrush, flyoutMenuStep,
     LEVEL_PICK_ACTION, TOOL_FLYOUT_MARK, TOOL_FLYOUT_NAME, FLYOUT_HOLD_MS
 } from './sculpt.js';
 import { placeTemplate, groupStrips, groupLots, groupReach, keepStripOnCanvas, arrivalHeading } from './templates.js';
@@ -529,6 +529,11 @@ class FlightSimulator {
         // the world units a screen pixel spanned where it was pressed, which
         // is the scale its stamp is laid at.
         this.strokeDrawing = null;
+        // Whether the sculpt group's flyout was drawn the last time the
+        // overlays were synced. The menu moves the focus into itself when it
+        // opens and back to the tile when it shuts, so what it needs is the
+        // change rather than the state - which `sculptFlyoutOpen` already has.
+        this.flyoutOpen = false;
 
         // What the dock last drew, which a press on it is read against, and
         // the holder an edit in hand is stepped through - its configuration,
@@ -5371,6 +5376,12 @@ class FlightSimulator {
             return;
         }
 
+        // The group's flyout is a menu standing open over the canvas, so it
+        // takes the keys that work a menu before the canvas behind it reads
+        // them - which is the same rule `setupKeys` states for a menu over a
+        // flight. Only while the focus is inside it; see `flyoutMenuKey`.
+        if (buildModeDrawing(this.builder) && this.flyoutMenuKey(e)) return;
+
         if (buildModeDrawing(this.builder)) {
             // Escape steps out of the innermost thing first: a drag being made
             // ends where it is, and only a press with nothing in progress asks
@@ -5946,9 +5957,19 @@ class FlightSimulator {
     }
 
     /**
-     * Draws the flyout's tiles: the group's built tools, each a button named
-     * for its tool. Drawn once with the palette, for the same reason - which
-     * tools are built does not change while the page is open.
+     * Draws the flyout's tiles: the group's built tools, each an item of the
+     * menu the tile that opens it says opens. Drawn once with the palette, for
+     * the same reason - which tools are built does not change while the page is
+     * open, so the keydown listener below is added once with them.
+     *
+     * **A `menuitemradio` rather than a toggle button.** The tile has carried
+     * `aria-haspopup="menu"` since 12.15.2026 while this drew a `role="group"`
+     * of `aria-pressed` buttons, so a reader told a menu opens from the tile
+     * found a group of toggles on the other side of the press. A menu's items
+     * say which one is chosen with `aria-checked`, which `syncFlyout` keeps, and
+     * take a **roving tab stop** - one item in the tab order at a time, so
+     * `Tab` leaves the menu rather than walking it a tile at a time, and the
+     * arrows walk it instead.
      */
     drawFlyout() {
         const flyout = this.overlays.flyout;
@@ -5958,14 +5979,104 @@ class FlightSimulator {
             tile.type = 'button';
             tile.dataset.sculptTool = tool.id;
             tile.title = tool.name;
+            tile.setAttribute('role', 'menuitemradio');
             tile.setAttribute('aria-label', tool.name);
+            // Out of the tab order until `syncFlyout` gives the stop to the
+            // item that is checked, so a flyout drawn before any canvas is
+            // opened adds no stops to the page behind it.
+            tile.tabIndex = -1;
             tile.append(markImage(tool.art));
             tile.addEventListener('click', (event) => {
-                this.onFlyoutClick(tool.id);
+                // A tile clicked with the pointer gives the focus up **before**
+                // the flyout shuts, so the menu's own focus return finds
+                // nothing of its own focused and leaves the ring off the
+                // palette's tile; one reached by the keyboard keeps it, and the
+                // return takes the focus back to the tile the menu opened from.
                 if (event.detail > 0) tile.blur();
+                this.onFlyoutClick(tool.id);
             });
             flyout.append(tile);
         }
+    }
+
+    /**
+     * A key pressed with the focus inside the flyout's menu: the arrows and
+     * `Home`/`End` walk it, and `Enter` or `Space` chooses the item under the
+     * focus. True when the menu answered the key, so the caller stops.
+     *
+     * Walking moves the focus and chooses nothing, which is what a menu of
+     * radio items does - so the tool lit green is still the one in hand while
+     * the focus ring moves over the others, which is the whole difference
+     * between `aria-checked` and focus. `Escape` is not here: it shuts the
+     * flyout through the branch every other Escape in the builder goes through,
+     * and `syncFlyout` is what takes the focus back to the tile.
+     *
+     * **Read here rather than on the flyout itself, which is where it was
+     * first written and did nothing.** Every key this menu answers is a key
+     * `isMenuControlKey` names, and the listener that reads those is a
+     * *capture* listener on the window - see `setupKeys` - which calls
+     * `onKeyDown` and then stops the event on its way down. So a `keydown`
+     * bound to the flyout element never saw an arrow at all, and `Enter` never
+     * reached the button under the focus to click it either. Measured in
+     * Chromium: every arrow, `Home`, `End` and `Enter` left the focus and the
+     * tool exactly where they were.
+     *
+     * **A held key is answered too, and that is not a detail.** `ArrowRight`
+     * is `KeyD`'s equal on the canvas - `BUILD_MOVE_KEYS` names all four arrows
+     * - and `Home` is the key that puts the hold back, both read a few lines
+     * further down `onBuilderKey`. So a repeat turned away here does not stop:
+     * it falls through to the camera, and the view slides behind an open menu
+     * for as long as the arrow is down - the travel being the hold's own
+     * length, which is what makes it a slide rather than a step. Measured in
+     * `.claude/code-review-73-6.mjs`: one held `ArrowRight`, and 700ms later
+     * the target stood 5,450 units east of where the menu was opened over it.
+     * A repeat walks the menu on, as a held arrow in a menu should; only the
+     * choosing is held to the press, being the one-shot of the three.
+     *
+     * Which item each key reaches is `flyoutMenuStep`'s, in `js/sculpt.js`,
+     * where it is read in Node; what is here is the focus, the roving tab stop
+     * that follows it, and the choosing.
+     */
+    flyoutMenuKey(e) {
+        if (e.ctrlKey || e.altKey || e.metaKey) return false;
+        if (!sculptFlyoutOpen(this.builder) || paletteFolded(this.paletteState)) return false;
+
+        const tiles = [...this.overlays.flyout.children];
+        const at = tiles.indexOf(document.activeElement);
+        // Only while the focus is in the menu. A flyout standing open with the
+        // focus somewhere else is a menu nobody is working, and its keys belong
+        // to whatever has the focus instead.
+        if (at < 0) return false;
+
+        if (MENU_SELECT_KEYS.includes(e.code)) {
+            e.preventDefault();
+            // Answered whether or not it repeats, so a key held over the menu
+            // never reaches the canvas behind it; the tool is chosen on the
+            // press alone, as every other one-shot key in the builder is.
+            if (!e.repeat) this.onFlyoutClick(tiles[at].dataset.sculptTool);
+            return true;
+        }
+
+        const to = flyoutMenuStep(e.code, at, tiles.length);
+        if (to == null) return false;
+        e.preventDefault();
+        this.focusFlyoutTile(tiles[to]);
+        return true;
+    }
+
+    /**
+     * One of the menu's items given the focus and the tab stop with it, the
+     * stop taken off every other item.
+     *
+     * The stop follows the focus rather than staying on the checked item,
+     * because a reader who walked to the end of the menu and tabbed away and
+     * back expects to come back where they left off - which is what a roving
+     * stop is for. `syncFlyout` puts it back on the checked item whenever the
+     * menu is drawn again, which is the state it opens in.
+     */
+    focusFlyoutTile(tile) {
+        for (const each of this.overlays.flyout.children) each.tabIndex = each === tile ? 0 : -1;
+        tile?.focus();
     }
 
     /**
@@ -5981,13 +6092,33 @@ class FlightSimulator {
         const flyout = this.overlays.flyout;
         const open = (canvas ?? buildModeDrawing(this.builder)) && sculptFlyoutOpen(this.builder)
             && !paletteFolded(this.paletteState);
+        const was = this.flyoutOpen === true;
+        this.flyoutOpen = open === true;
         flyout.style.display = open ? 'flex' : 'none';
-        if (!open) return;
+        if (!open) {
+            // Shut: the focus goes back to the tile the menu opened from, which
+            // is what `Escape` out of a menu means and the half of it a role
+            // cannot do. Only when the focus is still inside the menu - a
+            // pointer press gives it up before it gets here, and a menu shut by
+            // something else entirely is not the thing to move the focus for.
+            if (was && flyout.contains(document.activeElement)) {
+                this.overlays.palette.querySelector(`[data-group="${SCULPT_TOOL}"]`)?.focus();
+            }
+            return;
+        }
 
         const chosen = buildSculptTool(this.builder);
         for (const tile of flyout.children) {
-            tile.setAttribute('aria-pressed', String(tile.dataset.sculptTool === chosen));
+            const live = tile.dataset.sculptTool === chosen;
+            tile.setAttribute('aria-checked', String(live));
+            // The roving stop opens on the item that is checked, so a menu
+            // reached by the keyboard starts on the tool in hand.
+            tile.tabIndex = live ? 0 : -1;
         }
+        // Opened: the focus moves into the menu, onto the tool in hand, so the
+        // arrows have something to walk from and a reader is told where they
+        // are. Moved after the display, since nothing hidden can take it.
+        if (!was) this.focusFlyoutTile(flyout.querySelector('[aria-checked="true"]') ?? flyout.firstElementChild);
 
         const tile = this.overlays.palette.querySelector(`[data-group="${SCULPT_TOOL}"]`);
         const box = tile?.getBoundingClientRect();

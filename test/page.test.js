@@ -5899,7 +5899,7 @@ test('a group\'s tile carries the corner that opens its flyout, and answers a lo
 });
 
 test('the flyout is drawn outside the scrolling column and placed beside the tile', () => {
-    assert.match(indexHtml, /<div id="build-flyout" role="group" aria-label="Sculpt tools"><\/div>/);
+    assert.match(indexHtml, /<div id="build-flyout" role="menu" aria-orientation="horizontal" aria-label="Sculpt tools"><\/div>/);
     const rules = styleRules(indexHtml);
     const flyout = rules.find(rule => !rule.nested && rule.selectors.includes('#build-flyout'));
     assert.ok(flyout, 'the sheet should lay the flyout out');
@@ -5907,12 +5907,18 @@ test('the flyout is drawn outside the scrolling column and placed beside the til
     assert.match(flyout.body, /display:\s*none/);
     assert.ok(rules.some(rule => rule.selectors.includes('#build-palette button[data-group]') && /position:\s*relative/.test(rule.body)),
         'and a group tile is the box its corner is placed against');
+    // The sheet lights the item a menu says is chosen rather than a toggle
+    // button's pressed state, which is what the tiles were until 12.30.2026.
+    assert.ok(rules.some(rule => rule.selectors.includes('#build-flyout button[aria-checked="true"]')
+        && /box-shadow/.test(rule.body)), 'the chosen item is lit by its checked state');
+    assert.ok(!rules.some(rule => rule.selectors.some(selector => selector.includes('#build-flyout button[aria-pressed'))),
+        'and nothing in the sheet still draws them as pressed toggles');
 
     const sync = methodBody(mainSource, 'syncFlyout');
     assert.match(sync, /sculptFlyoutOpen\(this\.builder\)\s*&& !paletteFolded\(this\.paletteState\)/,
         'away with the tools folded, since the tile it opens at is not there');
     assert.match(sync, /flyout\.style\.display = open \? 'flex' : 'none';/);
-    assert.match(sync, /tile\.dataset\.sculptTool === chosen/, 'the chosen tool lit');
+    assert.match(sync, /const live = tile\.dataset\.sculptTool === chosen;/, 'the chosen tool lit');
     assert.match(sync, /const tile = this\.overlays\.palette\.querySelector\(`\[data-group="\$\{SCULPT_TOOL\}"\]`\);/,
         'placed from the tile\'s own box, so it opens at the tile however far the column has scrolled');
     assert.match(sync, /Math\.max\(Math\.min\(box\.right \+ 8, window\.innerWidth - width - 4\), 4\)/, 'and held on the screen');
@@ -5984,6 +5990,69 @@ test('the group says it has a popup, and says whether the popup is open', () => 
     assert.match(methodBody(mainSource, 'syncFlyout'),
         /sculptFlyoutOpen\(this\.builder\)\s*&& !paletteFolded\(this\.paletteState\)/,
         'the same two terms, so the announcement and the drawing cannot disagree');
+});
+
+/**
+ * The other half of what the tile promises. `aria-haspopup="menu"` has been on
+ * the tile since 12.15.2026 while the flyout was a `role="group"` of
+ * `aria-pressed` toggle buttons, so a reader told a menu opens from the tile
+ * found a group of toggles on the other side of the press. A menu owes four
+ * things beyond the role, and they are the four read here: items that say which
+ * one is chosen, one tab stop between them, the arrows and `Home`/`End` to walk
+ * it, and `Escape` to shut it back to the tile with the focus.
+ */
+test('the flyout is the menu its tile says it is: radio items, one tab stop, and the arrows walking it', () => {
+    const draw = methodBody(mainSource, 'drawFlyout');
+    assert.match(draw, /tile\.setAttribute\('role', 'menuitemradio'\);/,
+        'each tool is an item of the menu rather than a toggle button');
+    assert.match(draw, /tile\.tabIndex = -1;/, 'out of the tab order until the menu gives one item the stop');
+    assert.doesNotMatch(draw, /addEventListener\('keydown'/,
+        'and the menu\'s keys are not read here: `setupKeys` captures every key a menu works with on the window '
+        + 'and stops it on the way down, so a listener on the flyout never saw an arrow');
+    assert.doesNotMatch(draw, /aria-pressed/, 'and nothing in the drawing still says pressed');
+
+    // The pointer gives the focus up before the flyout shuts, so the return
+    // below leaves no ring on the palette's tile for a mouse.
+    assert.match(draw, /if \(event\.detail > 0\) tile\.blur\(\);\s*this\.onFlyoutClick\(tool\.id\);/,
+        'blurred before the choice, so the shutting finds nothing of the menu\'s focused');
+
+    const sync = methodBody(mainSource, 'syncFlyout');
+    assert.match(sync, /tile\.setAttribute\('aria-checked', String\(live\)\);/, 'the chosen item says it is checked');
+    assert.doesNotMatch(sync, /aria-pressed/);
+    assert.match(sync, /tile\.tabIndex = live \? 0 : -1;/, 'and the stop opens on it');
+    assert.match(sync, /if \(!was\) this\.focusFlyoutTile\(flyout\.querySelector\('\[aria-checked="true"\]'\) \?\? flyout\.firstElementChild\);/,
+        'the focus moves into the menu when it opens, onto the tool in hand');
+    assert.match(sync, /if \(was && flyout\.contains\(document\.activeElement\)\) \{\s*this\.overlays\.palette\.querySelector\(`\[data-group="\$\{SCULPT_TOOL\}"\]`\)\?\.focus\(\);/,
+        'and back to the tile when it shuts, where the focus was still inside it');
+
+    // The walk is `flyoutMenuStep`'s, which Node reads; the focus, the roving
+    // stop and the choosing are the page's - read where the builder reads every
+    // other key, ahead of what the canvas does with an arrow.
+    const key = methodBody(mainSource, 'flyoutMenuKey');
+    assert.match(key, /if \(!sculptFlyoutOpen\(this\.builder\) \|\| paletteFolded\(this\.paletteState\)\) return false;/,
+        'the two terms the flyout is drawn on, so a menu that is not on screen answers no keys');
+    assert.match(key, /if \(at < 0\) return false;/, 'and only while the focus is inside it');
+    assert.match(key, /if \(MENU_SELECT_KEYS\.includes\(e\.code\)\) \{\s*e\.preventDefault\(\);(?:\s*\/\/[^\n]*)*\s*if \(!e\.repeat\) this\.onFlyoutClick\(tiles\[at\]\.dataset\.sculptTool\);\s*return true;/,
+        'Enter and Space choose the item under the focus, through the same call a press on it makes - '
+        + 'on the press alone, and answered either way so a held key never falls through');
+    // A repeat turned away at the door does not stop: `ArrowRight` is `KeyD`'s
+    // equal on the canvas and `Home` puts the hold back, both read further down
+    // `onBuilderKey`, so a held arrow slid the view behind an open menu.
+    assert.doesNotMatch(key, /e\.repeat\) return false;/,
+        'a repeat is answered rather than handed to the camera behind the menu');
+    assert.match(key, /if \(e\.ctrlKey \|\| e\.altKey \|\| e\.metaKey\) return false;/,
+        'only a modifier takes a key away from the menu, a modified key being the browser\'s');
+    assert.match(key, /const to = flyoutMenuStep\(e\.code, at, tiles\.length\);/);
+    assert.match(key, /if \(to == null\) return false;\s*e\.preventDefault\(\);\s*this\.focusFlyoutTile\(tiles\[to\]\);\s*return true;/,
+        'and a key it walks on is answered here rather than reaching the camera behind it');
+    assert.doesNotMatch(key, /isCanvasLeaveKey/,
+        'Escape is not the menu\'s own: it shuts the flyout through the branch every other Escape goes through');
+    assert.match(methodBody(mainSource, 'onBuilderKey'),
+        /if \(buildModeDrawing\(this\.builder\) && this\.flyoutMenuKey\(e\)\) return;/,
+        'read ahead of everything the canvas does with an arrow, as a menu over a flight is');
+    assert.match(methodBody(mainSource, 'focusFlyoutTile'),
+        /for \(const each of this\.overlays\.flyout\.children\) each\.tabIndex = each === tile \? 0 : -1;\s*tile\?\.focus\(\);/,
+        'and the stop follows the focus, so a reader who tabs away comes back where they left off');
 });
 
 test('the brush draws its two rings on the ground, and the brackets step it', () => {
