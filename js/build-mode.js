@@ -3372,6 +3372,13 @@ export function laySculptRegion(state, points = [], { size = 0, ctrl = false, sq
     // by a region is `sculptRegion`'s, which answers null for a brush tool and
     // for a name that is no tool, so asking it here as well is a line nothing
     // reaches - which a mutation run proved by taking it out.
+    //
+    // Since 12.30.2026 every tool declared with the region gesture is built, so
+    // this guard refuses nothing `sculptRegion` would not refuse two lines
+    // further down. It stays as the door's own question rather than as a
+    // reading nothing reaches: the next region tool declared arrives unbuilt,
+    // and it is this line that keeps its drag from laying a placement no pass
+    // answers for.
     if (!sculptToolBuilt(id)) return false;
 
     const values = sculptValues(state, id);

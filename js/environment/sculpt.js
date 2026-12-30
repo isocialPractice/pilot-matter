@@ -36,8 +36,8 @@
  */
 
 import {
-    scalar, span, choice, toggle, blend, mixColor, waterRecord, getElement,
-    resolveConfig, fieldX, fieldZ, sampleHeight, wrapOffset, DEFAULT_SIZE, DEFAULT_SEGMENTS
+    scalar, span, choice, toggle, blend, mixColor, nearestColor, waterRecord, getElement,
+    cloneField, resolveConfig, fieldX, fieldZ, sampleHeight, wrapOffset, DEFAULT_SIZE, DEFAULT_SEGMENTS
 } from './elements.js';
 import { footprintSampler, footprintBounds, footprintReach, isFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE } from './footprints.js';
 import { shapeFootprint } from '../shapes.js';
@@ -378,7 +378,40 @@ export const SCULPT_TOOLS = Object.freeze([
             passes: Object.freeze({ ...scalar(1, 20, 5), step: 1 })
         })
     },
-    { id: 'hydraulic', label: 'HYDRAULIC EROSION', group: 'weather', gesture: 'region' },
+    {
+        id: 'hydraulic', label: 'HYDRAULIC EROSION', group: 'weather', gesture: 'region',
+        ranges: Object.freeze({
+            // How many drops fall on the region. The one row that bounds what
+            // the tool costs, which is why it is first: a drop walks `RUN` over
+            // the ground a sample at a time, so the work is this figure times
+            // that one over the sampling, and 2000 drops of an 8000 unit run is
+            // 200,000 readings of a field - the most a stroke is allowed to ask
+            // for, and still well inside the second the item allows it.
+            drops: Object.freeze({ ...scalar(10, 2000, 400), step: 10 }),
+            // How far one drop runs before it stops, in world units. Floored at
+            // one sample of the ground, under which a drop never leaves the
+            // vertex it fell on, and ceilinged at the canvas's own reach, past
+            // which a drop has run off every region a drag can draw.
+            run: Object.freeze(scalar(GROUND_STEP, 8000, 1600, { slider: true })),
+            // How far the ground moves where the rain cuts deepest, in world
+            // units. Noise's own bounds - the other figure in the group that is
+            // a weathering laid over the ground rather than a height the ground
+            // is moved to - so a figure that can be typed into one can be typed
+            // into the other.
+            depth: Object.freeze(scalar(1, 600, 60, { slider: true })),
+            // The share of what a drop has picked up that it lays down again as
+            // the ground flattens under it. At nothing the rain carries
+            // everything out of the region and the tool is incision alone; at
+            // the whole of it every grain cut from a slope is laid in the
+            // hollow the water stopped in, so the stroke moves as much ground up
+            // as it moves down.
+            sediment: Object.freeze(scalar(0, 1, 0.6, { percent: true })),
+            // Which rain. The same seed over the same ground is the same
+            // drops, which is what lets a stroke be read back out of a file and
+            // drawn again exactly as it was.
+            seed: Object.freeze({ ...scalar(0, 9999, 1), step: 1 })
+        })
+    },
     {
         id: 'dunes', label: 'DUNES', group: 'weather', gesture: 'region',
         ranges: Object.freeze({
@@ -453,7 +486,37 @@ export const SCULPT_TOOLS = Object.freeze([
     },
     { id: 'stamps',    label: 'STAMPS',          group: 'region',  gesture: 'click'  },
     { id: 'grade',     label: 'GRADE TO A ROAD', group: 'region',  gesture: 'pick'   },
-    { id: 'copy',      label: 'COPY GROUND',     group: 'region',  gesture: 'region' }
+    {
+        id: 'copy', label: 'COPY GROUND', group: 'region', gesture: 'region',
+        ranges: Object.freeze({
+            // How far off the ground being laid here was taken from, in world
+            // units. Floored at one sample of the ground, under which the
+            // source and the patch read the same vertices and the tool copies
+            // the ground onto itself; ceilinged at the canvas's own reach, as
+            // the drop's run is.
+            away: Object.freeze(scalar(GROUND_STEP, 8000, 2400, { slider: true })),
+            // Which way it was taken from, as a compass heading in degrees -
+            // Dunes' own row, read through the same `bearingToDirection`, so a
+            // patch taken from 090 lies the same way as a dune field laid on
+            // 090. Whole degrees, as every heading in the project is.
+            heading: Object.freeze({ ...scalar(0, 359, 90), step: 1 }),
+            // How far the patch is turned as it is laid, in degrees, read
+            // clockwise over the canvas. A quarter turn lays a ridge across the
+            // line it ran along.
+            turn: Object.freeze({ ...scalar(0, 359, 0), step: 1 }),
+            // The patch flipped as it is laid, across the line its own turn
+            // leaves it on - so the two rows together reach a mirror across any
+            // line, which is what the item asks for, and neither row says
+            // anything the other says.
+            mirror: Object.freeze(toggle(false)),
+            // The patch's own level brought to the ground it is laid on, so
+            // what arrives is the source's shape and not its height. On by
+            // default: the pilot is pointing at the ground the patch lands on,
+            // and a hillside copied out of a valley 400 units lower reads as a
+            // tool that mislaid its figure rather than as a faithful copy.
+            match: Object.freeze(toggle(true))
+        })
+    }
 ].map(tool => Object.freeze({ ranges: Object.freeze({}), ...tool })));
 
 /** The tool the group starts on, and the one every other is measured against. */
@@ -495,7 +558,7 @@ export const FLATTEN_TOOL = 'flatten';
  */
 export const BUILT_SCULPT_TOOLS = Object.freeze([
     'raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'dig', 'noise', 'thermal',
-    'dunes', 'hills', 'plateau', 'coastline'
+    'hydraulic', 'dunes', 'hills', 'plateau', 'coastline', 'copy'
 ]);
 
 export const SCULPT_TOOL_IDS = Object.freeze(SCULPT_TOOLS.map(tool => tool.id));
@@ -999,10 +1062,12 @@ const SCULPT_PASSES = Object.freeze({
     dig: digGround,
     noise: noiseGround,
     thermal: thermalGround,
+    hydraulic: hydraulicGround,
     dunes: dunesGround,
     hills: hillsGround,
     plateau: plateauGround,
-    coastline: coastGround
+    coastline: coastGround,
+    copy: copyGround
 });
 
 /**
@@ -1568,11 +1633,56 @@ function raiseWater(line, index, height) {
  * ground for.
  */
 function regionLevel(field, placement) {
-    const box = footprintBounds(placement?.footprint);
-    if (box == null) return 0;
-    const x = wrapOffset((box.minX + box.maxX) / 2, field.size);
-    const z = wrapOffset((box.minZ + box.maxZ) / 2, field.size);
-    return sampleHeight(field, x + field.originX, z + field.originZ);
+    const middle = regionMiddle(placement?.footprint);
+    if (middle == null) return 0;
+    return groundAt(field, middle.x, middle.z);
+}
+
+/**
+ * The middle of the square a region reaches, `{ x, z }` in the canvas's frame,
+ * or null for a region this module cannot read.
+ *
+ * Read through one function because two things want it and mean the same
+ * thing by it: the height a landform is measured from, and the point Copy
+ * ground measures its patch and its source from. `footprintBounds`'s box
+ * carries the band outward on every side evenly, so the middle of that box is
+ * the middle of the figure - it is only the *square* the band widens, which is
+ * what `hillsGround` insets.
+ */
+function regionMiddle(footprint) {
+    const box = footprintBounds(footprint);
+    if (box == null) return null;
+    return { x: (box.minX + box.maxX) / 2, z: (box.minZ + box.maxZ) / 2 };
+}
+
+/**
+ * The ground under a point of the canvas, bilinearly between the four vertices
+ * around it, with the point taken to the repeat of the canvas this field draws.
+ *
+ * The wrapping is what makes a point of the canvas readable on a field at all:
+ * a region carried over a seam by the gumball has a middle past the edge, and
+ * a patch's source stands `AWAY` units off and may be further out still, so a
+ * reading that did not wrap would answer sea level for ground the canvas has.
+ */
+function groundAt(field, x, z) {
+    return sampleHeight(field, wrapOffset(x, field.size) + field.originX, wrapOffset(z, field.size) + field.originZ);
+}
+
+/**
+ * The vertex of the field nearest a point of the canvas, or -1 for a point the
+ * field has no vertex for. Wrapped onto the canvas as `groundAt` is, and for
+ * the same reason.
+ *
+ * Nearest rather than blended, because what reads it is a drop of water running
+ * from vertex to vertex: the path is the field's own lattice, so the drop has
+ * to start on one of them.
+ */
+function fieldIndexAt(field, x, z) {
+    const half = field.size / 2;
+    const col = Math.round((wrapOffset(x, field.size) + half) / field.step);
+    const row = Math.round((wrapOffset(z, field.size) + half) / field.step);
+    if (!(col >= 0 && col <= field.segments && row >= 0 && row <= field.segments)) return -1;
+    return row * field.stride + col;
 }
 
 /**
@@ -2011,5 +2121,260 @@ function coastGround(field, weights, config, placement, clips) {
             // be handed.
             mixColor(field, i, blend(SAND_GRADIENT, 1 - weight), (1 - weight) * held * allowed);
         }
+    }
+}
+
+/**
+ * The drops a configuration rains on a square, each `{ x, z }` in the canvas's
+ * frame: one point per drop, drawn from the square under the seed.
+ *
+ * Pure and exported, as `sculptHills` is and for the same reason: through the
+ * ground it moved the same question is asked past a clipping by the region, a
+ * clipping by any selection and a sampling every 80 units, and the answer
+ * cannot tell rain drawn from the square apart from rain that all fell on one
+ * vertex. A mutant that put every drop in the same place is dead to one line
+ * against this and survives every reading of the field.
+ *
+ * Where a drop *runs* is the ground's to say and is not here: that is the pass,
+ * which needs a field. What is here is where the rain fell, which is the whole
+ * of what the seed decides.
+ *
+ * Nothing for a square with no room in it, which is a region narrower than
+ * twice its own band.
+ */
+export function sculptRaindrops(config = {}, box = null) {
+    if (box == null || !(box.maxX > box.minX) || !(box.maxZ > box.minZ)) return [];
+
+    // Floored at 10 by the row, and rounded here because a count has to be
+    // whole and `step` is what the panel steps by - see the rule above
+    // `SCULPT_PASSES`.
+    const count = Math.round(config.drops);
+    const seed = config.seed;
+
+    const drops = [];
+    for (let n = 0; n < count; n++) {
+        drops.push(Object.freeze({
+            x: box.minX + (box.maxX - box.minX) * randomAt(seed, n * 2),
+            z: box.minZ + (box.maxZ - box.minZ) * randomAt(seed, n * 2 + 1)
+        }));
+    }
+    return drops;
+}
+
+/**
+ * Hydraulic erosion: a region rained on, each drop running downhill from where
+ * it fell, cutting the slopes it crosses and laying what it carries in the
+ * hollows it slows in.
+ *
+ * The one tool in the group whose shape is not an expression over the weight.
+ * What it does is run `DROPS` drops over the field's own lattice, each from
+ * vertex to steepest downhill neighbour for `RUN` units, gathering every cut
+ * and every grain laid into one answer - and only then moving the ground. So
+ * the rain is worked **once for the whole region** rather than asked again at
+ * every vertex, which is what keeps the costliest tool in the group inside a
+ * stroke's worth of time; the weight is what clips the answer at the region's
+ * edge, exactly as it clips a field of hills.
+ *
+ * **Every drop reads the ground as it stood.** `thermalGround` gathers a pass
+ * before applying it for the same reason, and the reason is the same again
+ * here: a drop that ran over the gullies the drops before it cut would make the
+ * answer depend on the order the rain fell in, and the order is nothing the
+ * seed promises to keep. Drops still gather into channels without it - a path
+ * is steepest descent, so every drop that falls on a slope with any undulation
+ * in it runs into the same hollows - and what is lost is only the runaway
+ * deepening of a channel by its own water.
+ *
+ * **`DEPTH` is the answer's scale rather than a figure in the arithmetic.** The
+ * run is worked in slopes - how far a vertex stands above its lowest neighbour,
+ * over one sample of the ground, which is 1 at 45 degrees and is held there -
+ * and the answer is then scaled so that the deepest cut anywhere in it is
+ * exactly the depth asked for. That is what lets the row mean what it says: a
+ * figure for how much a single drop takes at a single step would be a figure
+ * nobody could read off the ground afterwards. The cost of it is that the scale
+ * is the region's own: the same stroke over gentler ground cuts the same depth
+ * into it, so `DEPTH` reads as how pronounced the weathering is rather than as
+ * how much water fell.
+ *
+ * `invert` lays the answer the other way up - the gullies become ridges and the
+ * sediment becomes hollows - which is the same rain read backwards and takes
+ * out exactly what the same stroke put in.
+ */
+function hydraulicGround(field, weights, config, placement) {
+    const held = heldStrength(config.strength);
+    if (held <= 0) return;
+
+    const drawn = footprintBounds(placement?.footprint);
+    if (drawn == null) return;
+
+    // The band back off the tiling's box, which leaves the figure's own square
+    // - the ground the region actually weighs. See `hillsGround`, which insets
+    // the same box for the same reason.
+    const band = regionBand(placement?.footprint, sculptRegionEdge('hydraulic', config));
+    const drops = sculptRaindrops(config, {
+        minX: drawn.minX + band, maxX: drawn.maxX - band,
+        minZ: drawn.minZ + band, maxZ: drawn.maxZ - band
+    });
+    if (drops.length === 0) return;
+
+    // How many vertices a drop walks: its run over one sample of the ground, and
+    // never fewer than one, so a run floored at a sample is one hop.
+    const steps = Math.max(Math.round(config.run / field.step), 1);
+    const sediment = config.sediment;
+
+    const moved = new Float64Array(field.count);
+    const beside = new Int32Array(4);
+
+    for (const drop of drops) {
+        let at = fieldIndexAt(field, drop.x, drop.z);
+        if (at < 0) continue;
+
+        let carried = 0;
+        for (let step = 0; step < steps; step++) {
+            const count = neighboursInto(beside, at, field.stride, field.count);
+            let next = -1;
+            let fall = 0;
+            for (let n = 0; n < count; n++) {
+                const over = field.height[at] - field.height[beside[n]];
+                if (over > fall) { fall = over; next = beside[n]; }
+            }
+            if (next < 0) break;
+
+            // How steep the step down is, as a share of a 45 degree slope. Held
+            // at the whole of it, so a cliff takes what a steep slope takes
+            // rather than a figure that runs away with the scaling below.
+            const slope = Math.min(fall / field.step, 1);
+
+            // What settles here first, which is most where the ground has
+            // flattened out under the water, and then what the water takes with
+            // it, which is most where the ground is steepest.
+            const laid = carried * sediment * (1 - slope);
+            moved[at] += laid - slope;
+            carried += slope - laid;
+            at = next;
+        }
+        // Whatever is still being carried settles where the drop stopped - at
+        // the end of its run, or in the hollow it found no way out of.
+        moved[at] += carried * sediment;
+    }
+
+    // The deepest cut the rain made where the stroke is going to lay it, which
+    // is what the depth asked for is measured against - the weight included, so
+    // that the figure on the row is the deepest cut the stroke makes rather
+    // than the deepest the rain would have made on ground the region does not
+    // reach. Rain that cut nothing the region weighs - every drop run off the
+    // far side of it, or ground with no fall in it at all - leaves the ground
+    // alone rather than dividing by nothing.
+    let deepest = 0;
+    for (let i = 0; i < field.count; i++) {
+        const made = moved[i] * weights[i];
+        if (made < deepest) deepest = made;
+    }
+
+    // A scale of nothing where the rain cut nothing, rather than a division by
+    // nothing. **It is unreachable through the tool's own arithmetic and is
+    // written as arithmetic for that reason**: a drop that moves at all cuts at
+    // its first step, since the first step's `laid` is nothing and what is
+    // taken is the slope, and a drop that cannot move carries nothing to lay -
+    // so an answer with anything in it always carries a cut. A mutation run
+    // finds no test that fails without this term, and there is none to write.
+    // What it is here for is the day the two loops above change: `-0` divides
+    // to -Infinity, and the ground would go with it.
+    const scale = deepest < 0 ? config.depth / -deepest * held * (config.invert === true ? -1 : 1) : 0;
+    for (let i = 0; i < field.count; i++) {
+        if (moved[i] !== 0 && weights[i] > 0) field.height[i] += moved[i] * scale * weights[i];
+    }
+}
+
+/**
+ * Copy ground: the ground from somewhere else on the canvas laid inside the
+ * region, turned, flipped and brought to the level of the ground it lands on.
+ *
+ * **The drag draws where the ground is pasted, and the rows say where it came
+ * from.** That way round because the band at a region's edge is what every
+ * region tool blends across, and the edge that wants blending is the patch's:
+ * a paste reads the ground as it stands at a weight of nothing, the copied
+ * ground at a weight of one, and eases between them across `EDGE`, so a patch
+ * is let into the ground round it rather than dropped on top of it with a step
+ * at its boundary. Drawn the other way - the drag on the source - the band
+ * would feather the ground being read instead, and nothing would say how the
+ * patch met what it landed in.
+ *
+ * The source stands `AWAY` units off along `HEADING`, measured from the middle
+ * of the patch, and every vertex of the patch reads the ground at the same
+ * offset from that point - turned back by `TURN` and flipped first where
+ * `MIRROR` asks, so what arrives is the source turned by the figure on the row
+ * and mirrored across the line that turn leaves it on. The reading is wrapped
+ * onto the canvas, as every reading in the group is: the endless world repeats
+ * the canvas, so a source past the edge is the ground a tile over.
+ *
+ * **It reads the ground as it stood.** The field is copied before a vertex is
+ * written, because a patch whose source overlaps it would otherwise read ground
+ * it had already laid and smear the copy along the offset - and the colour is
+ * copied with the height, since a patch of dunes that arrived without its sand
+ * would be half a copy.
+ *
+ * `MATCH` brings the patch's own level to the ground under the middle of the
+ * patch, so what is copied is the source's shape and not the height it stood
+ * at. Turned off, the ground arrives exactly as it stands elsewhere, which is
+ * what levels two sides of a valley to one another.
+ *
+ * The level it matches is read at the middle of each, through `regionLevel`,
+ * which is the one reading in the group for the height a region is measured
+ * from - so a pit's floor, a plateau's top and a patch's match cannot drift
+ * apart. What follows from it is worth knowing rather than discovering: a
+ * source pointed at the top of a hill arrives with that top at the height of
+ * the ground under the patch, the hill falling away below it, because the top
+ * is the height that was matched. Pointing the source at the hill's foot
+ * instead is what lays the hill on the ground, and `MATCH` turned off is what
+ * keeps the height it really stood at.
+ *
+ * `invert` takes the ground from the opposite side of the patch, which is the
+ * same reach read backwards and the quickest way to the other of a pair.
+ */
+function copyGround(field, weights, config, placement) {
+    const held = heldStrength(config.strength);
+    if (held <= 0) return;
+
+    const middle = regionMiddle(placement?.footprint);
+    if (middle == null) return;
+
+    // The ground as it stood, which is what every vertex of the patch is read
+    // from. The field carries its own size and origin into the copy, so a
+    // reading off it is a reading in the same frame.
+    const was = cloneField(field);
+
+    // Where the ground is taken from: the middle of the patch, `AWAY` units off
+    // along the heading, and the other way with `Ctrl`.
+    const lie = bearingToDirection(config.heading);
+    const sense = config.invert === true ? -1 : 1;
+    const fromX = middle.x + lie.x * config.away * sense;
+    const fromZ = middle.z + lie.z * config.away * sense;
+
+    const turn = radians(config.turn);
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const flip = config.mirror === true ? -1 : 1;
+
+    // What the match raises the copied ground by: the ground under the middle of
+    // the patch less the ground under the middle of the source, both read before
+    // anything moved.
+    const lift = config.match === true ? groundAt(was, middle.x, middle.z) - groundAt(was, fromX, fromZ) : 0;
+
+    for (let i = 0; i < field.count; i++) {
+        const weight = weights[i];
+        if (weight <= 0) continue;
+
+        // Where in the patch this vertex stands, about the patch's middle,
+        // flipped and then turned back - so the ground it reads is the ground
+        // this vertex shows once the patch is turned the other way.
+        const dx = fieldX(field, i) - field.originX - middle.x;
+        const dz = (fieldZ(field, i) - field.originZ - middle.z) * flip;
+        const sx = fromX + dx * cos + dz * sin;
+        const sz = fromZ - dx * sin + dz * cos;
+
+        const target = groundAt(was, sx, sz) + lift;
+        field.height[i] += (target - field.height[i]) * weight * held;
+
+        const colour = nearestColor(was, wrapOffset(sx, field.size) + field.originX, wrapOffset(sz, field.size) + field.originZ);
+        if (colour) mixColor(field, i, colour, weight * held);
     }
 }

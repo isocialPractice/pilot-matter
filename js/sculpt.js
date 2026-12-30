@@ -136,6 +136,62 @@ export function levelPickAction(armed = false) {
     return { id: LEVEL_PICK_ACTION, label: armed === true ? 'PICKING\u2026' : 'PICK LEVEL' };
 }
 
+// --- Walking the flyout's menu ----------------------------------------------------
+
+/**
+ * The flyout is a **menu** and its tiles are its items, so it is walked with
+ * the keys every menu is walked with rather than tabbed through as a row of
+ * buttons.
+ *
+ * The tile that opens it has said `aria-haspopup="menu"` since 12.15.2026, so
+ * a reader told a menu opens from it had been finding a `role="group"` of
+ * toggle buttons on the other side of the press. What a menu owes beyond the
+ * role is the walking: the arrows and `Home`/`End` move the focus between its
+ * items, `Escape` shuts it back to the tile it opened from, and one item at a
+ * time is in the tab order - a roving stop, so `Tab` leaves the menu rather
+ * than walking it a tile at a time.
+ *
+ * The flyout is drawn as a row, so the arrows across it are the ones a reader
+ * will reach for first and `aria-orientation` says so. Both axes are answered
+ * all the same: a menu that ignored `ArrowDown` because it happened to be laid
+ * out sideways would be a menu that works only for whoever read the
+ * orientation, and the four keys have one meaning between them here - the item
+ * before, or the item after.
+ */
+export const FLYOUT_MENU_ORIENTATION = 'horizontal';
+
+/** The keys that step to the next item, and the ones that step to the one before. */
+const FLYOUT_NEXT_KEYS = Object.freeze(['ArrowRight', 'ArrowDown']);
+const FLYOUT_BACK_KEYS = Object.freeze(['ArrowLeft', 'ArrowUp']);
+
+/**
+ * Which of the menu's items a key moves the focus to, or null for a key the
+ * menu does not walk on: `at` is the item the focus is on now, `count` how many
+ * there are.
+ *
+ * **The walk wraps**, as a menu's does: the last item's `ArrowRight` is the
+ * first item, so a reader holding one arrow reaches every tool without having
+ * to know which end they started at.
+ *
+ * `at` outside the menu - nothing in it focused, which is what a press read
+ * before the focus has been moved in reports - is answered from the end the key
+ * comes from: the first item for a key that steps forward and the last for one
+ * that steps back. Read as `-1` and stepped, the key that steps back would
+ * answer the item before the last rather than the last.
+ *
+ * Pure, so what the keys come to is read in Node. The focus itself, and the
+ * roving tab stop that follows it, are the page's.
+ */
+export function flyoutMenuStep(code, at = -1, count = 0) {
+    if (!(count > 0)) return null;
+    const from = at >= 0 && at < count ? at : -1;
+    if (FLYOUT_NEXT_KEYS.includes(code)) return from < 0 ? 0 : (from + 1) % count;
+    if (FLYOUT_BACK_KEYS.includes(code)) return from < 0 ? count - 1 : (from + count - 1) % count;
+    if (code === 'Home') return 0;
+    if (code === 'End') return count - 1;
+    return null;
+}
+
 // --- The two keys that resize the brush -------------------------------------------
 
 /**

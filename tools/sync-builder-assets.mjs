@@ -113,10 +113,12 @@ export const BUILDER_DRAWN = Object.freeze([
     'sculpt-dig.svg',
     'sculpt-noise.svg',
     'sculpt-thermal.svg',
+    'sculpt-hydraulic.svg',
     'sculpt-dunes.svg',
     'sculpt-hills.svg',
     'sculpt-plateau.svg',
     'sculpt-coastline.svg',
+    'sculpt-copy.svg',
     'tool-flyout.svg'
 ]);
 

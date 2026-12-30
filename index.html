@@ -2258,7 +2258,10 @@
 
         /* The flyout a tile that is a group opens beside itself, as an engine's
            and a paint program's toolbars do: the group's tools in a row, in the
-           palette's own navy with its own tiles on it.
+           palette's own navy with its own tiles on it. A menu, which is what
+           the tile that opens it says opens - so the row is walked with the
+           arrows and `Home`/`End` and shut with `Escape`, and its tiles are
+           `menuitemradio` items rather than toggle buttons.
 
            Beside the palette rather than inside it, because the column scrolls
            - `overflow-y: auto` is what keeps its foot reachable on a short
@@ -2300,8 +2303,13 @@
             box-shadow: 0 0 0 3px #87ceeb;
         }
 
-        #build-flyout button[aria-pressed="true"],
-        #build-flyout button[aria-pressed="true"]:hover {
+        /* The tool chosen, lit. `aria-checked` and not `aria-pressed`: the
+           flyout is a menu and its tiles are `menuitemradio` items, one of
+           which is checked - a pressed toggle button is what they were before
+           12.30.2026, and a role cannot be changed without the sheet that
+           draws its state changing with it. */
+        #build-flyout button[aria-checked="true"],
+        #build-flyout button[aria-checked="true"]:hover {
             box-shadow: 0 0 0 4px #90c090;
         }
 
@@ -3139,7 +3147,7 @@
         <button type="button" role="menuitem" data-popup="deselect">DESELECT</button>
     </div>
 
-    <div id="build-flyout" role="group" aria-label="Sculpt tools"></div>
+    <div id="build-flyout" role="menu" aria-orientation="horizontal" aria-label="Sculpt tools"></div>
 
     <div id="builder-settings">
         <div id="builder-settings-card" role="dialog" aria-modal="true" aria-labelledby="builder-settings-title">

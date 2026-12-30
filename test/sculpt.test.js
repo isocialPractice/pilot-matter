@@ -16,12 +16,13 @@ import {
     SCULPT_REGION, SCULPT_REGION_ROWS, SCULPT_REGION_SHAPES, SCULPT_REGION_GESTURE, GROUND_STEP,
     sculptTool, isSculptToolId, sculptToolBuilt, sculptGesture, sculptRanges, sculptConfig, isSculpt,
     sculptRings, sculptStamp, sculptSpacing, sculptStroke, sculptPoints, sculptFirstPoint, sculptCanvasPoints,
-    sculptRegion, sculptRegionEdge, sculptEdgeShown, sculptHills,
+    sculptRegion, sculptRegionEdge, sculptEdgeShown, sculptHills, sculptRaindrops,
     reshapeSculpt, pressedStrength, flattenLevel, applySculpt
 } from '../js/environment/sculpt.js';
 import {
     SCULPT_HEADING, sculptToolArt, sculptToolName, sculptFlyoutTools, sculptGroupCards, sculptTileMark,
     sculptPanelRows, sculptRowsHeading, brushKeyStep, stepSculptBrush, BRUSH_KEY_SMALLER, BRUSH_KEY_LARGER, TOOL_FLYOUT_MARK,
+    flyoutMenuStep, FLYOUT_MENU_ORIENTATION,
     FLYOUT_HOLD_MS, LEVEL_PICK_ACTION, levelPickAction
 } from '../js/sculpt.js';
 import {
@@ -47,6 +48,7 @@ import { createField, applyBase, fieldX, fieldZ } from '../js/environment/elemen
 import {
     footprintWeight, placeFootprint, framePoint, FEATHER_PROFILES, FEATHER_SHARE, featherProfile, featherFor
 } from '../js/environment/footprints.js';
+import { bearingToDirection } from '../js/units.js';
 import { createBuildCamera } from '../js/build-camera.js';
 import { placementReach } from '../js/build-select.js';
 import { gumballKind, GUMBALL_FLAT } from '../js/gumball.js';
@@ -138,9 +140,9 @@ test('every tool declares its group, its gesture and a mode type, and only the b
 });
 
 // A card that does nothing is a card that does nothing with a picture on it.
-test('today the group offers six shaping tools, one carving tool, three weathering ones and three region ones', () => {
+test('today the group offers six shaping tools, one carving tool, four weathering ones and four region ones', () => {
     const drawn = ['raise', 'smooth', 'flatten', 'terrace', 'pinch', 'smudge', 'dig', 'noise', 'thermal',
-        'dunes', 'hills', 'plateau', 'coastline'];
+        'hydraulic', 'dunes', 'hills', 'plateau', 'coastline', 'copy'];
     assert.deepEqual(BUILT_SCULPT_TOOLS, drawn);
     assert.equal(DEFAULT_SCULPT_TOOL, 'raise');
     assert.equal(FLATTEN_TOOL, 'flatten');
@@ -148,14 +150,20 @@ test('today the group offers six shaping tools, one carving tool, three weatheri
     // Slope is the one shaping tool still undrawn, and it is a line rather than
     // a brush - which is why the shape group's cards skip over it.
     assert.equal(sculptToolBuilt('slope'), false);
-    // Hydraulic erosion is the one region tool still undrawn, and it is the
-    // costliest of them rather than one the gesture does not reach.
-    assert.equal(sculptToolBuilt('hydraulic'), false);
+    // Every tool declared with the region gesture is now drawn, Hydraulic
+    // erosion and Copy ground having been the last two; the region group's own
+    // two that are left - Stamps and Grade to a road - are a click and a pick
+    // rather than a drag that spans a shape.
+    for (const tool of SCULPT_TOOLS) {
+        if (tool.gesture === SCULPT_REGION_GESTURE) assert.equal(sculptToolBuilt(tool.id), true, `${tool.id} is drawn`);
+    }
+    assert.equal(sculptToolBuilt('stamps'), false);
+    assert.equal(sculptToolBuilt('grade'), false);
     assert.equal(sculptToolBuilt('hammer'), false);
     assert.deepEqual(sculptFlyoutTools().map(tool => tool.id), drawn);
     assert.deepEqual(sculptGroupCards().map(group => group.id), ['shape', 'carve', 'weather', 'region'],
         'every group now has something built in it');
-    assert.deepEqual(sculptGroupCards().map(group => group.tools.length), [6, 1, 3, 3]);
+    assert.deepEqual(sculptGroupCards().map(group => group.tools.length), [6, 1, 4, 4]);
     // Handed a wider list, the flyout and the cards draw it - which is what
     // lets a tool be tried before it joins the shipped list.
     const all = SCULPT_TOOL_IDS;
@@ -219,7 +227,7 @@ test('each tool has a mark of its own, and the tile shows the tool chosen', () =
     assert.equal(sculptTileMark('raise'), 'assets/builder/sculpt-raise.svg');
     assert.equal(sculptTileMark('smooth', ['raise', 'smooth']), 'assets/builder/sculpt-smooth.svg',
         'whichever tool was chosen, so the tile says what a press on it would draw with');
-    assert.equal(sculptTileMark('hydraulic'), 'assets/builder/sculpt-raise.svg', 'a tool that is not drawn falls back to the first');
+    assert.equal(sculptTileMark('canyon'), 'assets/builder/sculpt-raise.svg', 'a tool that is not drawn falls back to the first');
     assert.equal(TOOL_FLYOUT_MARK, 'assets/builder/tool-flyout.svg');
     assert.ok(FLYOUT_HOLD_MS > 250 && FLYOUT_HOLD_MS < 800, 'long enough not to read a click as a hold, short enough to answer');
 });
@@ -265,9 +273,9 @@ test('a region tool is four rows too, and two of them are not the brush\'s', () 
     assert.equal(sculptRowsHeading('raise'), 'BRUSH');
     assert.equal(sculptRowsHeading('hammer'), 'BRUSH', 'and a name that is no tool reads as the brush');
 
-    // The three that measure their own band, and the two that read the row.
+    // The three that measure their own band, and the four that read the row.
     for (const id of ['dig', 'plateau', 'coastline']) assert.equal(sculptEdgeShown(id), false, id);
-    for (const id of ['hills', 'dunes']) assert.equal(sculptEdgeShown(id), true, id);
+    for (const id of ['hills', 'dunes', 'hydraulic', 'copy']) assert.equal(sculptEdgeShown(id), true, id);
     assert.equal(sculptEdgeShown('raise'), false, 'a brush tool has no region band at all');
     assert.equal(sculptEdgeShown('hammer'), false);
 
@@ -1903,6 +1911,386 @@ test('a coastline keeps the land inside a feathered selection, not only inside a
 });
 
 /**
+ * A field with relief in it: ground falling away to the east with a little
+ * undulation across it both ways, which is what rain gathers into channels on.
+ *
+ * A flat field is no use to Hydraulic erosion - there is nowhere for a drop to
+ * run - and a plain ramp is no use either, since every drop on it runs the same
+ * straight line and the rain cuts the slope evenly rather than into gullies.
+ */
+function reliefField() {
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) {
+        const x = fieldX(field, i) - field.originX;
+        const z = fieldZ(field, i) - field.originZ;
+        field.height[i] = 600 - (x + 1200) * 0.25
+            + Math.sin(x / 300) * 30 + Math.cos(x / 210) * 20
+            + Math.sin(z / 260) * 60 + Math.cos(z / 170) * 35;
+    }
+    return field;
+}
+
+/** Every move a stroke made to a field, against the heights it was handed. */
+function movesOf(field, was) {
+    let raised = 0, cut = 0, highest = 0, deepest = 0, net = 0;
+    for (let i = 0; i < field.count; i++) {
+        const move = field.height[i] - was[i];
+        net += move;
+        if (move > 0) { raised++; if (move > highest) highest = move; }
+        if (move < 0) { cut++; if (move < deepest) deepest = move; }
+    }
+    return { raised, cut, highest, deepest, net };
+}
+
+test('Hydraulic erosion\'s rows are the region, the rain, how far a drop runs, how deep it cuts, its sediment and a seed', () => {
+    assert.deepEqual(Object.keys(sculptRanges('hydraulic')),
+        ['shape', 'edge', 'strength', 'falloff', 'drops', 'run', 'depth', 'sediment', 'seed']);
+    assert.equal(sculptGesture('hydraulic'), SCULPT_REGION_GESTURE);
+    assert.equal(sculptEdgeShown('hydraulic'), true, 'the gullies are inside the region rather than at its edge, so the row is read');
+
+    // The depth is Noise's own bounds, the two being the same kind of thing - a
+    // weathering laid over the ground rather than a height it is moved to.
+    assert.equal(sculptRanges('hydraulic').depth.low, sculptRanges('noise').height.low);
+    assert.equal(sculptRanges('hydraulic').depth.high, sculptRanges('noise').height.high);
+    // And the run is floored at one sample of the ground, under which a drop
+    // never leaves the vertex it fell on.
+    assert.equal(sculptRanges('hydraulic').run.low, GROUND_STEP);
+    assert.ok(sculptRanges('hydraulic').drops.low >= 10, 'rain of nothing is a tool that does nothing');
+    assert.ok(sculptRanges('hydraulic').drops.high * sculptRanges('hydraulic').run.high / GROUND_STEP <= 200000,
+        'and the two together bound what one stroke costs: 2000 drops of an 8000 unit run is 200,000 readings');
+    assert.equal(sculptRanges('hydraulic').sediment.low, 0);
+    assert.equal(sculptRanges('hydraulic').sediment.high, 1);
+});
+
+/**
+ * The rain is worked once over the region and the answer scaled, so `DEPTH` is
+ * the deepest cut the stroke makes rather than a figure inside the arithmetic
+ * that nothing could be read off the ground afterwards.
+ */
+test('Hydraulic erosion cuts the slopes the rain runs down and lays what it carries in the hollows', () => {
+    const config = {
+        shape: 'rectangle', strength: 1, falloff: 'linear', edge: 200,
+        drops: 400, run: 1600, depth: 60, sediment: 0.6, seed: 1
+    };
+
+    const field = reliefField();
+    const was = Float32Array.from(field.height);
+    assert.ok(regionAt(field, 'hydraulic', config) > 0);
+
+    const moves = movesOf(field, was);
+    assert.equal(moves.deepest.toFixed(2), '-60.00', 'the deepest cut is the depth asked for, exactly');
+    assert.ok(moves.cut > 100, `and the rain cut a great many vertices (${moves.cut})`);
+    assert.ok(moves.raised > 0, `laying what it carried in the hollows (${moves.raised} raised)`);
+    assert.ok(moves.net < 0, 'with less than it cut laid back, the rest carried out of the region');
+
+    // Flat ground has no fall in it, so no drop goes anywhere and nothing is
+    // cut - which is the one state the scaling could have divided by.
+    const flat = flatField();
+    assert.ok(regionAt(flat, 'hydraulic', config) > 0, 'the region still weighs the ground');
+    for (let i = 0; i < flat.count; i++) assert.equal(flat.height[i], 0, `vertex ${i} is where it was`);
+
+    // The depth is the scale and nothing else: twice the figure is twice the
+    // cut, and half the strength is half of it again.
+    for (const depth of [20, 200]) {
+        const deeper = reliefField();
+        regionAt(deeper, 'hydraulic', { ...config, depth });
+        assert.equal(movesOf(deeper, was).deepest.toFixed(2), (-depth).toFixed(2), `a depth of ${depth}`);
+    }
+    const gentle = reliefField();
+    regionAt(gentle, 'hydraulic', { ...config, strength: 0.5 });
+    assert.equal(movesOf(gentle, was).deepest.toFixed(2), '-30.00', 'half the strength goes half the way');
+
+    // Sediment of nothing carries everything out of the region, so nothing at
+    // all is raised; more of it lays more back and leaves less of a loss.
+    const incised = reliefField();
+    regionAt(incised, 'hydraulic', { ...config, sediment: 0 });
+    const alone = movesOf(incised, was);
+    assert.equal(alone.raised, 0, 'nothing is laid where nothing settles');
+    assert.equal(alone.deepest.toFixed(2), '-60.00', 'and the cut is the depth asked for either way');
+
+    const laden = reliefField();
+    regionAt(laden, 'hydraulic', { ...config, sediment: 1 });
+    const all = movesOf(laden, was);
+    assert.ok(all.raised > moves.raised, `every grain laid again raises more ground (${all.raised} to ${moves.raised})`);
+    assert.ok(all.net > moves.net && moves.net > alone.net, 'and the more that settles the less leaves the region');
+
+    // The same rain twice is the same ground, a different seed is different
+    // ground, and ctrl lays the whole answer the other way up.
+    const again = reliefField();
+    regionAt(again, 'hydraulic', config);
+    for (let i = 0; i < field.count; i++) assert.equal(again.height[i], field.height[i], `vertex ${i} repeats on its seed`);
+
+    const other = reliefField();
+    regionAt(other, 'hydraulic', { ...config, seed: 2 });
+    let differs = 0;
+    for (let i = 0; i < other.count; i++) if (Math.abs(other.height[i] - field.height[i]) > 0.01) differs++;
+    assert.ok(differs > 100, `a second seed is a different rain (${differs} vertices)`);
+
+    const ridged = reliefField();
+    regionAt(ridged, 'hydraulic', config, REGION_DRAG, { invert: true });
+    for (let i = 0; i < field.count; i++) {
+        // To a thousandth of a unit rather than to the bit: the two answers are
+        // one sum negated, and a float negated and added to a height does not
+        // land on the same bit as the height it was taken from.
+        assert.ok(Math.abs((ridged.height[i] - was[i]) + (field.height[i] - was[i])) < 1e-3, `vertex ${i}`);
+    }
+});
+
+/**
+ * `DEPTH` is the deepest cut **the stroke makes**, which is why the scale is
+ * measured against the rain's answer with the region's weight already in it.
+ *
+ * The drops are drawn across the square the tiling put round the region, as the
+ * hills are, and that square is wider than the figure: a 2400 unit box carries
+ * its band outward and a rectangle's is measured round its diagonal, so rain
+ * falls a good way outside the ground the region weighs at all. Measured
+ * against the raw answer instead, a steep piece of ground out there sets the
+ * scale for everything inside, and the figure on the row quietly stops being
+ * the depth - 54.26 units of cut where 60 was asked for, on the field below.
+ */
+test('the depth is measured against the cut the region will keep, not the deepest the rain made anywhere', () => {
+    // Gentle ground falling east, with a steep cone standing just outside the
+    // region's own figure and inside the square the drops are drawn across.
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) {
+        const x = fieldX(field, i) - field.originX;
+        const z = fieldZ(field, i) - field.originZ;
+        const out = Math.hypot(x - 1500, z);
+        field.height[i] = 400 - x * 0.08 + Math.sin(x / 300) * 20 + Math.cos(z / 240) * 25
+            + (out < 380 ? (380 - out) * 2.2 : 0);
+    }
+    const was = Float32Array.from(field.height);
+
+    const config = {
+        shape: 'rectangle', strength: 1, falloff: 'linear', edge: 200,
+        drops: 600, run: 2400, depth: 60, sediment: 0.6, seed: 3
+    };
+    assert.ok(regionAt(field, 'hydraulic', config) > 0);
+    assert.equal(movesOf(field, was).deepest.toFixed(2), '-60.00',
+        'the deepest cut inside the region is the depth asked for, whatever the rain did outside it');
+});
+
+/**
+ * Where the rain fell is the seed's to say and is pure; where a drop ran is the
+ * ground's and is the pass. Read through the field the same question goes past
+ * a clipping by the region, a clipping by any selection and a sampling every 80
+ * units, and the answer cannot tell rain drawn from the square apart from rain
+ * that all fell on one vertex - which is the mutant `sculptHills` was given a
+ * line of its own for.
+ */
+test('the drops a region is rained on are drawn across its square and repeat on their seed', () => {
+    const box = { minX: -1000, maxX: 1000, minZ: -600, maxZ: 600 };
+    const config = { drops: 40, seed: 7 };
+
+    const drops = sculptRaindrops(config, box);
+    assert.equal(drops.length, 40);
+    for (const drop of drops) {
+        assert.ok(drop.x >= box.minX && drop.x <= box.maxX, `a drop fell inside the square across (${drop.x})`);
+        assert.ok(drop.z >= box.minZ && drop.z <= box.maxZ, `and down it (${drop.z})`);
+        assert.ok(Object.isFrozen(drop), 'and cannot be rewritten by whoever reads it');
+    }
+    assert.ok(new Set(drops.map(drop => `${drop.x},${drop.z}`)).size > 30, 'the rain is spread rather than stacked');
+    assert.ok(Math.max(...drops.map(drop => drop.x)) - Math.min(...drops.map(drop => drop.x)) > 1200,
+        'across most of the square\'s own width');
+
+    assert.deepEqual(sculptRaindrops(config, box), drops, 'the same seed is the same rain');
+    assert.notDeepEqual(sculptRaindrops({ ...config, seed: 8 }, box), drops, 'and a second seed is different rain');
+
+    // A count is whole, which no row can say, and a square with no room in it
+    // holds nothing - the same two answers `sculptHills` gives.
+    assert.equal(sculptRaindrops({ ...config, drops: 4.2 }, box).length, 4);
+    assert.deepEqual(sculptRaindrops(config, null), []);
+    assert.deepEqual(sculptRaindrops(config, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }), []);
+});
+
+test('Copy ground\'s rows are the region, how far off and which way the ground comes from, its turn, its mirror and its match', () => {
+    assert.deepEqual(Object.keys(sculptRanges('copy')),
+        ['shape', 'edge', 'strength', 'falloff', 'away', 'heading', 'turn', 'mirror', 'match']);
+    assert.equal(sculptGesture('copy'), SCULPT_REGION_GESTURE);
+    assert.equal(sculptEdgeShown('copy'), true, 'the band is what lets the patch into the ground round it');
+
+    // The heading is Dunes' own row, both being a direction over the ground read
+    // through the one `bearingToDirection`.
+    assert.equal(sculptRanges('copy').heading.low, sculptRanges('dunes').heading.low);
+    assert.equal(sculptRanges('copy').heading.high, sculptRanges('dunes').heading.high);
+    assert.equal(sculptRanges('copy').away.low, GROUND_STEP, 'a source under one sample of the ground is the patch itself');
+    assert.equal(sculptRanges('copy').turn.default, 0, 'a copy is laid the way it was read unless a row says otherwise');
+    assert.equal(sculptRanges('copy').mirror.default, false);
+    assert.equal(sculptRanges('copy').match.default, true, 'and it lands at the height of the ground it is laid on');
+});
+
+/**
+ * A dome standing on otherwise flat ground, `away` units off along the heading
+ * the row opens on - which is 090, and so **west** of the patch, the card
+ * counting clockwise from +Z and east therefore lying on -X. There is one
+ * compass frame in the simulator; a patch taken from 090 comes from the same
+ * side a strip laid on 090 points along.
+ */
+function domeField(away = 2400, peak = 500, radius = 900) {
+    const lie = bearingToDirection(90);
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) {
+        const x = fieldX(field, i) - field.originX - lie.x * away;
+        const z = fieldZ(field, i) - field.originZ - lie.z * away;
+        const out = Math.hypot(x, z);
+        field.height[i] = out < radius ? peak * (1 - out / radius) ** 2 : 0;
+    }
+    return field;
+}
+
+test('Copy ground lays the ground from AWAY units off along its heading, and leaves the source where it was', () => {
+    const config = {
+        shape: 'ellipse', strength: 1, falloff: 'linear', edge: 200,
+        away: 2400, heading: 90, turn: 0, mirror: false, match: false
+    };
+    const lie = bearingToDirection(90);
+    const sourceX = lie.x * 2400;
+
+    const field = domeField();
+    assert.equal(heightAt(field, sourceX, 0).toFixed(2), '500.00', 'the dome the patch is going to read');
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '0.00', 'and flat ground where it will be laid');
+
+    assert.ok(regionAt(field, 'copy', config) > 0);
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '500.00', 'the patch takes the ground from the source');
+    assert.equal(heightAt(field, sourceX, 0).toFixed(2), '500.00', 'and the source is left exactly where it was');
+    assert.equal(heightAt(field, 400, 0).toFixed(2), heightAt(field, sourceX + 400, 0).toFixed(2),
+        'every vertex of the patch reading the ground at the same offset');
+
+    // The colour travels with the height: a patch of dunes that arrived without
+    // its sand would be half a copy.
+    const painted = domeField();
+    for (let i = 0; i < painted.count; i++) {
+        const near = Math.abs(fieldX(painted, i) - painted.originX - sourceX) < 900;
+        painted.color[i * 3] = near ? 1 : 0.2;
+        painted.color[i * 3 + 1] = near ? 0.2 : 0.4;
+        painted.color[i * 3 + 2] = 0.2;
+    }
+    regionAt(painted, 'copy', config);
+    assert.equal(colourAt(painted, 0, 0)[0].toFixed(2), '1.00', 'the patch is the source\'s colour');
+    assert.equal(colourAt(painted, 0, 0)[1].toFixed(2), '0.20');
+
+    // Half the strength goes half the way into the ground that was there, which
+    // is what the strength means for every tool in the group.
+    const half = domeField();
+    regionAt(half, 'copy', { ...config, strength: 0.5 });
+    assert.equal(heightAt(half, 0, 0).toFixed(2), '250.00');
+
+    // Ctrl reads the ground on the other side of the patch, which is the same
+    // reach read backwards - here flat ground, the dome being west of it.
+    const other = domeField();
+    regionAt(other, 'copy', config, REGION_DRAG, { invert: true });
+    assert.equal(heightAt(other, 0, 0).toFixed(2), '0.00');
+});
+
+/**
+ * A patch whose source overlaps it has to read the ground as it stood, or it
+ * reads ground it has already laid: the vertices are walked a row at a time
+ * with x running fastest, so a source a few hundred units west of the patch is
+ * ground this pass wrote a moment ago. Read live, a ramp copied 400 units along
+ * itself comes out dead level at the offset of the last vertex read - -300
+ * everywhere rather than the ramp moved.
+ */
+test('a patch whose source overlaps it reads the ground as it stood, not the ground it has laid', () => {
+    const field = flatField();
+    for (let i = 0; i < field.count; i++) field.height[i] = (fieldX(field, i) - field.originX) * 0.25;
+
+    // Heading 090 is -X, so the source stands 400 units west: every vertex of
+    // the patch reads the ramp 400 units back, which is 100 units lower.
+    const config = {
+        shape: 'rectangle', strength: 1, falloff: 'linear', edge: 200,
+        away: 400, heading: 90, turn: 0, mirror: false, match: false
+    };
+    assert.ok(regionAt(field, 'copy', config) > 0);
+    assert.equal(heightAt(field, 0, 0).toFixed(2), '-100.00', 'the ramp arrives 100 units lower, which is 400 units of it');
+    assert.equal(heightAt(field, 400, 0).toFixed(2), '0.00', 'and still a ramp rather than a level shelf');
+    assert.equal(heightAt(field, -400, 0).toFixed(2), '-200.00');
+});
+
+test('a patch is turned, flipped and brought to the level of the ground it lands on', () => {
+    const config = {
+        shape: 'ellipse', strength: 1, falloff: 'linear', edge: 200,
+        away: 2400, heading: 90, turn: 0, mirror: false, match: false
+    };
+    const lie = bearingToDirection(90);
+    const sourceX = lie.x * 2400;
+
+    /** A ridge four times as long as it is wide, running east and west. */
+    const ridgeField = () => {
+        const field = flatField();
+        for (let i = 0; i < field.count; i++) {
+            const x = fieldX(field, i) - field.originX - sourceX;
+            const z = fieldZ(field, i) - field.originZ;
+            const out = Math.hypot(x / 4, z);
+            field.height[i] = out < 200 ? 400 * (1 - out / 200) : 0;
+        }
+        return field;
+    };
+
+    const laid = ridgeField();
+    regionAt(laid, 'copy', config);
+    const along = Number(heightAt(laid, 600, 0).toFixed(1));
+    const across = Number(heightAt(laid, 0, 600).toFixed(1));
+    assert.ok(along > across, `the ridge arrives running east and west (${along} along, ${across} across)`);
+
+    const turned = ridgeField();
+    regionAt(turned, 'copy', { ...config, turn: 90 });
+    assert.equal(Number(heightAt(turned, 600, 0).toFixed(1)), across, 'a quarter turn lays it north and south');
+    assert.equal(Number(heightAt(turned, 0, 600).toFixed(1)), along);
+
+    // A ridge is symmetrical about both of its own axes, so a quarter turn one
+    // way and a quarter turn the other lay it identically - the two assertions
+    // above say the ridge was turned and say nothing about which way. The
+    // figure that tells them apart is one with a long side and a short one: a
+    // wedge rising to the north of the source, which is also what the mirror
+    // is read off below.
+    const wedgeField = () => {
+        const field = flatField();
+        for (let i = 0; i < field.count; i++) {
+            const x = fieldX(field, i) - field.originX - sourceX;
+            const z = fieldZ(field, i) - field.originZ;
+            field.height[i] = Math.abs(x) < 800 && Math.abs(z) < 800 ? 400 + z / 4 : 0;
+        }
+        return field;
+    };
+    const plain = wedgeField();
+    regionAt(plain, 'copy', config);
+    const flipped = wedgeField();
+    regionAt(flipped, 'copy', { ...config, mirror: true });
+    assert.ok(heightAt(plain, 0, 400) > heightAt(plain, 0, -400), 'the wedge rises to the north');
+
+    // Turned a quarter, the wedge rises to the west: the patch reads the source
+    // at its own offset turned back by `TURN`, so the slope that ran south to
+    // north runs east to west. Turned the other way it would rise to the east,
+    // which is the one sign in the arithmetic a reader cannot check by eye.
+    const quarter = wedgeField();
+    regionAt(quarter, 'copy', { ...config, turn: 90 });
+    assert.ok(heightAt(quarter, -400, 0) > heightAt(quarter, 400, 0),
+        `a quarter turn carries the rise to the west, not the east `
+        + `(${heightAt(quarter, -400, 0).toFixed(2)} west, ${heightAt(quarter, 400, 0).toFixed(2)} east)`);
+    assert.equal(heightAt(quarter, -400, 0).toFixed(2), heightAt(plain, 0, 400).toFixed(2),
+        'and it is the same rise, carried round a quarter of the circle');
+    assert.equal(heightAt(flipped, 0, 400).toFixed(2), heightAt(plain, 0, -400).toFixed(2),
+        'and flipped it rises to the south, the two sides swapped across the east-west line');
+
+    // The match brings the patch's own level to the ground under the middle of
+    // the patch, read through `regionLevel` - so a source pointed at the top of
+    // a dome arrives with that top at the height of the ground it is laid on.
+    const hollow = domeField();
+    for (let i = 0; i < hollow.count; i++) {
+        const out = Math.hypot(fieldX(hollow, i) - hollow.originX, fieldZ(hollow, i) - hollow.originZ);
+        if (out < 1400) hollow.height[i] -= 200;
+    }
+    const unmatched = Float32Array.from(hollow.height);
+    regionAt(hollow, 'copy', { ...config, match: true });
+    assert.equal(heightAt(hollow, 0, 0).toFixed(2), '-200.00', 'the dome\'s own top lands on the ground under the patch');
+
+    const kept = flatField();
+    kept.height.set(unmatched);
+    regionAt(kept, 'copy', { ...config, match: false });
+    assert.equal(heightAt(kept, 0, 0).toFixed(2), '500.00', 'and unmatched it keeps the height it stood at');
+});
+
+/**
  * A field whose ground stands at one height everywhere, for a tool that reads
  * the ground it was drawn over rather than sea level.
  */
@@ -2002,14 +2390,23 @@ test('the hills a region comes to are drawn from their ranges and repeat on thei
  * commit at a time while a saved session's chosen tool does not. Both doors
  * carry the same guard and both are read here, because a guard with no test is
  * a guard a mutation run takes out and nothing notices.
+ *
+ * **The region door's own guard is now covered twice over**, and that is worth
+ * stating rather than leaving a reader to measure it. With Hydraulic erosion
+ * and Copy ground built, every tool declared with the region gesture works, so
+ * the only ids left to reach that door with are drawn by some other gesture -
+ * and `sculptRegion` answers null for each of them anyway. The guard stays
+ * because the door's question is its own and the next region tool declared
+ * arrives unbuilt, which is what `laySculptRegion`'s docstring says; what it
+ * cannot be given until then is a reading that fails without it.
  */
 test('a sculpt tool that is not built lays nothing, through either door', () => {
     const state = onCanvas();
-    assert.equal(chooseSculptTool(state, 'hydraulic'), false, 'the flyout will not choose it');
+    assert.equal(chooseSculptTool(state, 'stamps'), false, 'the flyout will not choose it');
 
-    // Hydraulic erosion is declared with the region gesture and is not built;
-    // Canyon is declared with the path gesture, which is not drawn at all.
-    state.sculptTool = 'hydraulic';
+    // Stamps is declared in the region group and is not built; Canyon is
+    // declared with the path gesture, which is not drawn at all.
+    state.sculptTool = 'stamps';
     assert.equal(laySculptRegion(state, [{ x: -1200, z: -1200 }, { x: 1200, z: 1200 }], { size: 16000 }), false);
     assert.equal(buildDraft(state), null, 'and nothing is in hand');
 
@@ -2142,9 +2539,49 @@ test('the flyout opens beside the tile and shuts behind a tool chosen from it', 
     toggleSculptFlyout(state, true);
     assert.equal(chooseSculptTool(state, 'raise'), true, 'the same tool chosen still shuts the flyout');
     assert.equal(sculptFlyoutOpen(state), false);
-    assert.equal(chooseSculptTool(state, 'hydraulic'), false, 'a tool that is not built is refused');
+    assert.equal(chooseSculptTool(state, 'stamps'), false, 'a tool that is not built is refused');
     assert.equal(chooseSculptTool(state, 'hammer'), false);
     assert.equal(buildSculptTool(state), 'raise');
+});
+
+/**
+ * Which item each of the menu's keys reaches. The focus and the roving tab stop
+ * are the page's and are pinned in `test/page.test.js`; what is here is the
+ * arithmetic, which is pure.
+ */
+test('the arrows and Home and End walk the flyout\'s menu, wrapping at either end', () => {
+    assert.equal(FLYOUT_MENU_ORIENTATION, 'horizontal', 'the flyout is drawn as a row, and says so');
+
+    for (const code of ['ArrowRight', 'ArrowDown']) {
+        assert.equal(flyoutMenuStep(code, 0, 5), 1, `${code} steps to the item after`);
+        assert.equal(flyoutMenuStep(code, 4, 5), 0, `${code} wraps round the end`);
+        assert.equal(flyoutMenuStep(code, -1, 5), 0, `${code} opens at the first with nothing focused`);
+    }
+    for (const code of ['ArrowLeft', 'ArrowUp']) {
+        assert.equal(flyoutMenuStep(code, 2, 5), 1, `${code} steps to the item before`);
+        assert.equal(flyoutMenuStep(code, 0, 5), 4, `${code} wraps round the start`);
+        assert.equal(flyoutMenuStep(code, -1, 5), 4,
+            `${code} opens at the last with nothing focused, which stepping -1 would read as the one before it`);
+    }
+    assert.equal(flyoutMenuStep('Home', 3, 5), 0);
+    assert.equal(flyoutMenuStep('End', 3, 5), 4);
+
+    // Everything else is the menu's to leave alone - the tool keys above all,
+    // which are read where every other key of the builder's is.
+    for (const code of ['KeyR', 'Escape', 'Enter', 'Space', 'Tab', 'PageDown']) {
+        assert.equal(flyoutMenuStep(code, 2, 5), null, code);
+    }
+    // And a menu with nothing in it is walked nowhere rather than to item -1.
+    for (const code of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+        assert.equal(flyoutMenuStep(code, 0, 0), null, `${code} on an empty menu`);
+    }
+    assert.equal(flyoutMenuStep('ArrowRight', 9, 5), 0, 'and an index outside the menu is read as nothing focused');
+
+    // One item is the whole menu: every key answers it, which is what keeps the
+    // wrap from dividing by nothing.
+    for (const code of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+        assert.equal(flyoutMenuStep(code, 0, 1), 0, `${code} on a menu of one`);
+    }
 });
 
 test('the dock\'s groups fold one at a time, and the open one pressed again shuts it', () => {
