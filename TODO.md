@@ -17,30 +17,58 @@ The work queued for the next run, moved here from the roadmap sections
 below. Each item carries a nested `From:` line recording the section it came
 from, so its context survives being archived.
 
-- [ ] **Hydraulic erosion**: a region rained on - drops running downhill,
-  cutting gullies and laying sediment in the valleys - for a set number of
-  drops under a seed, bounded so one stroke finishes in a second or so
-  - The costliest tool: work it once per stroke over the stroke's region and
-    keep the answer, rather than raining again for every tile.
-  - After: Thermal erosion
+- [ ] **Canyon**: a path drawn on the ground carved into a channel - its floor
+  width, depth, wall steepness and how far its walls wander - the floor falling
+  gently along the path
+  - The `canyon` element carves a path it chose itself; this carves one drawn
+    by hand, with the element's `carveProfile` and `widenPath`, so the two read
+    alike.
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **Copy, paste and mirror ground**: a region's ground copied and pasted
-  elsewhere, turned, or mirrored across a line, as engines' region tools do
-  - After: Duplicate, copy and paste, under Editor Workflow, whose keys it
-    shares
+- [ ] **Ridge**: a path raised into a crest - its height, how steep its flanks
+  and how sharp its top - the canyon's inverse
   - From: Interactive Build Mode `->` Sculpt Environment
-- [ ] **The flyout is the menu its tile says it is**: `#build-flyout` is a
-  `role="group"` of toggle buttons, while the tile that opens it carries
-  `aria-haspopup="menu"` from 12.15.2026 - so a reader told a menu opens finds
-  a group. Make the flyout a menu in full: `role="menu"`, `menuitemradio`
-  tools in place of the pressed buttons, arrow keys and `Home`/`End` walking
-  it, `Escape` shutting it back to the tile, and the focus moved into it when
-  it opens and returned when it closes
-  - The tile's half is done and is what this is measured against; nothing
-    about the pointer presses or the dock's group cards changes. Settle it in
-    Chromium from the page's own accessibility tree, as the tile's half was
-    (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
+- [ ] **River bed**: a path carved into a bed that falls along its length,
+  filled with water and banked with sand, so a river is one stroke rather than
+  a canyon, a water stroke and a sand stroke
+  - After: Canyon, whose carve it reuses
   - From: Interactive Build Mode `->` Sculpt Environment
+
+### UI/UX Override - the menu on a phone and the sphere falloff's edge
+
+#### Found Issues
+
+- [ ] The sculpt menu runs off a phone's glass, ten of its fifteen tools out
+  of a finger's reach
+  - **Issue**: At 320 x 560 `#build-flyout` measures 852 x 68 and `syncFlyout`
+    pins its left edge at 4, so the row ends at 856 on a 320 wide glass. Five
+    tiles stand wholly inside the window and a press reaches six; the ten past
+    them - `SMUDGE` through `COPY GROUND`, both of 1.74.0's own tools among
+    them - cannot be pressed at all, and nothing scrolls to them
+    (`document.documentElement.scrollWidth` is 320, the menu's `overflow-x` is
+    `visible`). The keyboard still reaches every one of them: `End` then
+    `Enter` chose `COPY GROUND`. Read in Chromium by the `phone` section of
+    `.claude/ui-ux-tester-73-6.mjs`; the shot is
+    `.claude/ui-shots/73-6-tester/phone-menu.png`. The row was already wider
+    than a phone at thirteen tools, so this is not what 1.74.0 introduced -
+    it is what making the flyout a menu left worth answering.
+  - **Goal**: Resolve to [sculpt-menu-on-a-phone.prompt.md](.claude/prompts/sculpt-menu-on-a-phone.prompt.md)
+  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
+- [ ] The `SPHERE` falloff meets the ground with a wall at a region's edge
+  - **Issue**: `FEATHER_CURVES.sphere` is `u => Math.sqrt(u * (2 - u))`, whose
+    gradient is infinite at the boundary, so the first vertex inside the band
+    already carries most of the answer with the vertex beside it carrying
+    none. On one Copy ground patch over Highlands at `EDGE` 400, walking east
+    out of the middle, the ground moved `-149.9, -127.9, -81.9, 0` - an 82
+    unit wall in one 80 unit sample. Round the whole boundary the deepest such
+    vertex moved 220.7 of the patch's own 614.7 (36%); at `EDGE` 200 it is
+    48%, and widening `EDGE` only reaches 26%, a feather being held to half
+    the region's reach. The same patch reads 6% under `SMOOTH`, 11% under
+    `LINEAR` and 0% under `TIP`. It is the curve's and not Copy ground's:
+    `DUNES`, built well before 1.74.0, reads 58% at its own boundary under the
+    same curve against 17% under `SMOOTH`. Read by the `edge` and `sphere`
+    sections of `.claude/ui-ux-tester-73-6.mjs`.
+  - **Goal**: Resolve to [sphere-falloff-edge-step.prompt.md](.claude/prompts/sphere-falloff-edge-step.prompt.md)
+  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
 
 ## Game UI/UX
 
@@ -371,20 +399,15 @@ brush did not already do - with those five every tool declared with
 the paths, Slope and the lines, and Crater and the clicks each bring a gesture
 of their own with them, which is the work the items here are in the order of.
 Dig, Hills, Plateau, Dunes and Coastline were built on 12.24.2026 as the region
-gesture's own phase, Dig bringing the gesture, so every region tool but two now
-works. Those two - Hydraulic erosion and Copy, paste and mirror ground - were
-queued into `## Current` on 12.24.2026 with the flyout's menu roles, which
-needs nothing any tool needs; the items left below are the ones after them,
-each bringing a gesture of its own.
+gesture's own phase, Dig bringing the gesture, and Hydraulic erosion and Copy
+ground followed on 12.30.2026 with the flyout's menu roles - so every tool
+declared with the region gesture now works, fifteen of the group's twenty-three
+in all. The items left below are the ones after them, each bringing a gesture of
+its own: a path, a line, a click or a pick. The path's own three - Canyon,
+Ridge and River bed, which reuses Canyon's carve - were queued into
+`## Current` on 12.30.2026 as that gesture's phase; the lines, the clicks and
+the pick are what is left here.
 
-- [ ] **Canyon**: a path drawn on the ground carved into a channel - its floor
-  width, depth, wall steepness and how far its walls wander - the floor falling
-  gently along the path
-  - The `canyon` element carves a path it chose itself; this carves one drawn
-    by hand, with the element's `carveProfile` and `widenPath`, so the two read
-    alike.
-- [ ] **Ridge**: a path raised into a crest - its height, how steep its flanks
-  and how sharp its top - the canyon's inverse
 - [ ] **Slope**: a ramp between two points clicked, the ground between them
   graded evenly from the first height to the second over a set width and
   blended into the ground beside it, as engines' ramp tools do
@@ -394,10 +417,6 @@ each bringing a gesture of its own.
   the high side kept and the low side cut away
   - The ground is sampled every 80 m, so a cliff is as sheer as one sample's
     step; the panel says so rather than promising a vertical face.
-- [ ] **River bed**: a path carved into a bed that falls along its length,
-  filled with water and banked with sand, so a river is one stroke rather than
-  a canyon, a water stroke and a sand stroke
-  - After: Canyon, whose carve it reuses
 - [ ] **Grade to a road**: a road or runway over uneven ground, with the
   ground under it levelled along its length and sloped into the ground beside
   it at a set angle, as engines' landscape splines do, so a road no longer
@@ -869,81 +888,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 543 earlier items in `TODO-archive.md`, newest last.
+> 546 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Dunes**: a region of sand ridged across a wind heading - the dunes'
-  spacing, height and how far they wander - laid with sand as it is drawn
-  - **Settled**: `HEADING`, `APART`, `HEIGHT`, `WANDER` and `SEED` - a
-    transverse dune field, the crests square to the wind. The heading is read
-    through `bearingToDirection`, the one pair everything in the project that
-    turns a bearing into a direction over the ground goes through, so a field
-    laid on 090 lies the way a strip laid on 090 does. The crests are a cosine
-    taken from nothing at the trough to the whole height at the crest, so the
-    dunes sit on the ground rather than cutting into it; the wandering is the
-    world's own fractal noise read **along** a crest rather than across it, so
-    one crest leaves the line gradually instead of breaking into dabs, and is
-    held to half the spacing, which is as far as a crest can go before it meets
-    the one beside it. `APART` is floored at two samples of the ground, under
-    which a crest and its trough fall between the same pair of vertices. The
-    sand is the `sand` element's own gradient rather than a second one declared
-    here. The row is `APART` and not `SPACING`, which is the brush's name: a
-    tool declaring one of the shared names has its row dropped from the panel
-    by `sculptPanelRows`, by design.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Coastline**: a region kept as land and the ground beyond it lowered
-  under the sea, with a beach of a set width falling to the water and sand laid
-  on it, so an island is one stroke
-  - **Settled**: `SEA`, `DEPTH` and `BEACH`, the band. It is the one pass that
-    writes ground its region does not reach, and that is the tool rather than
-    an oversight: what a coastline decides is which ground is land, so
-    everything else on the tile is sea. One expression over the weight covers
-    all three parts - the sea floor at nothing, the ground as it stands at one,
-    the beach between - which is what leaves no step where a separately written
-    sea floor would have one. The sand is laid where the band is above the
-    water, the water's own colour below it. A live selection **bounds where it
-    acts** rather than reducing the land, so the clip is handed to the pass
-    apart from the region: read off the product, ground a lasso cut away weighs
-    nothing and would be flooded, which is the opposite of what the lasso was
-    asked for. `Ctrl` takes the region under instead, which is a lake.
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Hold a drawn tile mark to the palette's white square in Node**: every
-  mark drawn in the repository for a palette or flyout tile carries the
-  artwork's own rounded square - `x=".5" y=".5" width="30.13" height="30.13"
-  rx="2"`, `.tile{fill:#fff;stroke:#3c6482;}` - and nothing in the suite says
-  so, so a mark drawn without one would ship as a dark figure on the column's
-  navy and read as a tile that failed to load
-  - **Issue**: a test proposed, not a defect found - all fourteen marks carry
-    the square today. `test/build-art.test.js` holds each built sculpt tool's
-    mark to being tracked, square and on the art's 31.13 viewBox, every one of
-    which a tile-less mark passes. The tile itself was settled for the five new
-    marks only by reading them as rendered pixels in Chromium, 38 to 57% of
-    each light against 4 to 8% navy, which is a check that runs only when the
-    UI/UX tester runs.
-  - **Goal**: beside the viewBox assertion in `every built sculpt tool has its
-    own mark in the repository`, assert the mark's source carries that rect and
-    that its `.tile` class fills `#fff`. `sculpt.svg`, the group's own tile,
-    carries one as well; `builder-settings.svg` and `tool-flyout.svg` do not
-    and must not, being marks drawn over a tile rather than tiles.
-  - **Settled**: the square is asserted off two lists rather than one, so a
-    mark arriving either way is held. `assertDrawsTheTile` in
-    `test/build-art.test.js` reads the `<rect class="tile">` out of a mark's
-    own source, holds its five attributes - `x=".5"`, `y=".5"`,
-    `width="30.13"`, `height="30.13"`, `rx="2"` - and reads what the drawing's
-    stylesheet fills `.tile` with, asserting `#fff`. It is called per tool
-    beside the viewBox assertion in `every built sculpt tool has its own mark
-    in the repository`, so a tool joining `BUILT_SCULPT_TOOLS` brings a tiled
-    mark with it; and over `BUILDER_DRAWN` in a test of its own, `a mark drawn
-    here draws the palette's white tile under its figure`, which is what covers
-    `sculpt.svg` and what holds `builder-settings.svg` and `tool-flyout.svg` to
-    carrying **no** tile - those two being figures over white already rather
-    than tiles: the gear on the white band across the head of the column, which
-    `main.js` and the band's own rule both call not a tile, and the wedge in
-    the corner of a group's own tile. The copied marks are left alone on
-    purpose: the artwork's exporter gives that same rect a numbered class of
-    its own per file - `cls-2`, `cls-4`, `st6` and so on - rather than `.tile`,
-    and `every tool mark is drawn on the art's own square tile` already holds
-    all of them to the square viewBox.
-  - From: UI/UX Override - the sculpt region gesture
 - [x] **A tile is held to being drawn under the figure, not just to being
   there**: `a mark drawn here draws the palette's white tile under its figure`
   asserts the square's geometry and its fill but never where in the drawing it
@@ -1309,3 +1255,66 @@ how the simulator got here rather than as a list still to be worked.
     repeats it. The 1.73.4 changelog entry already carries the limit - this
     review wrote it in - so leave that entry alone.
   - From: Code Review Override - the figure a group reading cannot see
+- [x] **Hydraulic erosion**: a region rained on - drops running downhill,
+  cutting gullies and laying sediment in the valleys - for a set number of
+  drops under a seed, bounded so one stroke finishes in a second or so
+  - The costliest tool: work it once per stroke over the stroke's region and
+    keep the answer, rather than raining again for every tile.
+  - **Settled**: five rows of its own - `DROPS`, `RUN`, `DEPTH`, `SEDIMENT`
+    and `SEED` - over the region's four. The rain is walked **once** for the
+    whole region, every drop running from vertex to steepest downhill
+    neighbour over the ground *as it stood*, with every cut and every grain
+    laid gathered into one answer before a vertex is moved; `DROPS` and `RUN`
+    between them bound the work at 200,000 readings of a field at the top of
+    both rows. `DEPTH` is the answer's scale rather than a figure inside it -
+    the run is worked in slopes and then scaled so the deepest cut **the
+    region keeps** is exactly the figure asked for, the weight included, which
+    is what keeps a steep piece of ground outside the region from setting the
+    scale for everything in it. `SEDIMENT` at nothing carries every grain out
+    of the region and raises nothing; at the whole of it every grain settles.
+    `sculptRaindrops` is the pure half, as `sculptHills` is: where the rain
+    fell is the seed's, where a drop ran is the ground's.
+  - After: Thermal erosion
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Copy, paste and mirror ground**: a region's ground copied and pasted
+  elsewhere, turned, or mirrored across a line, as engines' region tools do
+  - After: Duplicate, copy and paste, under Editor Workflow, whose keys it
+    shares
+  - **Settled**: built as `COPY GROUND`, the drag drawing **where the ground is
+    pasted** and the rows saying where it came from - `AWAY` and `HEADING` for
+    the source, `TURN`, `MIRROR` and `MATCH` for how it is laid. That way
+    round because the band at a region's edge is what every region tool blends
+    across, and the edge that wants blending is the patch's: a paste eases from
+    the ground as it stands to the copied ground across `EDGE`, so nothing
+    arrives with a step at its boundary. The ground is read from a copy of the
+    field, so a source overlapping the patch reads what stood there rather than
+    what the pass has already laid, and the colour travels with the height.
+    `MATCH`, on by default, brings the patch to the level of the ground under
+    it through `regionLevel`, the one reading in the group for the height a
+    region is measured from. The editor's own duplicate, copy and paste keys
+    are untouched: they act on placements, and this is a tool drawn by its own
+    gesture.
+  - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **The flyout is the menu its tile says it is**: `#build-flyout` is a
+  `role="group"` of toggle buttons, while the tile that opens it carries
+  `aria-haspopup="menu"` from 12.15.2026 - so a reader told a menu opens finds
+  a group. Make the flyout a menu in full: `role="menu"`, `menuitemradio`
+  tools in place of the pressed buttons, arrow keys and `Home`/`End` walking
+  it, `Escape` shutting it back to the tile, and the focus moved into it when
+  it opens and returned when it closes
+  - The tile's half is done and is what this is measured against; nothing
+    about the pointer presses or the dock's group cards changes. Settle it in
+    Chromium from the page's own accessibility tree, as the tile's half was
+    (`.claude/ui-ux-verify-70-2.log`), a role being invisible to Node.
+  - **Settled**: `role="menu"` with `aria-orientation="horizontal"`, its tiles
+    `menuitemradio` items carrying `aria-checked` in place of `aria-pressed` -
+    the sheet lighting the checked one with them - a roving tab stop that opens
+    on the tool in hand and then follows the focus, the focus moved into the
+    menu when it opens and back to the tile when it shuts, and the four arrows,
+    `Home` and `End` walking it with a wrap at either end. **The keys are read
+    where the builder reads every other key, not on the flyout**: `setupKeys`
+    captures every key a menu works with on the window and stops it on the way
+    down, so a `keydown` bound to the flyout saw no arrow at all and `Enter`
+    never reached the item under the focus - measured in Chromium, which is
+    the only place that could have said so. `flyoutMenuStep` is the pure half.
+  - From: Interactive Build Mode `->` Sculpt Environment
