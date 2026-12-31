@@ -106,6 +106,41 @@ from, so its context survives being archived.
     clamp keeps, with `overflow-y: auto`, so a menu taller than the glass
     scrolls rather than running off it
   - From: UI/UX Override - the wrapped menu after a width change
+- [ ] The `EDGE` row's narrowest band is nothing, not 200
+  - **Issue**: three comments written this turn say the row floors its band at
+    200, and read the falloff bound's one narrow case off that figure -
+    `js/environment/footprints.js:654` ("the narrowest band an `EDGE` row
+    allows is 200"), `test/sculpt.test.js:572` ("the 200 an `EDGE` row allows
+    at its narrowest") and `test/sculpt.test.js:588` ("the narrowest band an
+    `EDGE` row allows ever gets"). `SCULPT_REGION.edge` is
+    `scalar(0, 4000, 400)`, so its low is nothing: `rangeStep` gives it a press
+    step of 100, its slider carries `step = '1'` and its typed field
+    `step = 'any'`, and `sculptRegionEdge('copy', { edge: 1 })` answers 1. A
+    reader is told the test's narrow case is the worst the row reaches while
+    the stepper alone reaches 100 - and a band under one 80 unit sample is a
+    hard edge under all four curves, which is the case the bound does not
+    cover and the figure hides. Read with
+    `.claude/code-review-74-1-edge.mjs`.
+  - **Goal**: say where 200 comes from - a 400 unit reach held to
+    `FEATHER_SHARE` - and either carry the bound down to the bands the row
+    really reaches or say in the comment why it stops where it does
+  - From: UI/UX Override - the wrapped menu after a width change
+- [ ] A new page test's last assertion passes by accident
+  - **Issue**: `test/page.test.js:5965` holds that the keyboard walk knows
+    nothing about lines with
+    `assert.doesNotMatch(methodBody(mainSource, 'flyoutMenuKey'), /offsetTop|row/i)`.
+    Case-insensitively, `row` is a substring of `arrow`, `narrow`, `throw`,
+    `grow` and `browser`, so the assertion holds only because no word inside
+    that method's body happens to contain one - the docblock that does say
+    "all four arrows" sits just outside the slice `methodBody` takes, which
+    begins at the opening brace. A comment added inside `flyoutMenuKey`
+    naming an arrow key or a browser turns a green suite red with nothing
+    about the code changed, and the assertion never read what its message
+    claims: which item a key reaches is `flyoutMenuStep`'s, in `js/sculpt.js`.
+  - **Goal**: assert the walk itself - that `flyoutMenuKey` hands the key to
+    `flyoutMenuStep` and reads no geometry of its own - or drop the assertion,
+    the walk already being held in Node by `test/sculpt.test.js`
+  - From: UI/UX Override - the wrapped menu after a width change
 
 ## Game UI/UX
 
