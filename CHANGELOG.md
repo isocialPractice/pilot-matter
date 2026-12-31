@@ -5,7 +5,100 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 69 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 70 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.74.1] - 2026-12-31
+
+Two things the UI/UX reading of 1.74.0 found, neither of them introduced by it.
+The sculpt menu wraps onto as many lines as the glass leaves room for, so a
+phone reaches all fifteen tools rather than five; and the `SPHERE` falloff is
+eased at its foot, so a region drawn with it meets the ground along a slope
+rather than with a wall.
+
+### Fixed
+
+- **The sculpt menu wraps instead of running off a narrow window.** One 48px
+  tile per tool came to 852px at fifteen tools, and `syncFlyout`'s clamp can
+  only choose where a row that wide starts: at 320 x 560 five tiles stood
+  wholly inside the window, a press reached six, and the other ten - `SMUDGE`
+  through `COPY GROUND` - could not be pressed at all, with the page's own
+  scroll width at 320 and the menu's `overflow-x` visible, so nothing scrolled
+  them into reach either. `#build-flyout` now carries `flex-wrap: wrap` and a
+  `max-width` of `calc(100vw - 8px)` - the window less the 4px margin the clamp
+  already keeps either side, so the wrap and the clamp agree about how much
+  glass the menu may have. A phone gets five across and three down; every
+  window from about 860px up draws the single row it always has. `syncFlyout`
+  reads its height back after the wrap, the top clamp being what holds a
+  three-line menu on a short window, and takes the `aria-orientation`
+  `"horizontal"` off the menu while there is more than one line of it: a
+  wrapped menu is no longer a row, and the markup should not say it is. The
+  keyboard walk is unchanged - all four arrows and `Home`/`End` step one item
+  in `BUILT_SCULPT_TOOLS` order, which is the honest answer for an item order
+  with no rows in it, and inventing a grid walk over it was declined. Scrolling
+  the row was the other shape open and was left: a horizontal scroller inside a
+  canvas fights the canvas's own drag, and nothing on the row would say there
+  is more of it. The row was already wider than a phone at thirteen tools, so
+  this is not what 1.74.0 introduced - it is what making the flyout a menu left
+  worth answering.
+- **The `SPHERE` falloff lets the ground in along a slope.** It was the circle
+  itself, `sqrt(u * (2 - u))`, whose gradient at the boundary is infinite: the
+  curve left the edge vertically, so the first vertex inside the band already
+  carried most of a region's depth with the vertex beside it carrying none. The
+  ground is sampled every 80 units, so one Copy ground patch at `EDGE` 400 read
+  `-149.9, -127.9, -81.9, 0` walking out of its middle - an 82 unit drop in one
+  80 unit sample, a 45 degree wall running all the way round the region. Round
+  the whole boundary the deepest such vertex stood 36% of the patch's own depth
+  below the ground at `EDGE` 400 and 48% at 200, against 6% under `SMOOTH` and
+  11% under `LINEAR`; widening the band softened it and never removed it,
+  stopping helping entirely past 1600 because a feather is held to
+  `FEATHER_SHARE` of the region's reach. It was the curve's rather than Copy
+  ground's - `DUNES`, built long before it, read 58% at its own boundary under
+  the same curve against 17% under `SMOOTH` - so every region tool carrying an
+  `EDGE` row was affected, and the three banded through `SCULPT_BANDS` reach the
+  curve the same way. `PROFILE_CURVES.sphere` is now `u * sqrt(2 - u)`: a dome
+  of the same character, still 0 at the boundary and 1 at the inner ring, still
+  standing above the straight ramp the whole way and flattening inward, with a
+  gradient of `sqrt(2)` at the foot in place of an infinite one. The boundary
+  wall now reads 26.8% of a region's own depth at an 800 reach against 60%
+  before, and 13.8% at 1600 against 43.6%, the straight ramp's own 20% and 10%
+  being what those are measured against. Easing the curve was preferred over
+  the two other shapes open - leaving it and warning on the panel, and dropping
+  `SPHERE` outright - because it is the curve for a region whose middle must
+  not be feathered at all and `TIP` is not that curve. Every placement already
+  written with `SPHERE`, in environment files included, reads a little
+  shallower at its edge for this, which is the point of the change.
+
+Held in Node by three tests and 9 mutants
+(`.claude/mutate-73-7.log`). `no falloff leaves the boundary vertically: a dome
+has a slope at its foot` is the new bound, and it is one a straight ramp
+supplies rather than a figure written into the test: no sample may carry more
+than twice the share the ramp gives it at the same point, asked of all four
+curves at eight depths into the band and at the one sample a 200 unit band
+gets. `every falloff lets the ground in along a
+slope, the dome included` is the same question read through the field, at three
+radii, as the share of a region's own depth the deepest vertex bordering
+untouched ground stands at - the reading the Chromium check of 1.74.0 made,
+cheaper and steadier in Node. `a row of tools wider than the glass wraps onto
+as many lines as it needs` reads the sheet and `syncFlyout` as text, layout
+being the whole of that defect. The mutants put the circle back (caught by all
+three falloff tests), flatten the dome into the ramp and sink it under the ramp
+(caught by the field reading, which the curve bound alone would not have), take
+the curve's top away, drop `flex-wrap` and the `max-width` each on their own,
+scroll the row rather than wrapping it, leave the wrapped menu claiming to be a
+row, and drop the top clamp a three-line menu on a short window hangs off
+without.
+
+Settled in Chromium in 17 checks over two sections
+(`.claude/chromium-73-7-phone.log`, `.claude/chromium-73-7-wide.log`): at
+320 x 560 the menu reading 312 x 180 in three lines with all fifteen tiles'
+squares inside the viewport, `elementFromPoint` at each tile's middle finding
+that tile, `COPY GROUND` at the far end of the menu pressed with the pointer
+and chosen, `aria-orientation` gone, and `Home` then `Enter` still walking and
+choosing; and at 1280, 900 and 840 the row read either side of the width it
+stops fitting at - 852 x 68 on one line still calling itself a row at the first
+two, two lines and no orientation at the third. The falloff is pure and is read
+in Node, where a browser would add a GPU and an hour and answer the same
+number.
 
 ## [1.0.0-alpha.1.74.0] - 2026-12-30
 
@@ -7223,100 +7316,3 @@ named, and a count of three given for a mode that reaches two.
   `length` already has over `girth` outside the mode rather than a rule the
   mode invents, which is what makes "two" the right number rather than a gap to
   be filled in later.
-
-## [1.0.0-alpha.1.32.0] - 2026-10-31
-
-The mountain finishes the footprint work it was left in the middle of, the
-element registry gains the one range kind it was short of, and the weather the
-`local-weather` branch had is on main at last - lifted onto this world's own
-surfaces rather than merged off a branch that has not seen main since February.
-
-### Added
-
-- **A `girth` range, as the pair of bounds the roadmap asked for.** The
-  mountain's `girth` was a `scalar(0, 1, 0)` and the item wanted a switched
-  `min` and `max`, which sounds like changing a range's kind and is not: six
-  presets configure `girth` as a bare number, and a gated range holds an
-  `{ on, range }` with nowhere for that number to live. Changing the kind
-  underneath them would have quietly redrawn six described worlds.
-
-  So the scalar stays and `girthRange` is declared beside it, which is the
-  relationship `width` already has with `radius`: the live range is what the
-  switch gives way to when it is off, and the pair is the same quantity said
-  outright. On, each peak draws a girth of its own out of the bounds - a deck
-  of peaks stretched by varying amounts rather than by one - and the scalar has
-  nothing left to say, exactly as it has nothing to say under a `length` asked
-  for outright.
-
-  The accounting is what makes it safe, and it is what the test holds: the pair
-  is drawn once a peak, in place of the single `random()` the scalar's spread
-  spent, so the stream is the same length whichever way the switch is set. A
-  range that cannot stretch draws the round peak the scalar draws at zero, to
-  the last vertex - which fails loudly if a girth is ever drawn once for the
-  whole element instead of once a peak, because every peak after the first then
-  lands somewhere else.
-
-- **A `bulk` mode over the footprint ranges that say an axis outright.** One
-  switch that says "randomize the lot within the bounds they declare" rather
-  than asking for the switches to be found and thrown. It reads `length` and
-  `width` as on without writing to them, so turning it off puts the element
-  back on whatever each switch was left saying, and it randomizes within the
-  pair each range was configured with rather than within the declared defaults.
-
-  Where two ranges describe the same axis the precedence already in force
-  holds: a length asked for outright wins over a girth, under the mode exactly
-  as it does when a pilot sets both by hand. So the girth is spent under the
-  mode, which is worth saying plainly rather than leaving to be discovered. The
-  rotation the mode is named for is applied to every peak already and always
-  has been, so the mode does not switch it on - it names it.
-
-- **A fifth range kind, `toggle`: a switch with no bounds behind it.** This is
-  the half of `gated` its own comment called "a different thing from either on
-  its own". A mode reaching across several ranges has no pair to carry, and
-  saying it with a scalar would declare a dial from 0 to 1 that only ever means
-  two things, with every value between them a setting the element cannot be in
-  and a figure a pilot can type. The editor draws it as the gate's row without
-  the two bounds under it - the same step of one, the same `OFF` and `ON` in
-  place of a number, the same notice a refused figure is turned down with.
-
-- **The weather effects, lifted from the `local-weather` branch.** A cloud
-  deck, rain that rides with the aircraft and shears downwind, lightning over
-  the sky, and the body the light of the day is coming from. The branch is one
-  commit off the initial commit of February and has never seen main since, so
-  there was nothing to merge; what it had worth having was this layer, and the
-  arithmetic behind it is now `js/weather-math.js` - pure, and unit tested in
-  Node like the rest of the world's arithmetic.
-
-  Three things are this world's rather than the branch's, and each is the
-  branch asking a question answered better here. The **hour**: the branch had a
-  `day` or `night` switch with a fixed light position and a pair of sprite
-  assets hung off it, where this world runs a continuous cycle - so the sky's
-  body is placed on the arc `sunPositionAt` walks and coloured by
-  `daylightAt`, one body that reads as the sun or the moon without anything
-  choosing which. The **condition**: the branch resolved a hand-edited module
-  constant once at import, which is a build-time setting rather than something
-  a pilot can reach - here it is a `WEATHER` row in the settings panel,
-  stepping `CLEAR`, `CLOUDY` and `STORMY`. The **palette**: the branch tinted
-  every colour in the scene by a tone knob, and none of that travels.
-
-  Nothing of `js/weather-style.js` came across either, and nor did its three
-  svg assets: the textures are drawn on a canvas, so the layer ships no files
-  and has nothing to fail to load, which is the same reason the ground, the
-  hoops and the walls are all generated here rather than placed.
-
-- **A lightning flash on the sky.** `Sky.setFlash` washes the sky, the fog it
-  tints and the fill light toward the strike colour by however much of a strike
-  is in force, keeping the hour underneath rather than replacing it, so a
-  strike at dusk comes back to the dusk it interrupted. It is deliberately not
-  folded into the light `applyDaylight` hands back: the water glints by that,
-  and a lake sparkling off lightning at midnight is the bug the separation
-  avoids.
-
-### Changed
-
-- **`applyDaylight` takes a `flash`**, defaulting to none, which is the only
-  change to a surface that was already there. Everything else in this release
-  is a declaration added beside what was there: `girthRange` and `bulk` on the
-  mountain, `toggle` in the registry, and `WEATHER` in the settings panel. The
-  recorded mountain fingerprint is unchanged, which is the claim that no world
-  already described has moved.

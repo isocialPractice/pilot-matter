@@ -5925,6 +5925,47 @@ test('the flyout is drawn outside the scrolling column and placed beside the til
     assert.match(methodBody(mainSource, 'syncOverlays'), /this\.syncFlyout\(canvas\);/);
 });
 
+/**
+ * The half of "held on the screen" the clamp above cannot do. One 48px tile per
+ * tool came to 852px at fifteen tools, and a clamp can only choose where a row
+ * that wide starts: at 320 x 560 ten of the fifteen stood off the right of the
+ * window, with `scrollWidth` at 320 and the menu's own `overflow-x` visible, so
+ * nothing scrolled them into reach either. The sheet wraps the row instead.
+ */
+test('a row of tools wider than the glass wraps onto as many lines as it needs', () => {
+    const rules = styleRules(indexHtml);
+    const flyout = rules.find(rule => !rule.nested && rule.selectors.includes('#build-flyout'));
+    assert.match(flyout.body, /flex-wrap:\s*wrap/, 'the row wraps rather than running off the window');
+    // The window less the 4px margin `syncFlyout` clamps either side, so the
+    // wrap and the clamp agree about how much glass the menu may have.
+    assert.match(flyout.body, /max-width:\s*calc\(100vw - 8px\)/,
+        'held to the same glass the clamp holds it to, so a wrapped menu still lands inside the window');
+    assert.doesNotMatch(flyout.body, /overflow-x/,
+        'and not scrolled: a horizontal scroller inside a canvas fights the canvas\'s own drag, '
+        + 'and nothing on the row would say there is more of it');
+
+    // A wrapped menu is no longer the row the markup claims, so the claim comes
+    // off while it is wrapped - read off the items' own tops rather than off the
+    // window's width, which is the sheet's business.
+    const sync = methodBody(mainSource, 'syncFlyout');
+    assert.match(sync, /const lines = flyout\.lastElementChild != null\s*&& flyout\.lastElementChild\.offsetTop !== flyout\.firstElementChild\.offsetTop;/,
+        'whether it wrapped is read from where its last item sits');
+    assert.match(sync, /if \(lines\) flyout\.removeAttribute\('aria-orientation'\);\s*else flyout\.setAttribute\('aria-orientation', 'horizontal'\);/,
+        'dropped while it is wrapped and back when the single row returns');
+    // Both are read after the display, which the shut branch's own `return`
+    // guarantees - nothing hidden has an `offsetTop` to compare or a box to
+    // measure - and the top clamp is what keeps the taller menu on the glass.
+    assert.match(sync, /const width = flyout\.offsetWidth, height = flyout\.offsetHeight;/);
+    assert.match(sync, /Math\.max\(Math\.min\(box\.top, window\.innerHeight - height - 4\), 4\)/,
+        'so a menu three lines deep is held on the glass by its top the way the row is by its left');
+
+    // The walk is unchanged: all four arrows step one item in `BUILT_SCULPT_TOOLS`
+    // order, which is the honest answer for a menu whose item order has no rows
+    // in it. See `flyoutMenuStep`, read in Node.
+    assert.doesNotMatch(methodBody(mainSource, 'flyoutMenuKey'), /offsetTop|row/i,
+        'and the keyboard walk knows nothing about lines');
+});
+
 test('the group\'s tile shows the tool chosen under it, and a card or a flyout tile chooses one', () => {
     const sync = methodBody(mainSource, 'syncOverlays');
     assert.match(sync, /if \(tile\.dataset\.group === SCULPT_TOOL\) \{/);

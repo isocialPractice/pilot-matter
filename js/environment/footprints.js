@@ -646,13 +646,29 @@ function ellipseDistance({ x: cx = 0, z: cz = 0, radiusX = 0, radiusZ = 0, angle
  * | `linear` | A straight ramp - a cone |
  * | `sphere` | Steep at the edge, flattening inward - a dome |
  * | `tip` | Low across most of the band, rising only near the ring - a point |
+ *
+ * **A dome's foot still has to be a slope.** `sphere` was the circle itself,
+ * `sqrt(u * (2 - u))`, whose gradient at `u = 0` is infinite: the curve left
+ * the boundary vertically, so the first vertex inside the band carried about
+ * `sqrt(2 * step / band)` of the whole answer with the vertex beside it
+ * carrying none. The ground is sampled every 80 units and the narrowest band an
+ * `EDGE` row allows is 200, so that first vertex carried 0.8 of a region's
+ * depth - a wall round every region drawn with it, 36% of one patch's own depth
+ * at `EDGE` 400 and 48% at 200, against 6% under `smooth` and 11% under
+ * `linear`. Widening the band softened it and never removed it, a feather being
+ * held to `FEATHER_SHARE` of the region's reach. `u * sqrt(2 - u)` is a dome of
+ * the same character - still above the straight ramp the whole way, still
+ * flattening inward - whose gradient at nothing is `sqrt(2)`, so no sample
+ * carries more than twice the share a straight ramp would give it. Every region
+ * written with `sphere` before 12.31.2026 reads a little shallower at its edge
+ * for it, which is the point of the change.
  */
 export const FEATHER_PROFILES = Object.freeze(['smooth', 'linear', 'sphere', 'tip']);
 
 const PROFILE_CURVES = Object.freeze({
     smooth: u => smoothstep(u),
     linear: u => u,
-    sphere: u => Math.sqrt(u * (2 - u)),
+    sphere: u => u * Math.sqrt(2 - u),
     tip:    u => u * u * u
 });
 

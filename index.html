@@ -2267,10 +2267,24 @@
            - `overflow-y: auto` is what keeps its foot reachable on a short
            window - and anything drawn inside a scrolling box is clipped by it.
            Its left is written where the tile stands, so it opens at the tile
-           whatever the column has scrolled to. */
+           whatever the column has scrolled to.
+
+           **It wraps onto as many lines as the glass needs.** One 48px tile per
+           tool came to 852px at fifteen tools, and `syncFlyout`'s clamp holds
+           the row's left edge on the screen without being able to do anything
+           about a row wider than the screen: at 320 x 560 ten of the fifteen
+           stood off the right of the window with nothing to scroll them into
+           reach. The `max-width` is the window less the 4px margin that clamp
+           keeps either side, so a phone gets five across and three down and
+           every window from about 860px up keeps the single row it has always
+           drawn. `syncFlyout` reads the height back after the wrap, and drops
+           the `aria-orientation="horizontal"` the markup carries while there is
+           more than one line, a wrapped menu being no longer a row. */
         #build-flyout {
             display: none;
             position: fixed;
+            flex-wrap: wrap;
+            max-width: calc(100vw - 8px);
             gap: 8px;
             padding: 8px;
             background: #061d43;

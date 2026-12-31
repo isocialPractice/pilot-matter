@@ -6087,6 +6087,14 @@ class FlightSimulator {
      * palette's, so it opens at the tile however far the column has scrolled -
      * and it is held on the screen the way the popup is, since the tile can
      * stand near the foot of a short window.
+     *
+     * **A row wider than the glass is the sheet's to wrap, and the wrap is this
+     * method's to answer for.** `#build-flyout` carries a `max-width` of the
+     * window less the margin clamped below, so fifteen tiles stand five across
+     * and three down on a phone where they stood in one 852px row with ten of
+     * them off the screen. What that leaves here is reading the height back
+     * after the wrap, which the clamp already does, and taking the
+     * `aria-orientation="horizontal"` off a menu that is no longer a row.
      */
     syncFlyout(canvas = null) {
         const flyout = this.overlays.flyout;
@@ -6120,9 +6128,21 @@ class FlightSimulator {
         // are. Moved after the display, since nothing hidden can take it.
         if (!was) this.focusFlyoutTile(flyout.querySelector('[aria-checked="true"]') ?? flyout.firstElementChild);
 
+        // A menu the sheet has wrapped onto more than one line is not the row
+        // `aria-orientation="horizontal"` claims it is, so the claim goes while
+        // it is wrapped and comes back when the window is wide enough to draw
+        // the single row again. Read off the items' own tops rather than off the
+        // window's width, which is the sheet's business and not this method's.
+        const lines = flyout.lastElementChild != null
+            && flyout.lastElementChild.offsetTop !== flyout.firstElementChild.offsetTop;
+        if (lines) flyout.removeAttribute('aria-orientation');
+        else flyout.setAttribute('aria-orientation', 'horizontal');
+
         const tile = this.overlays.palette.querySelector(`[data-group="${SCULPT_TOOL}"]`);
         const box = tile?.getBoundingClientRect();
         if (box == null) return;
+        // Read after the wrap, since both change with the number of lines the
+        // glass leaves the row.
         const width = flyout.offsetWidth, height = flyout.offsetHeight;
         flyout.style.left = `${Math.max(Math.min(box.right + 8, window.innerWidth - width - 4), 4)}px`;
         flyout.style.top  = `${Math.max(Math.min(box.top, window.innerHeight - height - 4), 4)}px`;
