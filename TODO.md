@@ -33,42 +33,79 @@ from, so its context survives being archived.
   - After: Canyon, whose carve it reuses
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the menu on a phone and the sphere falloff's edge
+### UI/UX Override - the wrapped menu after a width change
+
+#### Resolve Issues
+
+- [ ] **Menu After A Resize 1**: the wrapped menu is laid out for the width
+  before the last one, so a phone turned on its side puts six of the fifteen
+  tools back off the glass
+  - **Issue**: opened fresh at any width the wrap does what it was queued to
+    do - 320 x 560 reads 312 x 180, five across and three down, all fifteen
+    tiles on the glass, and all fifteen chosen by a touch tap. What it does not
+    survive is the width *changing*, for two independent reasons.
+    **(a) No resize re-reads the overlays.** The listener at `js/main.js:849`
+    sets the camera aspect and the renderer's size and nothing else, so
+    `syncOverlays` - and with it the `syncFlyout` the change says answers for
+    the wrap - never runs on a resize. A phone held at 320 x 560 with the menu
+    open and turned to 560 x 320 keeps the `top` of 232 written in portrait:
+    the menu runs 232 to 356 in a 320 tall window and `hydraulic`, `dunes`,
+    `hills`, `plateau`, `coastline` and `copy` stand below the glass, with
+    `overflow-y: visible` and nothing to scroll them into reach. The top clamp
+    would have put it at 192 and fitted the whole menu had it run. Narrowing
+    1280 to 320 with the menu open is worse: `left` stays 178, the
+    `aria-orientation="horizontal"` stays on an eight-line menu, and eleven of
+    the fifteen tiles are off the glass. The pointer moved and a second and a
+    half of idling changed nothing.
+    **(b) The width `syncFlyout` measures is the one the last layout caused.**
+    The menu is `position: fixed` with a `left` and no `right`, so it
+    shrink-to-fits to `window.innerWidth - left`, and `offsetWidth` is read
+    with the previous, wider layout's `left` still on the element - so
+    `max-width: calc(100vw - 8px)` never binds. Opened at 1280, shut, the
+    window narrowed to 320 and opened again, the menu is 146 wide and draws
+    eight lines of two where a page first opened at 320 draws 312 wide and
+    three lines of five. It does not settle: six calls of `syncOverlays` by
+    hand walked `left` 174, 170, 166, 162, 158, 154 - four pixels a pass, still
+    eight lines - because each pass measures the width the pass before caused.
+    Read by `.claude/ui-ux-tester-74-1.mjs`, sections `rotate`, `resize` and
+    `stale`; the shots are `.claude/ui-shots/74-1/rotate-landscape.png` and
+    `stale-320-after-1280.png`.
+  - **Goal**: Resolve to [menu-after-a-resize.prompt.md](.claude/prompts/menu-after-a-resize.prompt.md)
+  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
 
 #### Found Issues
 
-- [ ] The sculpt menu runs off a phone's glass, ten of its fifteen tools out
-  of a finger's reach
-  - **Issue**: At 320 x 560 `#build-flyout` measures 852 x 68 and `syncFlyout`
-    pins its left edge at 4, so the row ends at 856 on a 320 wide glass. Five
-    tiles stand wholly inside the window and a press reaches six; the ten past
-    them - `SMUDGE` through `COPY GROUND`, both of 1.74.0's own tools among
-    them - cannot be pressed at all, and nothing scrolls to them
-    (`document.documentElement.scrollWidth` is 320, the menu's `overflow-x` is
-    `visible`). The keyboard still reaches every one of them: `End` then
-    `Enter` chose `COPY GROUND`. Read in Chromium by the `phone` section of
-    `.claude/ui-ux-tester-73-6.mjs`; the shot is
-    `.claude/ui-shots/73-6-tester/phone-menu.png`. The row was already wider
-    than a phone at thirteen tools, so this is not what 1.74.0 introduced -
-    it is what making the flyout a menu left worth answering.
-  - **Goal**: Resolve to [sculpt-menu-on-a-phone.prompt.md](.claude/prompts/sculpt-menu-on-a-phone.prompt.md)
-  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
-- [ ] The `SPHERE` falloff meets the ground with a wall at a region's edge
-  - **Issue**: `FEATHER_CURVES.sphere` is `u => Math.sqrt(u * (2 - u))`, whose
-    gradient is infinite at the boundary, so the first vertex inside the band
-    already carries most of the answer with the vertex beside it carrying
-    none. On one Copy ground patch over Highlands at `EDGE` 400, walking east
-    out of the middle, the ground moved `-149.9, -127.9, -81.9, 0` - an 82
-    unit wall in one 80 unit sample. Round the whole boundary the deepest such
-    vertex moved 220.7 of the patch's own 614.7 (36%); at `EDGE` 200 it is
-    48%, and widening `EDGE` only reaches 26%, a feather being held to half
-    the region's reach. The same patch reads 6% under `SMOOTH`, 11% under
-    `LINEAR` and 0% under `TIP`. It is the curve's and not Copy ground's:
-    `DUNES`, built well before 1.74.0, reads 58% at its own boundary under the
-    same curve against 17% under `SMOOTH`. Read by the `edge` and `sphere`
-    sections of `.claude/ui-ux-tester-73-6.mjs`.
-  - **Goal**: Resolve to [sphere-falloff-edge-step.prompt.md](.claude/prompts/sphere-falloff-edge-step.prompt.md)
-  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
+- [ ] A wrapped sculpt menu tells the accessibility tree it is a column
+  - **Issue**: dropping `aria-orientation` does not leave the orientation
+    unstated. `role="menu"` defaults to vertical in ARIA, so Chrome's own
+    accessibility tree reports `orientation: "vertical"` for a menu drawn five
+    across and three down - read through CDP's `Accessibility.getFullAXTree` by
+    the `tree` section of `.claude/ui-ux-tester-74-1.mjs`, where 1280 reports
+    `"horizontal"` and 320 reports `"vertical"`. A reader is told Up and Down
+    are the walk while all four arrow keys walk it, which is what the single
+    row's `horizontal` was wrong about in the other direction. Everything else
+    the tree reports is right: fifteen `menuitemradio` items, each named,
+    exactly one checked, under a menu named `Sculpt tools`, at both widths.
+  - **Goal**: decide what a wrapped grid should say, since `aria-orientation`
+    has no value for one - either keep an explicit value that matches the walk
+    the keys really do, or give the menu a role whose default fits a grid
+  - From: UI/UX Override - the wrapped menu after a width change
+- [ ] A sculpt menu taller than the window hangs its last line below the glass
+  - **Issue**: marginal, and recorded for the measurement rather than the
+    reach. At 320 wide the wrapped menu is 180 tall and the top clamp pins it
+    at 4, so 184 is the exact height below which the last line is cut off: 190
+    and 184 hold all fifteen tiles, 170 and 140 leave `dunes`, `hills`,
+    `plateau`, `coastline` and `copy` below the glass, and at 140 a press
+    reaches only ten of the fifteen. The menu's `overflow-y` is `visible`
+    (`scrollHeight` 176 of `clientHeight` 176), so there is nothing to scroll
+    them into reach - the same shape of problem the wrap fixed, turned through
+    ninety degrees. The clamp cannot answer it: it holds the top on the glass
+    and the overflow is below. Read by the `tall` section of
+    `.claude/ui-ux-tester-74-1.mjs`.
+  - **Goal**: give the menu a `max-height` of the window less the margin the
+    clamp keeps, with `overflow-y: auto`, so a menu taller than the glass
+    scrolls rather than running off it
+  - From: UI/UX Override - the wrapped menu after a width change
 
 ## Game UI/UX
 
@@ -888,91 +925,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 546 earlier items in `TODO-archive.md`, newest last.
+> 548 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **A tile is held to being drawn under the figure, not just to being
-  there**: `a mark drawn here draws the palette's white tile under its figure`
-  asserts the square's geometry and its fill but never where in the drawing it
-  sits, so the half of its own name that says **under** is unchecked
-  - **Issue**: SVG paints in document order. A mark whose
-    `<rect class="tile">` is the last child of its `<g>` rather than the first
-    paints the white square *over* the figure, and every assertion added in
-    1.73.1 passes: `tileRect` finds the rect wherever it is, the five
-    attributes match, and `.tile` is still filled `#fff`. The tile then reads
-    as a blank white square in the column, which is the same "that tile failed
-    to load" the test was written to stop, arrived at from the other side. The
-    mutation run of 10 that settled the release never moved a rect, so this is
-    the one direction it did not probe. Every mark carries the rect first
-    today - `<g id="sculpt-coastline"><rect id="button" class="tile" .../>` and
-    so on - so nothing fails now.
-  - **Goal**: have `assertDrawsTheTile` read the rect's index in the source
-    against the first figure element after it (`<path`, `<circle`, `<polygon`,
-    `<ellipse`) and assert the rect comes first, with a message naming the
-    white square covering the figure. Then add the moved-rect mutant to the
-    run so the new assertion is shown to have teeth. `NOT_A_TILE`'s two are
-    unaffected: they carry no rect to order.
-  - **Settled**: the geometry and the fill moved into `assertTheTile`, which
-    every tile in the folder is now held by, and `assertDrawsTheTile` is that
-    plus the one question only a mark drawn here can be asked: it searches the
-    source for the first `<path`, `<circle`, `<polygon` or `<ellipse` and
-    asserts the rect's own offset is below it, failing with "draws its tile
-    after the figure, so the white square covers the figure it sits under". The
-    ordering is asked of the drawn marks alone, as the goal scopes it: eleven
-    of the fourteen copied marks - the ones on the older exporter's 31.13 tile -
-    open with the dark panel their tile was cut out of, whose border is a
-    `<path` drawn before the rect, so the same assertion over the folder would
-    fail on those eleven correct drawings. `NOT_A_TILE`'s two are unaffected, as
-    stated. The mutant is in the run twice, once down each list the assertion
-    is reached by - the square moved to the end of its group in
-    `sculpt-raise.svg`, caught by `every built sculpt tool has its own mark in
-    the repository`, and in `sculpt.svg`, whose tile no built tool's id reaches,
-    caught by `a mark drawn here draws the palette's white tile under its
-    figure`.
-  - From: Code Review Override - the white tile a mark is held to
-- [x] **The nineteen copied marks carry the same white square and nothing
-  holds them to it**: the release held the fourteen drawn tiles to the
-  artwork's square and left the copied marks to `every tool mark is drawn on
-  the art's own square tile`, which holds them to a square viewBox only - the
-  very check 1.73.1 was queued because a tile-less mark passes it
-  - **Issue**: `assets/builder/select.svg`, `paint.svg`, `city.svg` and the
-    rest each draw the identical rect - `x=".5" y=".5" width="30.13"`
-    (or `30.1`) `height="30.13" rx="2" ry="2"`, filled `#fff`, stroked
-    `#3c6482` - and a copied mark that arrived without one would ship as a
-    dark figure on the column's navy exactly as a drawn one would, with the
-    suite silent. The release's reason for leaving them - the exporter's class
-    name - explains why `tileRect` cannot find them, not why they need no
-    check. 19 of the 33 drawings in the folder are unheld.
-  - **Goal**: find the rect by its geometry and its `id="button"`, which every
-    mark in the folder shares across both exporters, rather than by a class
-    name, then resolve that rect's own class out of the drawing's `<style>`
-    and assert the fill. The two tile sizes the art ships on, `30.13` and
-    `30.1`, both pass - `every tool mark is drawn on the art's own square
-    tile` already allows both viewBoxes and is the test to extend. The panels
-    the lasso and Extrude cut icons from, the folded tab, and `NOT_A_TILE`'s
-    two are not tiles and stay out of it.
-  - **Settled**: the rect is found by `id="button"` in place of
-    `class="tile"` - all 28 tiles in the folder carry it and the five
-    non-tiles carry none, so the same `tileRect` now reaches both exporters and
-    `NOT_A_TILE`'s assertion that the two carry no square still holds. Its fill
-    is resolved by reading the class off the rect and walking the drawing's own
-    `<style>`, taking the last rule naming that class that names a fill: the
-    cascade and the grouped selector lists both matter, since `water.svg` fills
-    its tile in `.cls-1,.cls-2{fill:#fff;}` and then names `.cls-2` again for
-    the stroke alone, and `accept.svg` does the same the other way up. The tile
-    is held to its drawing's own square rather than to a list of sizes - the
-    viewBox side less the half unit inset on each side, so `31.13` wants
-    `30.13` and `31.1` wants `30.1` and neither passes the other's figure,
-    which is tighter than the fixed `width="30.13"` it replaces. `every tool
-    mark is drawn on the art's own square tile` calls it for all fifteen
-    non-bar tools, which is the fourteen copied marks and `sculpt.svg`; the two
-    cut-from panels, the folded tab and `NOT_A_TILE`'s two stay out, as the
-    goal says. Six mutants hold it: the square taken out of `select.svg`; its
-    class in `runway.svg` swapped for one the same drawing fills navy, the
-    geometry untouched; the tile dropped from the rule that fills it white in
-    `water.svg` and in `accept.svg`, one exporter each; `city.svg`'s square
-    drawn to the other exporter's size; and `extrude.svg`'s drawn from the
-    corner rather than inset.
-  - From: Code Review Override - the white tile a mark is held to
 - [x] **Half the palette's tiles may be drawn over their figures and nothing
   says so**: the ordering assertion 1.73.2 added is asked of the fourteen marks
   drawn here, and the fourteen copied from the artwork - which is the other
@@ -1318,3 +1272,71 @@ how the simulator got here rather than as a list still to be worked.
     never reached the item under the focus - measured in Chromium, which is
     the only place that could have said so. `flyoutMenuStep` is the pure half.
   - From: Interactive Build Mode `->` Sculpt Environment
+- [x] **Menu After A Resize**: The sculpt menu runs off a phone's glass, ten of
+  its fifteen tools out of a finger's reach
+  - **Issue**: At 320 x 560 `#build-flyout` measures 852 x 68 and `syncFlyout`
+    pins its left edge at 4, so the row ends at 856 on a 320 wide glass. Five
+    tiles stand wholly inside the window and a press reaches six; the ten past
+    them - `SMUDGE` through `COPY GROUND`, both of 1.74.0's own tools among
+    them - cannot be pressed at all, and nothing scrolls to them
+    (`document.documentElement.scrollWidth` is 320, the menu's `overflow-x` is
+    `visible`). The keyboard still reaches every one of them: `End` then
+    `Enter` chose `COPY GROUND`. Read in Chromium by the `phone` section of
+    `.claude/ui-ux-tester-73-6.mjs`; the shot is
+    `.claude/ui-shots/73-6-tester/phone-menu.png`. The row was already wider
+    than a phone at thirteen tools, so this is not what 1.74.0 introduced -
+    it is what making the flyout a menu left worth answering.
+  - **Goal**: Resolve to [sculpt-menu-on-a-phone.prompt.md](.claude/prompts/sculpt-menu-on-a-phone.prompt.md)
+  - **Settled**: the row wraps, which is the first of the two shapes the goal
+    offered. `#build-flyout` takes `flex-wrap: wrap` and a `max-width` of
+    `calc(100vw - 8px)` - the window less the 4px margin `syncFlyout` already
+    clamps it to either side - so the sheet lays the tiles across as many lines
+    as the glass leaves room for. At 320 x 560 the menu reads 312 x 180, five
+    across and three down, with all fifteen tiles' squares inside the viewport
+    and `elementFromPoint` at each tile's middle finding that tile; the last of
+    them, `COPY GROUND`, was pressed with the pointer and chose. At 900 and
+    1280 it is the 852 x 68 single row it has always been, so nothing above
+    about 860 wide changed; 840 wraps onto two lines. `syncFlyout` reads the
+    height back after the wrap - the top clamp is what holds a three-line menu
+    on a short window - and takes `aria-orientation="horizontal"` off while
+    there is more than one line, a wrapped menu being no longer a row. The
+    keyboard walk is untouched: all four arrows and `Home`/`End` still step one
+    item in `BUILT_SCULPT_TOOLS` order, which is the honest answer for an item
+    order with no rows in it. Scrolling the row was the goal's second shape and
+    was left: a horizontal scroller inside a canvas fights the canvas's own
+    drag, and nothing on the row would say there is more of it
+  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
+- [x] The `SPHERE` falloff meets the ground with a wall at a region's edge
+  - **Issue**: `FEATHER_CURVES.sphere` is `u => Math.sqrt(u * (2 - u))`, whose
+    gradient is infinite at the boundary, so the first vertex inside the band
+    already carries most of the answer with the vertex beside it carrying
+    none. On one Copy ground patch over Highlands at `EDGE` 400, walking east
+    out of the middle, the ground moved `-149.9, -127.9, -81.9, 0` - an 82
+    unit wall in one 80 unit sample. Round the whole boundary the deepest such
+    vertex moved 220.7 of the patch's own 614.7 (36%); at `EDGE` 200 it is
+    48%, and widening `EDGE` only reaches 26%, a feather being held to half
+    the region's reach. The same patch reads 6% under `SMOOTH`, 11% under
+    `LINEAR` and 0% under `TIP`. It is the curve's and not Copy ground's:
+    `DUNES`, built well before 1.74.0, reads 58% at its own boundary under the
+    same curve against 17% under `SMOOTH`. Read by the `edge` and `sphere`
+    sections of `.claude/ui-ux-tester-73-6.mjs`.
+  - **Goal**: Resolve to [sphere-falloff-edge-step.prompt.md](.claude/prompts/sphere-falloff-edge-step.prompt.md)
+  - **Settled**: the curve's foot is eased, which is the first of the goal's
+    three shapes and the one it prefers. `PROFILE_CURVES.sphere` in
+    `js/environment/footprints.js` is `u => u * Math.sqrt(2 - u)` in place of
+    `u => Math.sqrt(u * (2 - u))`: still 0 at nothing and 1 at the inner ring,
+    still a dome standing above the straight ramp the whole way and flattening
+    inward, but with a gradient of `sqrt(2)` at the boundary in place of an
+    infinite one. The bound that holds it is one a straight ramp supplies
+    rather than a figure written into a test - no sample may carry more than
+    twice the share the ramp gives it at the same point, which the circle broke
+    by 3x a fifth of the way into a band and by more as the band narrowed. Read
+    on the ground as well as on the curve: the deepest vertex bordering ground
+    the stroke never moved now stands 26.8% of the region's own depth at an 800
+    reach against 60% before, 13.8% at 1600 against 43.6%, and the straight
+    ramp's own 20% and 10% are what those are measured against. Leaving the
+    curve and warning on the panel, and dropping `sphere` outright, were the
+    goal's other two and were left. Every placement already written with
+    `sphere` - in environment files included - reads a little shallower at its
+    edge for this, which is the point of it
+  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
