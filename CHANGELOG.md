@@ -5,7 +5,140 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 70 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 71 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.74.2] - 2027-01-01
+
+The five things 1.74.1 left behind, four of them found by its own reviews and
+the fifth the defect the wrap was queued against - that one had two independent
+causes and is written below as both. The sculpt menu now survives
+the window's width *changing* rather than only being opened at a width: a phone
+turned on its side keeps every one of its fifteen tools on the glass, a menu
+taller than the window scrolls rather than hanging its last line below it, and
+the accessibility tree is told the same thing about the walk at every width.
+
+### Fixed
+
+- **A window whose size changes places the overlays again.** The resize
+  listener moved the camera and the renderer and nothing else, so `syncOverlays`
+  - and with it the `syncFlyout` that answers for the wrap - never ran when the
+  thing it answers for happened. A phone at 320 x 560 with the menu open and
+  turned to 560 x 320 kept the `top` of 232 written in portrait and ran 232 to
+  356 in a 320 tall window, standing `HYDRAULIC`, `DUNES`, `HILLS`, `PLATEAU`,
+  `COASTLINE` and `COPY GROUND` below the glass with `overflow-y` visible and
+  nothing to scroll them into reach; narrowing 1280 to 320 with the menu open
+  kept `left` at 178 and left eleven of the fifteen off the glass. Neither
+  settled by itself - the pointer moved and a second and a half of idling
+  changed nothing. The listener now calls `syncOverlays` after the camera and
+  the renderer, which is what every other overlay-moving path already does and
+  the order `syncFlyout` needs, reading a height back out of the laid-out page.
+  Turned on its side the menu now reads 552 x 124 at a top of 192, two lines,
+  every tile on the glass and every one answering a press.
+- **The menu is measured without the `left` the last layout left on it.**
+  `#build-flyout` is `position: fixed` with a `left` and no `right`, so it
+  shrink-to-fits to `innerWidth - left`, and `syncFlyout` read `offsetWidth`
+  with the previous layout's `left` still standing: the input was the output.
+  A menu opened at 1280, shut, the window narrowed to 320 and opened again read
+  146 wide and wrapped into eight lines of two where a page first opened at 320
+  reads 312 and three lines of five, and `max-width: calc(100vw - 8px)` never
+  bound. It did not settle either - six calls of `syncOverlays` by hand walked
+  `left` 174, 170, 166, 162, 158, 154, four pixels a pass, each measuring the
+  width the pass before it caused. The inline `left` is now cleared before the
+  width is read and written back from it, which is the whole fix and is a matter
+  of order rather than of arithmetic. The same six calls now read 4 every time.
+- **A menu taller than the glass scrolls rather than hanging below it.** The
+  wrap turned the problem through ninety degrees: three lines of five are 180
+  tall and the top clamp pins the menu at 4, so 184 is the height below which
+  the last line stood off the foot of the window, 170 and 140 leaving `DUNES`
+  through `COPY GROUND` below it with `overflow-y` visible and nothing to scroll
+  them into reach. The clamp cannot answer it - it holds the top on the glass
+  and the overflow is past the foot. `#build-flyout` now carries a `max-height`
+  of `calc(100vh - 8px)`, the same window less the same margin its `max-width`
+  is held to, with `overflow-y: auto`. At 190 the menu still fits and nothing
+  scrolls; at 170 and 140 it stands 162 and 132 tall inside the glass and the
+  last tool is reachable once the menu is scrolled. The x axis is not scrolled
+  even though one axis set to `auto` computes the other to `auto` as well: the
+  wrap is what keeps the content inside `max-width`, so that bar has nothing to
+  show.
+- **The wrapped menu no longer tells the accessibility tree it is a column.**
+  Taking `aria-orientation` off a menu the sheet had wrapped states nothing only
+  where the role has no default, and `menu` defaults to `vertical` in ARIA: the
+  tree reported `orientation: "vertical"` for a grid drawn five across and three
+  down, which is the same claim the single row's `horizontal` was wrong about,
+  turned through ninety degrees. There is no third value to state either -
+  Chrome reports `vertical` for an explicit `aria-orientation="undefined"`
+  exactly as it does for the attribute's absence - and the roles whose default
+  is none, `grid`, `radiogroup` and `group`, would cost the tile's
+  `aria-haspopup="menu"` and the `#build-popup` beside it their matching
+  semantics. So the markup's value now stands at every width and `syncFlyout`
+  writes none, because what it describes is the walk and the walk does not
+  change with the wrap: all four arrows step one item in `BUILT_SCULPT_TOOLS`
+  order at 320 as at 1280. `horizontal` is true of that walk, where `vertical`
+  would promise `ArrowDown` reaches the tile beneath - five items on in a row of
+  five - which is not what the key does.
+- **The `EDGE` row's narrowest band is nothing, not 200.** Three comments
+  written for 1.74.1 read the falloff bound's narrow case off a figure they
+  called the narrowest band an `EDGE` row allows. `SCULPT_REGION.edge` is
+  `scalar(0, 4000, 400)`, so its low is nothing: its press step reaches 100,
+  its slider 1 and its typed field any value at all. The 200 is a 400 unit reach
+  held to `FEATHER_SHARE`, which is the measurement's own case and not a floor
+  the row imposes, and the three comments say so. What is below it is named
+  rather than hidden: a bound of twice the straight ramp says nothing once the
+  first sample sits half the band in or further - every band of 160 or less at
+  an 80 unit sample - and what is down there is not a curve leaving the boundary
+  vertically but a band narrower than the ground is sampled, where the first
+  vertex inside the region is already past the inner ring and all four curves
+  read a full weight and a hard edge alike. That is now a case in the test
+  rather than a gap behind a figure.
+- **A page assertion that passed by accident reads the code instead.** The
+  keyboard walk was held by `assert.doesNotMatch(methodBody(mainSource,
+  'flyoutMenuKey'), /offsetTop|row/i)`. Case-insensitively `row` is inside
+  `arrow`, `narrow`, `throw`, `grow` and `browser`, so the assertion held only
+  while no word in that method's body happened to carry one - the docblock that
+  does say "all four arrows" sits just outside the slice `methodBody` takes,
+  which begins at the opening brace - and a comment naming an arrow key or a
+  browser would have turned a green suite red with nothing about the code
+  changed. It also never read what its message claimed: which item a key reaches
+  is `flyoutMenuStep`'s, in `js/sculpt.js`. It is now the hand-off itself -
+  that `flyoutMenuKey` passes the key, the index and the count to that pure step
+  - with a reading of the geometry a walk may not have, named as the properties
+  themselves rather than as a word.
+
+Held in Node by four tests and 9 mutants (`.claude/mutate-75-0.log`). `a window
+whose size changed places the overlays again, and measures the menu without its
+old left` pins the resize listener's whole body and the order of the clear, the
+measurement and the write, the order being the whole of both causes. `a menu
+taller than the glass scrolls rather than hanging its last line below it` reads
+the sheet for the `max-height` and the overflow. `a row of tools wider than the
+glass wraps onto as many lines as it needs` now asks that `syncFlyout` write no
+orientation at all and that the walk be handed to `flyoutMenuStep` and read no
+geometry. `no falloff leaves the boundary vertically: a dome has a slope at its
+foot` gained the narrow case the corrected comment names: a 70 unit band, which
+is narrower than the 80 unit sampling, read as a full weight under every curve.
+The mutants take the `syncOverlays` call out of the listener, move the clear
+after the measurement and drop it entirely, put the orientation's removal back,
+drop the `max-height` and the overflow each on their own, give the walk a
+geometry and take its hand-off away, and leave the weight unclamped above the
+inner ring. One further reading is required to *pass* rather than to fail: a
+comment naming an arrow, a browser, a narrowing and a row, written inside
+`flyoutMenuKey`, leaves the suite green (`.claude/probe-75-0-accident.log`),
+which is the accident the old assertion carried and the new one must not.
+
+Settled in Chromium in 30 checks over five sections
+(`.claude/chromium-75-0.log`, shots in `.claude/ui-shots/75-0/`): a phone turned
+from 320 x 560 to 560 x 320 with the menu open, every tile on the glass and
+answering a press at its middle either way; 1280 narrowed to 320 and widened
+back, three lines and then the 852 x 68 row it opened at; a menu opened at 320
+after a 1280 reading the same 312 and three lines as one first opened at 320,
+with six calls of `syncOverlays` by hand settling rather than walking; the menu
+at 190, 170 and 140 tall, fitting at the first and scrolled at the other two
+with `COPY GROUND` reachable once it is; and Chrome's own accessibility tree
+through CDP at both widths, reporting `"horizontal"`, fifteen `menuitemradio`
+items and exactly one checked. What the
+tree answers for an `aria-orientation="undefined"` and for each candidate role
+was read separately (`.claude/probe-75-0-orientation.mjs`,
+`probe-75-0-roles.mjs`), that being the question the orientation decision turned
+on.
 
 ## [1.0.0-alpha.1.74.1] - 2026-12-31
 
@@ -7215,104 +7348,3 @@ reading this project has taken of what a second cloud material costs.
   the comments nearest the level off: name what is meant, and reject the stale
   claim by name. Both were proven by mutation - with the shipped comments put
   back, those two tests fail and the other 1498 pass.
-
-## [1.0.0-alpha.1.33.0] - 2026-11-01
-
-Four things the weather release left behind, three of them found by looking at
-it rather than by running it: a layer keeping a clock of its own, a mirror that
-was never drawn, two test assertions passing on text that was not the code they
-named, and a count of three given for a mode that reaches two.
-
-### Fixed
-
-- **The weather keeps the world's clock rather than one of its own.** Every
-  frame was held to `MAX_STEP`, a twentieth of a second, and nothing else in
-  the simulation holds its own frame - so on a machine drawing fewer than 20
-  frames a second the ground rushed past at full speed while the rain fell at a
-  share of it. Measured here over 20 seconds on the software renderer at 7.5
-  frames a second: the weather spent 7.30 of the world's 20.09 seconds, 36.3%
-  of them, and a strike declared at 0.42s stayed on screen for the best part of
-  a second.
-
-  The ceiling is 0.25s now and means what it was always described as meaning: a
-  guard against a delta that is not a frame at all, a hidden tab or a stall,
-  rather than against a machine that is merely slow. The same measurement after
-  the change reads 20.12 seconds of weather against 20.12 of world, at the same
-  7.5 frames a second.
-
-  The other branch - holding the whole simulation to the weather's ceiling -
-  was declined on purpose. It would agree the two clocks by putting every slow
-  machine into slow motion, which trades a storm at the wrong speed for a world
-  at the wrong speed, and it would reach the flight model, the stage timers and
-  the recorded times on the way. What bounds the new value is `STRIKE_LENGTH`:
-  a step at or past 0.42s could begin a strike and end it inside one frame and
-  flash nothing, so the ceiling sits under it with room, and the suite asserts
-  that relationship rather than the number.
-
-  One test was written against the old ceiling without saying so.
-  `a storm strikes, flashes, and goes quiet again` runs a strike out over a
-  fixed 40 frames of `MAX_STEP`, which was two seconds and is now ten - past
-  `STRIKE_GAP`, so the storm schedules its next strike inside the window and
-  the figure read afterwards belongs to that one rather than to the strike under
-  test. It failed for any gap drawn between 5.26s and 9.75s, about one run in
-  seven, which is the shape of flake that gets re-run rather than read. The
-  window is the strike's own length in frames now, one frame more than it needs,
-  so it holds at whatever the ceiling is.
-
-- **The cloud deck is mirrored by the texture it is drawn from.**
-  `createCloudDeck` gives about half of the 95 clouds a `facing` of `-1` and
-  the deck spent it as `sprite.scale.set(cloud.width * cloud.facing, ...)` - but
-  a sprite's size in Three.js r160 is read in the sprite shader as
-  `length(vec3(modelMatrix[0].xyz))`, and a length has no sign in it. The
-  negative width arrived positive, every cloud drew the same unmirrored shape,
-  and the deck read as one cloud repeated across the sky, which is the outcome
-  the flip was added to prevent.
-
-  The flip is drawn on the canvas now, where it survives: two `SpriteMaterial`s
-  over two textures, the second drawn through `ctx.scale(-1, 1)`, picked by the
-  cloud's own `facing`. Both carry the condition's opacity and the hour's
-  colour, since `setPrecipitation` and `updateClouds` each wrote to the one
-  material there used to be. Confirmed on the running page: the two textures
-  are each other reversed pixel for pixel, and a 95-cloud storm drew 38 clouds
-  from one and 57 from the other.
-
-- **Two weather assertions bound to the statements they are about.** Both were
-  in `the weather is built once and drawn down to the condition in force` and
-  both passed on text that was not the code they named.
-  `/this\.rain\.count\s*=/` matched the `this.rain.count === 0` comparison in
-  `updateRain`, so the assignment in `setPrecipitation` could be deleted with
-  the suite green; `/PRECIPITATION_MOST/` matched the import and the
-  constructor, so `addRain` could size the instanced mesh with a literal 5200 -
-  the one regression the test's own comment names - and pass.
-
-  Each claim is now read inside the method it is about, the way the spans in
-  `test/input-map.test.js` are, and each was proven by mutation before being
-  accepted: renaming the count, sizing the mesh with a literal, and sizing
-  either array with a literal each fail their own assertion and nothing else.
-
-  A third assertion, added in this release for the cloud mirror above, had the
-  same looseness: `/function cloudTexture\(mirrored[^]*?ctx\.scale\(-1, 1\)/`
-  was read over the whole module, so the flip could be lifted out of
-  `cloudTexture` into `streakTexture` - leaving every cloud drawn unmirrored,
-  which is the bug that test exists for - with the suite green. It is bounded
-  to the function and then to the `mirrored` branch inside it, and the lift,
-  the deletion and an unconditional mirror each fail it now.
-
-### Changed
-
-- **The mountain's `bulk` mode is documented as reaching two footprint ranges
-  rather than three.** The behaviour was right and
-  `test/environment-elements.test.js` pinned it, but everywhere the count was
-  given said otherwise: the registry's own comments, `docs/api.md` and the
-  reference page generated from it, `docs/terrain.html`, `CHEATSHEET.md`,
-  `docs/cheatsheet.html`, the headings of the tests that pin the behaviour, and
-  the 1.32.0 note below. A host reading the API doc and sending
-  `{ bulk: true, girthRange: [0.2, 0.9] }` got no girth variation at all, and
-  the doc's own example said both halves of it one line apart.
-
-  The reason the third is untouched travels with the count wherever it is
-  given: under the mode `length` holds the long axis, so a girth - the scalar
-  or the range - has nothing left to decide either way. That is the precedence
-  `length` already has over `girth` outside the mode rather than a rule the
-  mode invents, which is what makes "two" the right number rather than a gap to
-  be filled in later.

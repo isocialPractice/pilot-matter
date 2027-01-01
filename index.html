@@ -2277,14 +2277,28 @@
            reach. The `max-width` is the window less the 4px margin that clamp
            keeps either side, so a phone gets five across and three down and
            every window from about 860px up keeps the single row it has always
-           drawn. `syncFlyout` reads the height back after the wrap, and drops
-           the `aria-orientation="horizontal"` the markup carries while there is
-           more than one line, a wrapped menu being no longer a row. */
+           drawn. `syncFlyout` reads the height back after the wrap, and the
+           `aria-orientation="horizontal"` the markup carries stands at every
+           width, the walk being one linear order at all of them.
+
+           **And onto no more glass than there is, the wrap having turned the
+           problem through ninety degrees.** Three lines are 180 tall, so a
+           window shorter than 184 hangs the last line below the glass where the
+           single row hung its last tiles off the right, and the top clamp
+           cannot answer it - it holds the top on the screen and the overflow is
+           below. The `max-height` is the same window less the same 8px the
+           `max-width` is, so the clamp and the sheet agree on both axes, and
+           `overflow-y: auto` scrolls what is left over. The x axis is not
+           scrolled even though one axis set to `auto` computes the other to
+           `auto` too: the wrap is what keeps the content inside `max-width`, so
+           that bar has nothing to show. */
         #build-flyout {
             display: none;
             position: fixed;
             flex-wrap: wrap;
             max-width: calc(100vw - 8px);
+            max-height: calc(100vh - 8px);
+            overflow-y: auto;
             gap: 8px;
             padding: 8px;
             background: #061d43;

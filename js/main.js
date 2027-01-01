@@ -846,10 +846,19 @@ class FlightSimulator {
         this.syncOverlays();
         this.loaded('instruments');
 
+        // The overlays are placed against the window, so a window that changed
+        // size has to place them again. Until 12.31.2026 this listener moved the
+        // camera and the renderer and nothing else, so a phone turned on its side
+        // with the sculpt menu open kept the `top` written in portrait and stood
+        // six of its fifteen tools below the glass, with nothing the page does by
+        // itself putting it right. `syncOverlays` is what every other
+        // overlay-moving path already calls. After the renderer, since
+        // `syncFlyout` reads a height back out of the laid-out page.
         window.addEventListener('resize', () => {
             this.camera.aspect = window.innerWidth / window.innerHeight;
             this.camera.updateProjectionMatrix();
             this.renderer.setSize(window.innerWidth, window.innerHeight);
+            this.syncOverlays();
         });
 
         this.clock = new THREE.Clock();
@@ -6093,8 +6102,28 @@ class FlightSimulator {
      * window less the margin clamped below, so fifteen tiles stand five across
      * and three down on a phone where they stood in one 852px row with ten of
      * them off the screen. What that leaves here is reading the height back
-     * after the wrap, which the clamp already does, and taking the
-     * `aria-orientation="horizontal"` off a menu that is no longer a row.
+     * after the wrap, which the clamp already does.
+     *
+     * **The orientation the markup states is not the wrap's to move.** Until
+     * 12.31.2026 this took `aria-orientation="horizontal"` off a menu the sheet
+     * had wrapped, a wrapped menu being no longer a row - and a removal states
+     * nothing only where the role has no default. `menu` defaults to
+     * `vertical`, so the tree reported a *column* for a grid drawn five across
+     * and three down, which is the same claim turned through ninety degrees.
+     * There is no third answer to state either: Chrome reports `vertical` for
+     * an explicit `aria-orientation="undefined"` exactly as it does for the
+     * attribute's absence, and the roles whose default is none - `grid`,
+     * `radiogroup`, `group` - would cost the tile's `aria-haspopup="menu"` and
+     * the `#build-popup` beside it their matching semantics. Read with
+     * `.claude/probe-75-0-orientation.mjs` and `probe-75-0-roles.mjs`.
+     *
+     * So the value stands at every width, because **what it describes is the
+     * walk and the walk does not change with the wrap**: all four arrows step
+     * one item in `BUILT_SCULPT_TOOLS` order at 320 as at 1280, per
+     * `flyoutMenuStep`. `horizontal` is true of that walk - `ArrowRight` steps
+     * to the next item, which is the tile to its right everywhere but at the end
+     * of a line - while `vertical` would promise `ArrowDown` reaches the tile
+     * beneath, five items on in a row of five, which is not what the key does.
      */
     syncFlyout(canvas = null) {
         const flyout = this.overlays.flyout;
@@ -6128,19 +6157,21 @@ class FlightSimulator {
         // are. Moved after the display, since nothing hidden can take it.
         if (!was) this.focusFlyoutTile(flyout.querySelector('[aria-checked="true"]') ?? flyout.firstElementChild);
 
-        // A menu the sheet has wrapped onto more than one line is not the row
-        // `aria-orientation="horizontal"` claims it is, so the claim goes while
-        // it is wrapped and comes back when the window is wide enough to draw
-        // the single row again. Read off the items' own tops rather than off the
-        // window's width, which is the sheet's business and not this method's.
-        const lines = flyout.lastElementChild != null
-            && flyout.lastElementChild.offsetTop !== flyout.firstElementChild.offsetTop;
-        if (lines) flyout.removeAttribute('aria-orientation');
-        else flyout.setAttribute('aria-orientation', 'horizontal');
-
         const tile = this.overlays.palette.querySelector(`[data-group="${SCULPT_TOOL}"]`);
         const box = tile?.getBoundingClientRect();
         if (box == null) return;
+        // The `left` standing on the element goes before the width is read, and
+        // that order is the whole of the fix. `#build-flyout` is fixed with a
+        // `left` and no `right`, so it shrink-to-fits to `innerWidth - left`:
+        // measured with the previous, wider layout's `left` still on it, a menu
+        // opened at 320 after a 1280 read 146 wide and wrapped into eight lines
+        // of two where a page first opened at 320 reads 312 and three lines of
+        // five, and `max-width: calc(100vw - 8px)` never bound. Nor did it
+        // settle - six passes walked `left` four pixels a time, each measuring
+        // the width the pass before it caused - because the input was the
+        // output. Cleared, the measurement is the sheet's own answer for this
+        // window, and the line below writes the `left` back.
+        flyout.style.left = '';
         // Read after the wrap, since both change with the number of lines the
         // glass leaves the row.
         const width = flyout.offsetWidth, height = flyout.offsetHeight;

@@ -569,11 +569,23 @@ test('the four falloffs are the region vocabulary\'s own profiles, and each is a
  * circle itself, `sqrt(u * (2 - u))`, whose gradient at `u = 0` is infinite: the
  * first vertex inside the band already carried most of the answer with the
  * vertex beside it carrying none - 0.6 of a region's depth one 80 unit sample
- * into a 400 unit band, and 0.8 into the 200 an `EDGE` row allows at its
- * narrowest. The bound that tells a slope from a wall is a share of the
+ * into a 400 unit band, and 0.8 into the 200 a 400 unit reach is banded to by
+ * `FEATHER_SHARE`. The bound that tells a slope from a wall is a share of the
  * straight ramp at the same point: a dome may stand above the ramp, which is
  * what makes it a dome, but never above twice it. A circle is 3x it at a fifth
  * of the way in and unbounded as the sample narrows.
+ *
+ * **Twice the ramp is why the narrow end is read differently.** No weight
+ * exceeds 1, so a bound of twice the ramp says nothing at all once the first
+ * sample sits half the band in or further - every band of 160 or less at an 80
+ * unit sample. The `EDGE` row reaches far below that: `SCULPT_REGION.edge` is
+ * `scalar(0, 4000, 400)`, so its low is nothing, its press step reaches 100 and
+ * its slider 1. What is down there is not a curve leaving the boundary
+ * vertically but a band narrower than the ground is sampled, where the first
+ * vertex inside the region is already at or past the inner ring: all four
+ * curves read a full weight and a hard edge, which is geometry and alike for
+ * every one of them. That is what the last case below reads, and why the bound
+ * itself stops at a band of 200.
  */
 test('no falloff leaves the boundary vertically: a dome has a slope at its foot', () => {
     const weigh = (falloff, radius, away) => footprintWeight(sculptStroke([[0, 0]], { radius, falloff }), away, 0);
@@ -585,10 +597,16 @@ test('no falloff leaves the boundary vertically: a dome has a slope at its foot'
             assert.ok(at <= 2 * share + 1e-9,
                 `${falloff} at ${share} of the band reads ${at.toFixed(3)}, past twice the ramp's ${share}`);
         }
-        // And at the one sample the narrowest band an `EDGE` row allows ever
-        // gets: a 400 reach bands 200, read 80 in, which is 0.4 of the way.
+        // And at the narrowest band the bound still bites in: a 400 reach bands
+        // 200, read 80 in, which is 0.4 of the way.
         const first = weigh(falloff, 400, 400 - GROUND_STEP);
         assert.ok(first <= 0.8 + 1e-9, `${falloff} carries ${first.toFixed(3)} one sample into a 200 unit band`);
+        // Below that the row reaches bands narrower than the ground is sampled,
+        // and every curve reads the same hard edge there - the first vertex
+        // inside the region is past the inner ring, so the bound has nothing
+        // left to tell one curve from another.
+        assert.equal(weigh(falloff, 140, 140 - GROUND_STEP).toFixed(6), '1.000000',
+            `${falloff} is a hard edge in a 70 unit band, one sample being wider than the band`);
         // The ends are the two the curve is written between, and a bound that
         // let a curve sag below them would be met by any curve at all.
         assert.equal(weigh(falloff, 800, 800).toFixed(6), '0.000000', `${falloff}: nothing at the boundary`);

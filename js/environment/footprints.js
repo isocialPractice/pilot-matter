@@ -651,8 +651,8 @@ function ellipseDistance({ x: cx = 0, z: cz = 0, radiusX = 0, radiusZ = 0, angle
  * `sqrt(u * (2 - u))`, whose gradient at `u = 0` is infinite: the curve left
  * the boundary vertically, so the first vertex inside the band carried about
  * `sqrt(2 * step / band)` of the whole answer with the vertex beside it
- * carrying none. The ground is sampled every 80 units and the narrowest band an
- * `EDGE` row allows is 200, so that first vertex carried 0.8 of a region's
+ * carrying none. The ground is sampled every 80 units and a 400 unit reach is
+ * banded 200 by `FEATHER_SHARE`, so that first vertex carried 0.8 of a region's
  * depth - a wall round every region drawn with it, 36% of one patch's own depth
  * at `EDGE` 400 and 48% at 200, against 6% under `smooth` and 11% under
  * `linear`. Widening the band softened it and never removed it, a feather being

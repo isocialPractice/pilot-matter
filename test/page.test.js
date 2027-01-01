@@ -5944,26 +5944,93 @@ test('a row of tools wider than the glass wraps onto as many lines as it needs',
         'and not scrolled: a horizontal scroller inside a canvas fights the canvas\'s own drag, '
         + 'and nothing on the row would say there is more of it');
 
-    // A wrapped menu is no longer the row the markup claims, so the claim comes
-    // off while it is wrapped - read off the items' own tops rather than off the
-    // window's width, which is the sheet's business.
+    // The height is read after the display, which the shut branch's own `return`
+    // guarantees - nothing hidden has a box to measure - and the top clamp is
+    // what keeps the taller menu on the glass.
     const sync = methodBody(mainSource, 'syncFlyout');
-    assert.match(sync, /const lines = flyout\.lastElementChild != null\s*&& flyout\.lastElementChild\.offsetTop !== flyout\.firstElementChild\.offsetTop;/,
-        'whether it wrapped is read from where its last item sits');
-    assert.match(sync, /if \(lines\) flyout\.removeAttribute\('aria-orientation'\);\s*else flyout\.setAttribute\('aria-orientation', 'horizontal'\);/,
-        'dropped while it is wrapped and back when the single row returns');
-    // Both are read after the display, which the shut branch's own `return`
-    // guarantees - nothing hidden has an `offsetTop` to compare or a box to
-    // measure - and the top clamp is what keeps the taller menu on the glass.
     assert.match(sync, /const width = flyout\.offsetWidth, height = flyout\.offsetHeight;/);
     assert.match(sync, /Math\.max\(Math\.min\(box\.top, window\.innerHeight - height - 4\), 4\)/,
         'so a menu three lines deep is held on the glass by its top the way the row is by its left');
 
+    // The orientation is not one of the things the wrap moves. Until 12.31.2026
+    // `syncFlyout` took `aria-orientation` off a wrapped menu, and a removal
+    // states nothing only where the role has no default: `menu` defaults to
+    // `vertical`, so the tree reported a column for a grid five across and three
+    // down. The walk is one linear order at every width, which `horizontal` is
+    // true of and `vertical` is not, so the markup's value stands and nothing
+    // here writes it.
+    assert.doesNotMatch(sync, /aria-orientation/,
+        'the width the sheet wrapped for says nothing about which keys walk the menu');
+
     // The walk is unchanged: all four arrows step one item in `BUILT_SCULPT_TOOLS`
     // order, which is the honest answer for a menu whose item order has no rows
-    // in it. See `flyoutMenuStep`, read in Node.
-    assert.doesNotMatch(methodBody(mainSource, 'flyoutMenuKey'), /offsetTop|row/i,
-        'and the keyboard walk knows nothing about lines');
+    // in it. Read as the hand-off to the pure step rather than as the absence of
+    // the word "row": case-insensitively that is inside `arrow`, `narrow`,
+    // `throw`, `grow` and `browser`, so the reading here until 12.31.2026 held
+    // only while no word in the method's body happened to carry one, and a
+    // comment naming an arrow key would have turned a green suite red with
+    // nothing about the code changed. Which item a key reaches is
+    // `flyoutMenuStep`'s, in `js/sculpt.js`, where it is read in Node.
+    const key = methodBody(mainSource, 'flyoutMenuKey');
+    assert.match(key, /const to = flyoutMenuStep\(e\.code, at, tiles\.length\);/,
+        'the key is handed to the pure step, which is told how many items there are and nothing else');
+    assert.doesNotMatch(key, /offsetTop|offsetLeft|getBoundingClientRect|clientWidth/,
+        'and reads no geometry of its own, so the lines the sheet drew cannot reach the walk');
+});
+
+/**
+ * The same problem turned through ninety degrees, which the wrap created. Three
+ * lines of five are 180 tall and the top clamp pins the menu at 4, so 184 is the
+ * height below which the last line hangs off the bottom of the glass: at 320 x
+ * 170 `dunes`, `hills`, `plateau`, `coastline` and `copy` stood below it and a
+ * press reached ten of the fifteen, with `overflow-y` visible and nothing to
+ * scroll them into reach. The clamp cannot answer it - it holds the top on the
+ * glass and the overflow is below the foot.
+ */
+test('a menu taller than the glass scrolls rather than hanging its last line below it', () => {
+    const rules = styleRules(indexHtml);
+    const flyout = rules.find(rule => !rule.nested && rule.selectors.includes('#build-flyout'));
+    // The same window less the same margin the `max-width` is held to, so the
+    // sheet and the clamp agree on both axes rather than only on the one.
+    assert.match(flyout.body, /max-height:\s*calc\(100vh - 8px\)/,
+        'held to the glass by its height the way it is by its width');
+    assert.match(flyout.body, /overflow-y:\s*auto/,
+        'and what is over that height is scrolled, there being nowhere else for it to go');
+});
+
+/**
+ * What 1.74.1's wrap did not survive: the width *changing*. Opened fresh at any
+ * width it drew every tile on the glass; a phone turned from 320 x 560 to 560 x
+ * 320 with the menu open put six of the fifteen back off it. Two causes, both a
+ * matter of order, and neither of them in the wrap itself.
+ *
+ * **1. No resize re-read the overlays.** The listener moved the camera and the
+ * renderer, so `syncFlyout` - the method the wrap is answered for in - never ran
+ * when the thing it answers for happened. The menu kept the `top` of 232 written
+ * in portrait and ran 232 to 356 in a 320 tall window; the clamp would have put
+ * it at 192 and fitted the whole menu had it been reached.
+ *
+ * **2. The width measured was the one the last layout caused.** The menu is
+ * fixed with a `left` and no `right`, so it shrink-to-fits to
+ * `innerWidth - left`, and the width was read with the previous layout's `left`
+ * still on the element: 146 wide and eight lines of two at 320 after a 1280,
+ * against 312 and three lines of five on a page first opened at 320. It did not
+ * settle either, each pass measuring the width the pass before it caused.
+ *
+ * Both are read as the order of two lines, since the order is the whole bug.
+ */
+test('a window whose size changed places the overlays again, and measures the menu without its old left', () => {
+    assert.match(mainSource, /window\.addEventListener\('resize', \(\) => \{\s*this\.camera\.aspect = window\.innerWidth \/ window\.innerHeight;\s*this\.camera\.updateProjectionMatrix\(\);\s*this\.renderer\.setSize\(window\.innerWidth, window\.innerHeight\);\s*this\.syncOverlays\(\);\s*\}\);/,
+        'a resize places the overlays again, after the camera and the renderer it already moved');
+
+    const sync = methodBody(mainSource, 'syncFlyout');
+    const cleared  = sync.indexOf('flyout.style.left = \'\';');
+    const measured = sync.indexOf('const width = flyout.offsetWidth');
+    const written  = sync.indexOf('flyout.style.left = `${Math.max(');
+    assert.ok(cleared >= 0, 'the `left` standing from the last layout is cleared');
+    assert.ok(measured > cleared,
+        'before the width is read, so the measurement is the sheet\'s answer for this window and not for the last one');
+    assert.ok(written > measured, 'and the `left` is written back from the width that was read');
 });
 
 test('the group\'s tile shows the tool chosen under it, and a card or a flyout tile chooses one', () => {
