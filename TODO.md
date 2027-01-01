@@ -33,114 +33,27 @@ from, so its context survives being archived.
   - After: Canyon, whose carve it reuses
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the wrapped menu after a width change
-
-#### Resolve Issues
-
-- [ ] **Menu After A Resize 1**: the wrapped menu is laid out for the width
-  before the last one, so a phone turned on its side puts six of the fifteen
-  tools back off the glass
-  - **Issue**: opened fresh at any width the wrap does what it was queued to
-    do - 320 x 560 reads 312 x 180, five across and three down, all fifteen
-    tiles on the glass, and all fifteen chosen by a touch tap. What it does not
-    survive is the width *changing*, for two independent reasons.
-    **(a) No resize re-reads the overlays.** The listener at `js/main.js:849`
-    sets the camera aspect and the renderer's size and nothing else, so
-    `syncOverlays` - and with it the `syncFlyout` the change says answers for
-    the wrap - never runs on a resize. A phone held at 320 x 560 with the menu
-    open and turned to 560 x 320 keeps the `top` of 232 written in portrait:
-    the menu runs 232 to 356 in a 320 tall window and `hydraulic`, `dunes`,
-    `hills`, `plateau`, `coastline` and `copy` stand below the glass, with
-    `overflow-y: visible` and nothing to scroll them into reach. The top clamp
-    would have put it at 192 and fitted the whole menu had it run. Narrowing
-    1280 to 320 with the menu open is worse: `left` stays 178, the
-    `aria-orientation="horizontal"` stays on an eight-line menu, and eleven of
-    the fifteen tiles are off the glass. The pointer moved and a second and a
-    half of idling changed nothing.
-    **(b) The width `syncFlyout` measures is the one the last layout caused.**
-    The menu is `position: fixed` with a `left` and no `right`, so it
-    shrink-to-fits to `window.innerWidth - left`, and `offsetWidth` is read
-    with the previous, wider layout's `left` still on the element - so
-    `max-width: calc(100vw - 8px)` never binds. Opened at 1280, shut, the
-    window narrowed to 320 and opened again, the menu is 146 wide and draws
-    eight lines of two where a page first opened at 320 draws 312 wide and
-    three lines of five. It does not settle: six calls of `syncOverlays` by
-    hand walked `left` 174, 170, 166, 162, 158, 154 - four pixels a pass, still
-    eight lines - because each pass measures the width the pass before caused.
-    Read by `.claude/ui-ux-tester-74-1.mjs`, sections `rotate`, `resize` and
-    `stale`; the shots are `.claude/ui-shots/74-1/rotate-landscape.png` and
-    `stale-320-after-1280.png`.
-  - **Goal**: Resolve to [menu-after-a-resize.prompt.md](.claude/prompts/menu-after-a-resize.prompt.md)
-  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
+### UI/UX Override - the wedge under the wrapped menu
 
 #### Found Issues
 
-- [ ] A wrapped sculpt menu tells the accessibility tree it is a column
-  - **Issue**: dropping `aria-orientation` does not leave the orientation
-    unstated. `role="menu"` defaults to vertical in ARIA, so Chrome's own
-    accessibility tree reports `orientation: "vertical"` for a menu drawn five
-    across and three down - read through CDP's `Accessibility.getFullAXTree` by
-    the `tree` section of `.claude/ui-ux-tester-74-1.mjs`, where 1280 reports
-    `"horizontal"` and 320 reports `"vertical"`. A reader is told Up and Down
-    are the walk while all four arrow keys walk it, which is what the single
-    row's `horizontal` was wrong about in the other direction. Everything else
-    the tree reports is right: fifteen `menuitemradio` items, each named,
-    exactly one checked, under a menu named `Sculpt tools`, at both widths.
-  - **Goal**: decide what a wrapped grid should say, since `aria-orientation`
-    has no value for one - either keep an explicit value that matches the walk
-    the keys really do, or give the menu a role whose default fits a grid
-  - From: UI/UX Override - the wrapped menu after a width change
-- [ ] A sculpt menu taller than the window hangs its last line below the glass
-  - **Issue**: marginal, and recorded for the measurement rather than the
-    reach. At 320 wide the wrapped menu is 180 tall and the top clamp pins it
-    at 4, so 184 is the exact height below which the last line is cut off: 190
-    and 184 hold all fifteen tiles, 170 and 140 leave `dunes`, `hills`,
-    `plateau`, `coastline` and `copy` below the glass, and at 140 a press
-    reaches only ten of the fifteen. The menu's `overflow-y` is `visible`
-    (`scrollHeight` 176 of `clientHeight` 176), so there is nothing to scroll
-    them into reach - the same shape of problem the wrap fixed, turned through
-    ninety degrees. The clamp cannot answer it: it holds the top on the glass
-    and the overflow is below. Read by the `tall` section of
-    `.claude/ui-ux-tester-74-1.mjs`.
-  - **Goal**: give the menu a `max-height` of the window less the margin the
-    clamp keeps, with `overflow-y: auto`, so a menu taller than the glass
-    scrolls rather than running off it
-  - From: UI/UX Override - the wrapped menu after a width change
-- [ ] The `EDGE` row's narrowest band is nothing, not 200
-  - **Issue**: three comments written this turn say the row floors its band at
-    200, and read the falloff bound's one narrow case off that figure -
-    `js/environment/footprints.js:654` ("the narrowest band an `EDGE` row
-    allows is 200"), `test/sculpt.test.js:572` ("the 200 an `EDGE` row allows
-    at its narrowest") and `test/sculpt.test.js:588` ("the narrowest band an
-    `EDGE` row allows ever gets"). `SCULPT_REGION.edge` is
-    `scalar(0, 4000, 400)`, so its low is nothing: `rangeStep` gives it a press
-    step of 100, its slider carries `step = '1'` and its typed field
-    `step = 'any'`, and `sculptRegionEdge('copy', { edge: 1 })` answers 1. A
-    reader is told the test's narrow case is the worst the row reaches while
-    the stepper alone reaches 100 - and a band under one 80 unit sample is a
-    hard edge under all four curves, which is the case the bound does not
-    cover and the figure hides. Read with
-    `.claude/code-review-74-1-edge.mjs`.
-  - **Goal**: say where 200 comes from - a 400 unit reach held to
-    `FEATHER_SHARE` - and either carry the bound down to the bands the row
-    really reaches or say in the comment why it stops where it does
-  - From: UI/UX Override - the wrapped menu after a width change
-- [ ] A new page test's last assertion passes by accident
-  - **Issue**: `test/page.test.js:5965` holds that the keyboard walk knows
-    nothing about lines with
-    `assert.doesNotMatch(methodBody(mainSource, 'flyoutMenuKey'), /offsetTop|row/i)`.
-    Case-insensitively, `row` is a substring of `arrow`, `narrow`, `throw`,
-    `grow` and `browser`, so the assertion holds only because no word inside
-    that method's body happens to contain one - the docblock that does say
-    "all four arrows" sits just outside the slice `methodBody` takes, which
-    begins at the opening brace. A comment added inside `flyoutMenuKey`
-    naming an arrow key or a browser turns a green suite red with nothing
-    about the code changed, and the assertion never read what its message
-    claims: which item a key reaches is `flyoutMenuStep`'s, in `js/sculpt.js`.
-  - **Goal**: assert the walk itself - that `flyoutMenuKey` hands the key to
-    `flyoutMenuStep` and reads no geometry of its own - or drop the assertion,
-    the walk already being held in Node by `test/sculpt.test.js`
-  - From: UI/UX Override - the wrapped menu after a width change
+- [ ] The wedge that opens the sculpt menu is underneath the menu it opens
+  - **Issue**: at 320 x 560 the wrapped menu stands at `4,232` to `316,412` -
+    which is the placement 1.74.2 was queued for and got - and the corner wedge
+    that toggles it stands at `256,272` to `266,282`, inside that rectangle.
+    `document.elementFromPoint` at the wedge's own middle returns the menu's
+    `pinch` tile, so the second tap of the open-then-shut gesture chooses
+    `pinch`: the menu closes and the live sculpt tool has gone from `raise` to
+    `pinch` with nothing said. Nothing else a finger can reach ends the menu
+    without a cost - a tap on bare canvas leaves it open, so does a tap on the
+    dock and a click on the canvas at 1280, folding the palette only hides it
+    (it is open again when the palette is unfolded), and the eight palette
+    tiles still clear of the menu each shut it by taking the live tool away
+    from SCULPT. `Escape` is the only dismissal that costs nothing, and a phone
+    has no `Escape` key. Measured in `.claude/probe-75-0-wedge.mjs`,
+    `probe-75-0-covers.mjs` and `probe-75-0-dismiss.mjs`.
+  - **Goal**: Resolve to [sculpt-menu-dismissal.prompt.md](.claude/prompts/sculpt-menu-dismissal.prompt.md)
+  - From: UI/UX Override - the wedge under the wrapped menu
 
 ## Game UI/UX
 
@@ -960,290 +873,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 548 earlier items in `TODO-archive.md`, newest last.
+> 553 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Half the palette's tiles may be drawn over their figures and nothing
-  says so**: the ordering assertion 1.73.2 added is asked of the fourteen marks
-  drawn here, and the fourteen copied from the artwork - which is the other
-  half of the same palette - are held to the square's geometry and its fill
-  without ever being asked where in the drawing it sits
-  - **Issue**: the release closed the geometry and the fill gap for the copied
-    marks and left the ordering gap open on exactly those marks, so a copied
-    tile moved to the end of its group - `select.svg`'s
-    `<rect id="button" class="cls-2" x=".5" y=".5" width="30.13" .../>` written
-    after `<path id="select-arrow">` instead of before it - paints the white
-    square over the figure and passes the whole suite. That is the same blank
-    tile the two items of 1.73.1 and 1.73.2 were both queued for, reached from
-    the one direction still unguarded, on 14 of the 28 tiles. The reason the
-    release gives for the scope is true as far as it goes but does not reach
-    this far: the eleven copied marks on the older exporter's 31.13 tile open
-    with a `<g id="Panel">` whose border `<path>` is drawn before the rect, so
-    `FIGURE` against the whole source would fail them - but `city.svg`,
-    `plane.svg` and `accept.svg`, the three on 31.1, carry no such group and
-    would pass it today, so the choice was between fourteen marks held by a
-    check that cannot see them and eleven held by none.
-  - **Goal**: ask the ordering of the rect's own group rather than of the whole
-    source, which every tile in the folder answers: all 28 write
-    `<rect id="button">` as the first child of the `<g>` that encloses it - the
-    sculpt marks inside `<g id="sculpt-raise">` and the like, the copied marks
-    inside `<g id="select-built-area">` and the like - while the Panel border
-    that defeats `FIGURE` sits in a sibling group entirely. So have
-    `assertTheTile` assert the rect is the first element after its nearest
-    enclosing `<g ...>` open tag, fold `assertDrawsTheTile`'s `FIGURE` reading
-    into it or drop it as the weaker form of the same question, and let the
-    assertion run for all 28 tiles. Then extend the mutation run with a copied
-    mark's square moved to the end of its group - `select.svg` for the 31.13
-    exporter and `city.svg` for the 31.1 one - so the new reach is shown to
-    have teeth on both. `NOT_A_TILE`'s two carry no rect at all and are
-    unaffected.
-  - **Settled**: the ordering moved onto the rect's own group, which all 28
-    tiles answer. `enclosingGroup` in `test/build-art.test.js` finds the `<g
-    ...>` open tag nearest before the rect and `assertTheTile` asserts two
-    things of it: only whitespace between that tag and the rect, and the rect
-    not followed straight away by `</g>`, so something of the group's is drawn
-    over it. The reading guards itself - a group that opened and closed again
-    leaves its `</g>` above the rect, which is not whitespace - and it runs for
-    the whole folder, so the eleven copied marks the old reading could not be
-    asked of are held now. `assertDrawsTheTile` was **dropped rather than
-    folded**, which is a departure from the goal's "fold it in or drop it" and
-    the half worth recording: it could not be folded as written, because
-    `snow.svg` draws its flake with `<line>` and `<polyline>` and `FIGURE` named
-    neither, so the first figure it found in that drawing was the Panel's
-    border, before the rect, and the fold would have failed a correct mark.
-    *Not the last thing its group draws* took its place and holds two things it
-    did not - a tile whose figure is a line, a tile shipped with no figure at
-    all - and not the one thing it did hold, a figure lifted ahead of the
-    rect's own group. That remainder was queued rather than patched here, and is
-    the item **A figure drawn before the rect's own group paints under the tile
-    and the suite passes it**. Five mutants hold what landed
-    (`.claude/mutate-73-3.mjs`): a copied mark's square drawn last in its group
-    on each exporter, `select.svg` for 31.13 and `city.svg` for 31.1; a group
-    that paints nothing over its tile, which is first and last at once; a
-    viewBox that does not start at the origin, held to its own message; and a
-    tile carrying an inline `stroke-width`, which must still pass.
-  - From: Code Review Override - the half of the palette the tile order is
-    asked of
-- [x] **`assertTheTile` reads a tile's width with a pattern that also reads
-  `stroke-width`**: `/\bwidth="([\d.]+)"/` matches inside a hyphenated
-  attribute name, because `\b` sits between the `-` and the `w`, so the figure
-  the assertion compares against the viewBox is whichever of the two the
-  exporter wrote first
-  - **Issue**: nothing fails today - all 28 tile rects style themselves by
-    class and carry no inline `stroke-width`, and every one writes `width`
-    fifth, after `id`, `class`, `x` and `y`. But a rect exported as
-    `<rect id="button" class="cls-2" stroke-width=".5" x=".5" y=".5"
-    width="30.13" height="30.13" rx="2" ry="2"/>` reads `.5` where it means
-    `30.13` and fails with `${path}'s tile fills its drawing across, leaving no
-    navy gutter`, which names the one thing that is not wrong with it. The
-    attribute order is the artwork's to change and this checkout has already
-    taken marks from two exporters that differ in more than that. The pattern
-    it replaced, `/\bwidth="30\.13"/`, was immune because it matched a literal:
-    the exposure arrived with the capture. `height` has no hyphenated
-    counterpart in SVG and `x`, `rx` and `ry` are reached with no boundary
-    inside `rx`/`ry`, so `width` is the only one of the five.
-  - **Goal**: guard the name in `assertTheTile` - `/(?<![-\w])width="([\d.]+)"/`
-    reads `30.13` off the rect above where `\bwidth` reads `.5` - and add an
-    inline `stroke-width` before the `width` of one tile to the mutation run as
-    a drawing that must still pass, which is the direction a mutant normally
-    does not cover. While that helper is open, give `viewBoxSide` returning
-    null a message of its own: `insetSide(null)` is `Number(null) - 1`, so a
-    drawing whose viewBox is not `0 0 W H` is compared against the string
-    `"-1"` and reported as a navy gutter rather than as a drawing with no
-    viewBox to measure from. `a shipped drawing links nothing outside itself`
-    asserts a viewBox exists but not its shape, so the two readings disagree
-    about what counts.
-  - **Settled**: both halves of the goal, as written. The tile's own width is
-    read by `/(?<![-\w])width="([\d.]+)"/` in `assertTheTile`, which cannot
-    reach inside `stroke-width` because the lookbehind refuses a preceding `-`
-    or word character where `\b` accepted one; `height` has no hyphenated
-    counterpart in SVG and `x` cannot reach inside `rx`, so `width` was the only
-    one of the six attributes the rect is read by that needed guarding. A
-    drawing whose viewBox is not `0 0 W H` now fails on `has no "0 0 W H"
-    viewBox to measure its tile against` rather than on the navy gutter
-    message: `viewBoxSide` returning null is asserted before `insetSide` is
-    asked for a side, so `Number(null) - 1` never reaches the comparison. Two
-    mutants in `.claude/mutate-73-3.mjs` hold them, and the first runs the other
-    way round: a tile styling its stroke inline, `stroke-width=".5"` written
-    before its own `width`, is **correct art the suite must keep passing**,
-    which is what shows the reading was widened rather than loosened; and a
-    viewBox moved to `0.5 0.5 31.13 31.13` is caught, with its own message named
-    in the run rather than only the test. Nothing in the artwork changed - all
-    28 rects still style themselves by class and write `width` fifth - so the
-    release carries no new figure for the tiles.
-  - From: Code Review Override - the half of the palette the tile order is
-    asked of
-- [x] **Paints Nothing List**: **A figure drawn before the rect's own group
-  paints under the tile and the suite passes it**: 1.73.3 asked the ordering
-  of the rect's enclosing
-  group, which let all 28 tiles answer it, and the figure search it replaced is
-  gone - so the one direction that search covered and the group reading does
-  not is now covered by nothing
-  - **Issue**: the group reading asks only what sits between the group's open
-    tag and the rect, and whether the group draws anything after it. A figure
-    lifted out of that group and written *ahead* of it still paints first, so
-    the white square paints over it and the figure is invisible - the same
-    blank tile the three releases before this were queued for, from a third
-    side. Measured rather than reasoned: the first `<path>` of
-    `sculpt-raise.svg` moved out of `<g id="sculpt-raise">` and written before
-    its open tag, with the group's other figures left where they are, **passes
-    the whole suite**, while a copy of the suite carrying 1.73.2's
-    `assertDrawsTheTile` caught the same drawing by name - "draws its tile
-    after the figure, so the white square covers the figure it sits under"
-    (`.claude/code-review-outside-group.log`, the mutant restored byte-for-byte
-    and the restore checked). The release note called the replacement stronger;
-    it is stronger in the two directions it names - a figure that is a `<line>`,
-    a tile with no figure at all - and weaker in this one. That sentence is
-    corrected in the note, but the gap itself is open.
-  - **Goal**: hold what the drawing paints *before* the rect as well as what it
-    paints inside the group, without failing the eleven correct marks the whole
-    reading was moved for. The panel those eleven open with is drawn inside
-    `<g id="Panel">`, which **closes before** the group enclosing the rect ever
-    opens - `snow.svg` is `<g id="Panel">...</g><g id="buttons"><g
-    id="select-build-snow-button"><rect id="button">` - while the lifted figure
-    above sits in no group at all, directly under `<svg>`, and a figure moved
-    into the rect's own ancestry would sit in a group still open at the rect.
-    So assert that every figure element before the rect sits inside a group the
-    drawing has closed by the time the rect's outermost enclosing group opens,
-    which passes all 28 today and fails both of those. Then put the lifted
-    figure in the mutation run down each exporter - `sculpt-raise.svg` for a
-    mark drawn here, `select.svg` for a copied one - so the new reach is shown
-    to have teeth on both, and say in `assertTheTile`'s docstring which of the
-    three directions each assertion covers.
-  - **Settled**: `assertTheTile` in `test/build-art.test.js` now holds the
-    third direction in two assertions, and together they say what the goal
-    asked: everything the drawing paints before the rect sits inside a group it
-    has closed again by the time the rect's outermost group opens.
-    `outermostGroup` walks the opens and the closes before the rect and returns
-    the foot of its ancestry; `paintedOutsideAnyGroup` reports everything above
-    that tag outside any group, and must report nothing; and what lies between
-    that tag and the rect must be group open tags alone, which is what reaches
-    a figure moved into the ancestry but above the group the rect sits in
-    directly. The reading is written as the set of elements that paint
-    **nothing** - `svg`, `defs`, `title`, `desc`, `metadata`, `style`,
-    `script`, with `<defs>` skipped whole - rather than as a list of figure
-    elements, because the list is the half that goes stale: `FIGURE` never
-    named `<line>` or `<polyline>` and `snow.svg` draws its flake with both,
-    which is the whole reason the search it belonged to could not be folded in.
-    A *closed* group's painting before that tag is still allowed, and that is
-    deliberate rather than an oversight: the eleven copied marks on the 31.13
-    exporter open with the dark panel they were cut out of, in a `<g id="Panel">`
-    that closes before `<g id="buttons">` opens, and it belongs behind the tile.
-    All 28 tiles pass unchanged, and the docstring now names which assertion
-    takes which of the three directions. Six mutants hold it
-    (`.claude/mutate-73-4.mjs`, `.claude/mutate-73-4.log`): the lift on
-    `sculpt-raise.svg` and on `snow.svg`, each leaving the group's other figures
-    in place so only the new reading answers and the message proves it; the move
-    into the ancestry on `snow.svg`; the lift on `select.svg`, which the item
-    named and whose tile group holds one figure and nothing else, so the older
-    *last thing its group draws* reading answers it first - the run records
-    which of the two caught which shape rather than only that something did; and
-    two that must still pass, a second closed decorative group before the tile's
-    ancestry and a `<clipPath>` holding a `<path>` inside `<defs>`.
-  - From: Code Review Override - the figure a group reading cannot see
-- [x] **The two items 1.73.3 archived record no settlement**: both were checked
-  off and moved to `## Complete` carrying their `**Issue**` and `**Goal**` and
-  nothing saying what was done about them
-  - **Issue**: `## Complete` is the record of how the simulator got here, and
-    the two items archived on 12.27.2026 - **Half the palette's tiles may be
-    drawn over their figures and nothing says so** and **`assertTheTile` reads
-    a tile's width with a pattern that also reads `stroke-width`** - state only
-    the complaint. A reader looking up how the tile-order gap was closed finds
-    the question and no answer, and cannot tell from the file whether the goal
-    was followed, departed from, or exceeded. The departure is the part that
-    matters: the goal offered "fold `FIGURE` in **or** drop it", the run
-    dropped it, and the reason - `snow.svg` drawing its flake with `<line>` and
-    `<polyline>`, which `FIGURE` never named - is in `CHANGELOG.md` and the
-    run's log and nowhere in the queue's own record. The run's log says "both
-    items checked and archived" and never claims to have written a `Settled`.
-    Measured, not assumed: 52 of the 60 most recently archived items carry a
-    nested `- **Settled**:` line and 8 do not, and those 8 are override
-    findings like these two - **Ribbed Smear 1**, **Dropped Tail**, **Five on
-    one bar** among them. So this is a recurring drift rather than a first, and
-    scoping the fix to today's two is a choice, not a reading of the file.
-    Older history is no guide here: 316 of the 540 items in `TODO-archive.md`
-    carry none, from before the property was the habit.
-  - **Goal**: write a `- **Settled**:` line into each of today's two, nested
-    with the item's other properties and above its `From:` line, saying what
-    the turn did: for the first, the ordering moved onto the rect's own group
-    so all 28 answer it, `assertDrawsTheTile` dropped rather than folded and
-    why, and the mutation run of 5 that holds it; for the second, the
-    `(?<![-\w])` guard, the new viewBox message, and the stroked-tile mutant
-    that has to keep passing. Leave both items checked and their titles and
-    `From:` lines exactly as they are - nothing in the release or the code
-    changes, this is the archive saying what the release already says. The
-    other 8 are the same gap and are not in this item's scope; raise them
-    separately if they are worth reopening at all.
-  - **Settled**: both items now carry a `- **Settled**:` paragraph nested above
-    their `From:` line, in `## Complete`, and nothing else about either changed
-    - the boxes are still checked, the titles, `**Issue**`, `**Goal**` and
-    `From:` lines are word for word as they were, and no code or release note
-    moved for this. The first names the departure the goal left open, that
-    `assertDrawsTheTile` was dropped rather than folded, and why `snow.svg`'s
-    `<line>` and `<polyline>` flake made folding fail a correct mark; it also
-    names what the drop left uncovered and the item in this same override that
-    took it, so a reader following the tile-order question forward reaches the
-    end of it. The second names the `(?<![-\w])` guard and why `width` was the
-    only one of the rect's six attributes that needed it, the viewBox message
-    asserted before `insetSide` is asked for a side, and the stroked tile that
-    is correct art the suite must keep passing. The other 8 archived items with
-    no such line are left alone, as the goal says.
-  - From: Code Review Override - the figure a group reading cannot see
-- [x] **Paints Nothing List 1**: the deny-list that replaced `FIGURE` names
-  seven elements where SVG has about twenty that paint nothing, so a correct
-  re-export is read as paint and fails with the blank-tile message
-  - **Issue**: 1.73.4 argued the new reading cannot go stale because "the set
-    of things that paint nothing is closed by the format" - true of the format,
-    not of `PAINTS_NOTHING` in `test/build-art.test.js:132`, which names `svg`,
-    `defs`, `title`, `desc`, `metadata`, `style` and `script` and leaves out
-    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
-    `linearGradient`, `radialGradient` and their children. All three are
-    measured, not reasoned, each mutant valid SVG that paints nothing where it
-    stands, run against the suite and the file restored byte-for-byte with the
-    restore checked (`.claude/code-review-73-4.mjs`, `git status` shows no SVG
-    modified):
-    - a `<clipPath>` written after `</defs>` on `sculpt-raise.svg` - *paints
-      `<clipPath>` at 295, `<rect>` at 315 outside any group before `<g
-      id="sculpt-raise">` opens, so the white square covers it*
-    - a `<linearGradient>` in the same place - *paints `<linearGradient>` at
-      295, `<stop>` at 321 outside any group ...*
-    - `<title>Snow</title>` inside `<g id="buttons">` on `snow.svg`, above the
-      group the rect sits in - *paints `"<title>Snow</title>"` inside the
-      tile's own groups before the tile, so the white square covers it*
-
-    The second half is the one the release note does not mention at all: the
-    ancestry assertion strips `<g ...>` opens and requires whitespace, so it
-    honours no paints-nothing set whatever - the two halves of one reading
-    disagree about what paints. Both exporters already write `<clipPath>`
-    (`extrude-tools.svg`, `mountain.svg`), inside `<defs>` today, and
-    Illustrator writes `<title>` when object names are included, so the input
-    is a re-export rather than a hypothetical. Nothing in the folder writes one
-    now, which is why all 28 pass and this is a latent false positive rather
-    than a red suite - but a false positive here points the next run at the
-    artwork with a message saying the white square covers a figure it does not.
-    This is the fourth release in a row spent on a hardcoded element list in
-    this helper going stale against what the exporter writes; the list changed
-    sides, not shape.
-  - **Goal**: hold the reading to elements that paint nothing *as a set*, not
-    as seven names, and have both halves honour the same one. The `<defs>`
-    branch in `paintedOutsideAnyGroup` already skips a whole subtree, so the
-    cheapest shape is to generalise it - a `PAINTS_NOTHING_WHOLE` of `defs`,
-    `clipPath`, `mask`, `pattern`, `marker`, `symbol`, `filter`,
-    `linearGradient` and `radialGradient`, skipped to their own close tag,
-    which takes their children with them and needs no entry for `<stop>` - and
-    to read the ancestry through the same walk instead of the `<g>` strip, so
-    a `<title>` or a `<defs>` nested in the ancestry is allowed exactly where
-    it is allowed above it. Weigh that against inverting once more to "what
-    paints", which is what the whole arc moved away from, and say in the
-    release note which was chosen and why rather than repeating that the set is
-    closed by the format. Put the three mutants above in the run as **required
-    to pass**, down both exporters, beside the four from 1.73.4 that must still
-    be caught; the restore discipline of `.claude/mutate-73-4.mjs` is the
-    pattern. Correct `assertTheTile`'s docstring, which still carries the
-    closed-by-the-format premise, and
-    `.claude/skills/interactive-build-mode/SKILL.md`'s trap paragraph, which
-    repeats it. The 1.73.4 changelog entry already carries the limit - this
-    review wrote it in - so leave that entry alone.
-  - From: Code Review Override - the figure a group reading cannot see
 - [x] **Hydraulic erosion**: a region rained on - drops running downhill,
   cutting gullies and laying sediment in the valleys - for a set number of
   drops under a seed, bounded so one stroke finishes in a second or so
@@ -1375,3 +1006,150 @@ how the simulator got here rather than as a list still to be worked.
     `sphere` - in environment files included - reads a little shallower at its
     edge for this, which is the point of it
   - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
+- [x] **Menu After A Resize 1**: the wrapped menu is laid out for the width
+  before the last one, so a phone turned on its side puts six of the fifteen
+  tools back off the glass
+  - **Issue**: opened fresh at any width the wrap does what it was queued to
+    do - 320 x 560 reads 312 x 180, five across and three down, all fifteen
+    tiles on the glass, and all fifteen chosen by a touch tap. What it does not
+    survive is the width *changing*, for two independent reasons.
+    **(a) No resize re-reads the overlays.** The listener at `js/main.js:849`
+    sets the camera aspect and the renderer's size and nothing else, so
+    `syncOverlays` - and with it the `syncFlyout` the change says answers for
+    the wrap - never runs on a resize. A phone held at 320 x 560 with the menu
+    open and turned to 560 x 320 keeps the `top` of 232 written in portrait:
+    the menu runs 232 to 356 in a 320 tall window and `hydraulic`, `dunes`,
+    `hills`, `plateau`, `coastline` and `copy` stand below the glass, with
+    `overflow-y: visible` and nothing to scroll them into reach. The top clamp
+    would have put it at 192 and fitted the whole menu had it run. Narrowing
+    1280 to 320 with the menu open is worse: `left` stays 178, the
+    `aria-orientation="horizontal"` stays on an eight-line menu, and eleven of
+    the fifteen tiles are off the glass. The pointer moved and a second and a
+    half of idling changed nothing.
+    **(b) The width `syncFlyout` measures is the one the last layout caused.**
+    The menu is `position: fixed` with a `left` and no `right`, so it
+    shrink-to-fits to `window.innerWidth - left`, and `offsetWidth` is read
+    with the previous, wider layout's `left` still on the element - so
+    `max-width: calc(100vw - 8px)` never binds. Opened at 1280, shut, the
+    window narrowed to 320 and opened again, the menu is 146 wide and draws
+    eight lines of two where a page first opened at 320 draws 312 wide and
+    three lines of five. It does not settle: six calls of `syncOverlays` by
+    hand walked `left` 174, 170, 166, 162, 158, 154 - four pixels a pass, still
+    eight lines - because each pass measures the width the pass before caused.
+    Read by `.claude/ui-ux-tester-74-1.mjs`, sections `rotate`, `resize` and
+    `stale`; the shots are `.claude/ui-shots/74-1/rotate-landscape.png` and
+    `stale-320-after-1280.png`.
+  - **Goal**: Resolve to [menu-after-a-resize.prompt.md](.claude/prompts/menu-after-a-resize.prompt.md)
+  - **Settled**: both causes, each a matter of order. The resize listener now
+    calls `syncOverlays` after the camera and the renderer, which is what every
+    other overlay-moving path does; and `syncFlyout` clears the inline `left`
+    before it reads `offsetWidth`, so the width measured is the sheet's answer
+    for this window rather than the one the last layout caused. Turned from
+    320 x 560 to 560 x 320 the menu now reads 552 x 124 at a top of 192, two
+    lines, every tile on the glass and every one answering a press; opened at
+    320 after a 1280 it reads the same 312 and three lines as a page first
+    opened at 320, and six calls of `syncOverlays` by hand read a `left` of 4
+    every time where they walked 174 to 154 before.
+  - From: UI/UX Override - the menu on a phone and the sphere falloff's edge
+- [x] A wrapped sculpt menu tells the accessibility tree it is a column
+  - **Issue**: dropping `aria-orientation` does not leave the orientation
+    unstated. `role="menu"` defaults to vertical in ARIA, so Chrome's own
+    accessibility tree reports `orientation: "vertical"` for a menu drawn five
+    across and three down - read through CDP's `Accessibility.getFullAXTree` by
+    the `tree` section of `.claude/ui-ux-tester-74-1.mjs`, where 1280 reports
+    `"horizontal"` and 320 reports `"vertical"`. A reader is told Up and Down
+    are the walk while all four arrow keys walk it, which is what the single
+    row's `horizontal` was wrong about in the other direction. Everything else
+    the tree reports is right: fifteen `menuitemradio` items, each named,
+    exactly one checked, under a menu named `Sculpt tools`, at both widths.
+  - **Goal**: decide what a wrapped grid should say, since `aria-orientation`
+    has no value for one - either keep an explicit value that matches the walk
+    the keys really do, or give the menu a role whose default fits a grid
+  - **Settled**: the explicit value, kept at every width, and `syncFlyout` now
+    writes none. Stating nothing is not available on a `menu`: Chrome reports
+    `vertical` for an explicit `aria-orientation="undefined"` exactly as it
+    does for the attribute's absence, and the roles whose default is none -
+    `grid`, `radiogroup`, `group` - would cost the tile's
+    `aria-haspopup="menu"` and the `#build-popup` beside it their matching
+    semantics (read with `.claude/probe-75-0-orientation.mjs` and
+    `probe-75-0-roles.mjs`). What the value describes is the walk, and the walk
+    does not change with the wrap - all four arrows step one item in
+    `BUILT_SCULPT_TOOLS` order at 320 as at 1280 - so `horizontal` is true of
+    it where `vertical` would promise `ArrowDown` reaches the tile beneath,
+    five items on in a row of five.
+  - From: UI/UX Override - the wrapped menu after a width change
+- [x] A sculpt menu taller than the window hangs its last line below the glass
+  - **Issue**: marginal, and recorded for the measurement rather than the
+    reach. At 320 wide the wrapped menu is 180 tall and the top clamp pins it
+    at 4, so 184 is the exact height below which the last line is cut off: 190
+    and 184 hold all fifteen tiles, 170 and 140 leave `dunes`, `hills`,
+    `plateau`, `coastline` and `copy` below the glass, and at 140 a press
+    reaches only ten of the fifteen. The menu's `overflow-y` is `visible`
+    (`scrollHeight` 176 of `clientHeight` 176), so there is nothing to scroll
+    them into reach - the same shape of problem the wrap fixed, turned through
+    ninety degrees. The clamp cannot answer it: it holds the top on the glass
+    and the overflow is below. Read by the `tall` section of
+    `.claude/ui-ux-tester-74-1.mjs`.
+  - **Goal**: give the menu a `max-height` of the window less the margin the
+    clamp keeps, with `overflow-y: auto`, so a menu taller than the glass
+    scrolls rather than running off it
+  - **Settled**: as the goal asks - `max-height: calc(100vh - 8px)` beside the
+    `max-width` it mirrors, with `overflow-y: auto`. At 190 the menu still
+    fits and nothing scrolls; at 170 and 140 it stands 162 and 132 tall inside
+    the glass and `COPY GROUND` is reachable once it is scrolled. The x axis
+    is not scrolled even though one axis set to `auto` computes the other to
+    `auto` as well: the wrap keeps the content inside `max-width`, so that bar
+    has nothing to show.
+  - From: UI/UX Override - the wrapped menu after a width change
+- [x] The `EDGE` row's narrowest band is nothing, not 200
+  - **Issue**: three comments written this turn say the row floors its band at
+    200, and read the falloff bound's one narrow case off that figure -
+    `js/environment/footprints.js:654` ("the narrowest band an `EDGE` row
+    allows is 200"), `test/sculpt.test.js:572` ("the 200 an `EDGE` row allows
+    at its narrowest") and `test/sculpt.test.js:588` ("the narrowest band an
+    `EDGE` row allows ever gets"). `SCULPT_REGION.edge` is
+    `scalar(0, 4000, 400)`, so its low is nothing: `rangeStep` gives it a press
+    step of 100, its slider carries `step = '1'` and its typed field
+    `step = 'any'`, and `sculptRegionEdge('copy', { edge: 1 })` answers 1. A
+    reader is told the test's narrow case is the worst the row reaches while
+    the stepper alone reaches 100 - and a band under one 80 unit sample is a
+    hard edge under all four curves, which is the case the bound does not
+    cover and the figure hides. Read with
+    `.claude/code-review-74-1-edge.mjs`.
+  - **Goal**: say where 200 comes from - a 400 unit reach held to
+    `FEATHER_SHARE` - and either carry the bound down to the bands the row
+    really reaches or say in the comment why it stops where it does
+  - **Settled**: both halves. All three comments now say the 200 is a 400 unit
+    reach held to `FEATHER_SHARE` rather than a floor the row imposes, and the
+    test's own docblock says why the bound stops there: twice the straight
+    ramp is no bound at all once the first sample sits half the band in or
+    further, which is every band of 160 or less at an 80 unit sample. What is
+    below that is named rather than hidden, in a case of its own - a 70 unit
+    band, narrower than the sampling, reads a full weight under all four
+    curves, which is a hard edge by geometry and not a curve leaving the
+    boundary vertically.
+  - From: UI/UX Override - the wrapped menu after a width change
+- [x] A new page test's last assertion passes by accident
+  - **Issue**: `test/page.test.js:5965` holds that the keyboard walk knows
+    nothing about lines with
+    `assert.doesNotMatch(methodBody(mainSource, 'flyoutMenuKey'), /offsetTop|row/i)`.
+    Case-insensitively, `row` is a substring of `arrow`, `narrow`, `throw`,
+    `grow` and `browser`, so the assertion holds only because no word inside
+    that method's body happens to contain one - the docblock that does say
+    "all four arrows" sits just outside the slice `methodBody` takes, which
+    begins at the opening brace. A comment added inside `flyoutMenuKey`
+    naming an arrow key or a browser turns a green suite red with nothing
+    about the code changed, and the assertion never read what its message
+    claims: which item a key reaches is `flyoutMenuStep`'s, in `js/sculpt.js`.
+  - **Goal**: assert the walk itself - that `flyoutMenuKey` hands the key to
+    `flyoutMenuStep` and reads no geometry of its own - or drop the assertion,
+    the walk already being held in Node by `test/sculpt.test.js`
+  - **Settled**: the walk itself, as the goal's first branch asks. The
+    assertion is now the hand-off - `flyoutMenuKey` passing the key, the index
+    and the count to `flyoutMenuStep` - with a reading of the geometry a walk
+    may not have, named as `offsetTop`, `offsetLeft`, `getBoundingClientRect`
+    and `clientWidth` rather than as a word that hides inside ordinary ones. A
+    comment naming an arrow, a browser, a narrowing and a row, written inside
+    that method, now leaves the suite green, which is the accident the old
+    reading carried (`.claude/probe-75-0-accident.log`).
+  - From: UI/UX Override - the wrapped menu after a width change
