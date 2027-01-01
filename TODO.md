@@ -54,6 +54,26 @@ from, so its context survives being archived.
     `probe-75-0-covers.mjs` and `probe-75-0-dismiss.mjs`.
   - **Goal**: Resolve to [sculpt-menu-dismissal.prompt.md](.claude/prompts/sculpt-menu-dismissal.prompt.md)
   - From: UI/UX Override - the wedge under the wrapped menu
+- [ ] The orientation constant still says the value follows the layout
+  - **Issue**: 1.74.2 decided the opposite, and recorded it in two of the three
+    places that carry the reasoning. `js/main.js:6107` now says the value
+    describes the walk and "the walk does not change with the wrap", and the
+    release note says the same. The third place is the docblock on the constant
+    itself: `js/sculpt.js:154` reads "The flyout is drawn as a row, so the
+    arrows across it are the ones a reader will reach for first and
+    `aria-orientation` says so", and `test/sculpt.test.js:2667` repeats the
+    premise as its assertion message, "the flyout is drawn as a row, and says
+    so". The flyout is not drawn as a row at 320 - it is five across and three
+    down, which is what `.claude/chromium-75-0.log` reads and what 1.74.1 and
+    1.74.2 were both spent on. A reader who takes the justification from the
+    constant's own docblock, sees a wrapped grid and follows the inference
+    removes or flips the value, which is mutant 4 of `.claude/mutate-75-0.log`
+    and the defect this release fixed.
+  - **Goal**: carry the decision to the constant: say in `js/sculpt.js` that
+    `horizontal` describes the walk rather than the layout, dating the
+    superseded reading the way `syncFlyout` dates its own, and reword the
+    assertion message in `test/sculpt.test.js` to match
+  - From: UI/UX Override - the wedge under the wrapped menu
 
 ## Game UI/UX
 
