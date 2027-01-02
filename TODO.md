@@ -33,47 +33,33 @@ from, so its context survives being archived.
   - After: Canyon, whose carve it reuses
   - From: Interactive Build Mode `->` Sculpt Environment
 
-### UI/UX Override - the wedge under the wrapped menu
+### Code Review Override - the features page on the palette column's press
 
 #### Found Issues
 
-- [ ] The wedge that opens the sculpt menu is underneath the menu it opens
-  - **Issue**: at 320 x 560 the wrapped menu stands at `4,232` to `316,412` -
-    which is the placement 1.74.2 was queued for and got - and the corner wedge
-    that toggles it stands at `256,272` to `266,282`, inside that rectangle.
-    `document.elementFromPoint` at the wedge's own middle returns the menu's
-    `pinch` tile, so the second tap of the open-then-shut gesture chooses
-    `pinch`: the menu closes and the live sculpt tool has gone from `raise` to
-    `pinch` with nothing said. Nothing else a finger can reach ends the menu
-    without a cost - a tap on bare canvas leaves it open, so does a tap on the
-    dock and a click on the canvas at 1280, folding the palette only hides it
-    (it is open again when the palette is unfolded), and the eight palette
-    tiles still clear of the menu each shut it by taking the live tool away
-    from SCULPT. `Escape` is the only dismissal that costs nothing, and a phone
-    has no `Escape` key. Measured in `.claude/probe-75-0-wedge.mjs`,
-    `probe-75-0-covers.mjs` and `probe-75-0-dismiss.mjs`.
-  - **Goal**: Resolve to [sculpt-menu-dismissal.prompt.md](.claude/prompts/sculpt-menu-dismissal.prompt.md)
-  - From: UI/UX Override - the wedge under the wrapped menu
-- [ ] The orientation constant still says the value follows the layout
-  - **Issue**: 1.74.2 decided the opposite, and recorded it in two of the three
-    places that carry the reasoning. `js/main.js:6107` now says the value
-    describes the walk and "the walk does not change with the wrap", and the
-    release note says the same. The third place is the docblock on the constant
-    itself: `js/sculpt.js:154` reads "The flyout is drawn as a row, so the
-    arrows across it are the ones a reader will reach for first and
-    `aria-orientation` says so", and `test/sculpt.test.js:2667` repeats the
-    premise as its assertion message, "the flyout is drawn as a row, and says
-    so". The flyout is not drawn as a row at 320 - it is five across and three
-    down, which is what `.claude/chromium-75-0.log` reads and what 1.74.1 and
-    1.74.2 were both spent on. A reader who takes the justification from the
-    constant's own docblock, sees a wrapped grid and follows the inference
-    removes or flips the value, which is mutant 4 of `.claude/mutate-75-0.log`
-    and the defect this release fixed.
-  - **Goal**: carry the decision to the constant: say in `js/sculpt.js` that
-    `horizontal` describes the walk rather than the layout, dating the
-    superseded reading the way `syncFlyout` dates its own, and reword the
-    assertion message in `test/sculpt.test.js` to match
-  - From: UI/UX Override - the wedge under the wrapped menu
+- [ ] The features page says a press on the palette column costs the live tool
+  nothing
+  - **Issue**: the sentence added to `docs/features.html:125` reads "the ground,
+    the dock and the rest of the palette column all end the menu, a press on the
+    canvas being swallowed ... and the live tool is left exactly where it was".
+    Only the canvas press is swallowed, in `onCanvasPress`; the `document`
+    listener shuts the menu and lets the control under the press answer for
+    itself. So every palette tool tile clear of the menu - eight of the sixteen
+    at 320 x 560, all of them at 1280 - ends the menu **and** makes its own tool
+    live, through `onPaletteClick` at `js/main.js:5907`, which is exactly the
+    cost 1.74.3's own release note names as the old problem: "each of the eight
+    palette tiles still clear of the menu shut it by taking the live tool away
+    from the group, so the way out cost the group a pilot was working in". The
+    same turn's UI/UX reading records the rule the page contradicts - the
+    control list opened and the gear opened the builder's settings beside
+    shutting the menu, "only the canvas press is swallowed". A reader taking the
+    page at its word believes a tap on SELECT dismisses the sculpt menu with
+    `sculpt` still live, which is the very thing the release did not change.
+  - **Goal**: on that bullet, list only what is actually free - the ground, the
+    dock, the control list, the gear and the fold chevron - and either drop the
+    palette's tool tiles from it or name the cost they still carry, so the page
+    and the release note say the same thing about the same press
+  - From: Code Review Override - the features page on the palette column's press
 
 ## Game UI/UX
 
@@ -893,48 +879,8 @@ items in this section applies a patch version update.
 Everything already done, in the order it was finished, kept as the record of
 how the simulator got here rather than as a list still to be worked.
 
-> 553 earlier items in `TODO-archive.md`, newest last.
+> 555 earlier items in `TODO-archive.md`, newest last.
 
-- [x] **Hydraulic erosion**: a region rained on - drops running downhill,
-  cutting gullies and laying sediment in the valleys - for a set number of
-  drops under a seed, bounded so one stroke finishes in a second or so
-  - The costliest tool: work it once per stroke over the stroke's region and
-    keep the answer, rather than raining again for every tile.
-  - **Settled**: five rows of its own - `DROPS`, `RUN`, `DEPTH`, `SEDIMENT`
-    and `SEED` - over the region's four. The rain is walked **once** for the
-    whole region, every drop running from vertex to steepest downhill
-    neighbour over the ground *as it stood*, with every cut and every grain
-    laid gathered into one answer before a vertex is moved; `DROPS` and `RUN`
-    between them bound the work at 200,000 readings of a field at the top of
-    both rows. `DEPTH` is the answer's scale rather than a figure inside it -
-    the run is worked in slopes and then scaled so the deepest cut **the
-    region keeps** is exactly the figure asked for, the weight included, which
-    is what keeps a steep piece of ground outside the region from setting the
-    scale for everything in it. `SEDIMENT` at nothing carries every grain out
-    of the region and raises nothing; at the whole of it every grain settles.
-    `sculptRaindrops` is the pure half, as `sculptHills` is: where the rain
-    fell is the seed's, where a drop ran is the ground's.
-  - After: Thermal erosion
-  - From: Interactive Build Mode `->` Sculpt Environment
-- [x] **Copy, paste and mirror ground**: a region's ground copied and pasted
-  elsewhere, turned, or mirrored across a line, as engines' region tools do
-  - After: Duplicate, copy and paste, under Editor Workflow, whose keys it
-    shares
-  - **Settled**: built as `COPY GROUND`, the drag drawing **where the ground is
-    pasted** and the rows saying where it came from - `AWAY` and `HEADING` for
-    the source, `TURN`, `MIRROR` and `MATCH` for how it is laid. That way
-    round because the band at a region's edge is what every region tool blends
-    across, and the edge that wants blending is the patch's: a paste eases from
-    the ground as it stands to the copied ground across `EDGE`, so nothing
-    arrives with a step at its boundary. The ground is read from a copy of the
-    field, so a source overlapping the patch reads what stood there rather than
-    what the pass has already laid, and the colour travels with the height.
-    `MATCH`, on by default, brings the patch to the level of the ground under
-    it through `regionLevel`, the one reading in the group for the height a
-    region is measured from. The editor's own duplicate, copy and paste keys
-    are untouched: they act on placements, and this is a tool drawn by its own
-    gesture.
-  - From: Interactive Build Mode `->` Sculpt Environment
 - [x] **The flyout is the menu its tile says it is**: `#build-flyout` is a
   `role="group"` of toggle buttons, while the tile that opens it carries
   `aria-haspopup="menu"` from 12.15.2026 - so a reader told a menu opens finds
@@ -1173,3 +1119,60 @@ how the simulator got here rather than as a list still to be worked.
     that method, now leaves the suite green, which is the accident the old
     reading carried (`.claude/probe-75-0-accident.log`).
   - From: UI/UX Override - the wrapped menu after a width change
+- [x] The wedge that opens the sculpt menu is underneath the menu it opens
+  - **Issue**: at 320 x 560 the wrapped menu stands at `4,232` to `316,412` -
+    which is the placement 1.74.2 was queued for and got - and the corner wedge
+    that toggles it stands at `256,272` to `266,282`, inside that rectangle.
+    `document.elementFromPoint` at the wedge's own middle returns the menu's
+    `pinch` tile, so the second tap of the open-then-shut gesture chooses
+    `pinch`: the menu closes and the live sculpt tool has gone from `raise` to
+    `pinch` with nothing said. Nothing else a finger can reach ends the menu
+    without a cost - a tap on bare canvas leaves it open, so does a tap on the
+    dock and a click on the canvas at 1280, folding the palette only hides it
+    (it is open again when the palette is unfolded), and the eight palette
+    tiles still clear of the menu each shut it by taking the live tool away
+    from SCULPT. `Escape` is the only dismissal that costs nothing, and a phone
+    has no `Escape` key. Measured in `.claude/probe-75-0-wedge.mjs`,
+    `probe-75-0-covers.mjs` and `probe-75-0-dismiss.mjs`.
+  - **Goal**: Resolve to [sculpt-menu-dismissal.prompt.md](.claude/prompts/sculpt-menu-dismissal.prompt.md)
+  - **Settled**: both of the plan's decisions taken as recommended, and one
+    thing neither of them answered. A press anywhere off the menu shuts it, by
+    the `#build-popup` convention - a `document` `pointerdown` listener for
+    everything off the canvas and the existing `onCanvasPress` branch for the
+    canvas, both menus asked there with `|` so either may be the one open, and
+    the press swallowed so no stroke is laid by the tap that dismissed it. The
+    wedge is excepted from the listener, being the toggle. The placement is
+    left where 1.74.2 put it, and the wedge is not lifted over the menu: with
+    `#build-palette` itself positioned with a `z-index` it is a stacking
+    context, so the wedge could only rise with the whole column, covering the
+    menu. What neither decision reached is the press that lands on the wedge
+    *through* the menu, which is the defect's own gesture - so a flyout tile's
+    click asks whether the wedge is in the stack under the point and hands such
+    a press to the toggle rather than choosing the tile drawn over it.
+  - From: UI/UX Override - the wedge under the wrapped menu
+- [x] The orientation constant still says the value follows the layout
+  - **Issue**: 1.74.2 decided the opposite, and recorded it in two of the three
+    places that carry the reasoning. `js/main.js:6107` now says the value
+    describes the walk and "the walk does not change with the wrap", and the
+    release note says the same. The third place is the docblock on the constant
+    itself: `js/sculpt.js:154` reads "The flyout is drawn as a row, so the
+    arrows across it are the ones a reader will reach for first and
+    `aria-orientation` says so", and `test/sculpt.test.js:2667` repeats the
+    premise as its assertion message, "the flyout is drawn as a row, and says
+    so". The flyout is not drawn as a row at 320 - it is five across and three
+    down, which is what `.claude/chromium-75-0.log` reads and what 1.74.1 and
+    1.74.2 were both spent on. A reader who takes the justification from the
+    constant's own docblock, sees a wrapped grid and follows the inference
+    removes or flips the value, which is mutant 4 of `.claude/mutate-75-0.log`
+    and the defect this release fixed.
+  - **Goal**: carry the decision to the constant: say in `js/sculpt.js` that
+    `horizontal` describes the walk rather than the layout, dating the
+    superseded reading the way `syncFlyout` dates its own, and reword the
+    assertion message in `test/sculpt.test.js` to match
+  - **Settled**: the docblock on `FLYOUT_MENU_ORIENTATION` now opens with what
+    the value describes - the walk, not the layout - dates the old reasoning to
+    01.02.2027, says why a removal and a `vertical` are the same mistake, and
+    points at `syncFlyout` for the widths and roles that were weighed. The
+    assertion in `test/sculpt.test.js` says the same, and a mutant turning the
+    value to `vertical` is caught by it.
+  - From: UI/UX Override - the wedge under the wrapped menu
