@@ -6121,7 +6121,7 @@ test('the flyout is the menu its tile says it is: radio items, one tab stop, and
 
     // The pointer gives the focus up before the flyout shuts, so the return
     // below leaves no ring on the palette's tile for a mouse.
-    assert.match(draw, /if \(event\.detail > 0\) tile\.blur\(\);\s*this\.onFlyoutClick\(tool\.id\);/,
+    assert.match(draw, /if \(event\.detail > 0\) tile\.blur\(\);(?:\s*\/\/[^\n]*)*\s*if \(this\.flyoutPressOnWedge\(event\)\)/,
         'blurred before the choice, so the shutting finds nothing of the menu\'s focused');
 
     const sync = methodBody(mainSource, 'syncFlyout');
@@ -6376,7 +6376,7 @@ test('a press while a stroke or a lasso drag is in hand starts nothing', () => {
 
 test('the popup is shut by a press anywhere off it, the canvas\'s press going no further, and by Escape first', () => {
     const press = methodBody(mainSource, 'onCanvasPress');
-    assert.match(press, /if \(closeDeselectPopup\(this\.builder\)\) \{\s*e\.preventDefault\(\);\s*this\.syncOverlays\(\);\s*return;\s*\}/);
+    assert.match(press, /if \(closeDeselectPopup\(this\.builder\) \| closeSculptFlyout\(this\.builder\)\) \{\s*e\.preventDefault\(\);\s*this\.syncOverlays\(\);\s*return;\s*\}/);
     assert.ok(press.indexOf('closeDeselectPopup') < press.indexOf('gumballHit'), 'before a handle or the ground is pressed');
     const wired = methodBody(mainSource, 'setupBuilderPointer');
     assert.match(wired, /this\.overlays\.popup\.addEventListener\('click', \(e\) => this\.onPopupPress\(e\)\);/);
@@ -6384,6 +6384,53 @@ test('the popup is shut by a press anywhere off it, the canvas\'s press going no
     const key = methodBody(mainSource, 'onBuilderKey');
     assert.match(key, /if \(isCanvasLeaveKey\(e\.code\) && \(closeDeselectPopup\(this\.builder\) \| closeSculptFlyout\(this\.builder\)\)\) \{\s*this\.syncOverlays\(\);\s*return;\s*\}/);
     assert.ok(key.indexOf('closeDeselectPopup') < key.indexOf('dropEyeDropper'), 'the innermost thing first');
+});
+
+/**
+ * The group's flyout is the other menu left standing open over the canvas, and
+ * until 01.02.2027 `Escape` was the only way out of it that cost nothing. At
+ * 320 x 560 a tap on bare canvas left it open and so did the dock's head; the
+ * fold chevron only hid it, and it stood open again when the palette was
+ * unfolded; the eight palette tiles still clear of the menu each shut it by
+ * taking the live tool away from the group; and a phone has no `Escape` key.
+ * It now takes the popup's rule, on the canvas and off it.
+ */
+test('the sculpt menu is shut by a press anywhere off it, its own toggle excepted', () => {
+    const wired = methodBody(mainSource, 'setupBuilderPointer');
+    assert.match(wired, /document\.addEventListener\('pointerdown', \(e\) => \{\s*if \(e\.target === surface \|\| this\.overlays\.flyout\.contains\(e\.target\)\) return;\s*if \(e\.target\?\.closest\?\.\('\[data-flyout\]'\)\) return;\s*if \(closeSculptFlyout\(this\.builder\)\) this\.syncOverlays\(\);\s*\}, true\);/,
+        'a press off the canvas shuts it - the palette, the dock, the control list - with the menu itself and '
+        + 'its wedge excepted: the toggle\'s own press would be shut here and opened again by the click behind it');
+
+    const press = methodBody(mainSource, 'onCanvasPress');
+    assert.match(press, /closeDeselectPopup\(this\.builder\) \| closeSculptFlyout\(this\.builder\)/,
+        'and a press on the canvas shuts it there, where it is swallowed - the tap that dismissed the menu '
+        + 'is not also a stroke on the ground under it');
+});
+
+/**
+ * The wrap can put the wedge that opens the menu underneath the menu it opened:
+ * at 320 x 560 the menu stands at `4,232` to `316,412` and the wedge at
+ * `256,272` to `266,282`. The open-then-shut gesture was therefore choosing
+ * whatever tile covered the wedge - `pinch` - so the menu closed and the live
+ * tool had gone from `raise` to `pinch` with nothing said. The placement is
+ * 1.74.2's and stands; the press is given back to the wedge instead.
+ */
+test('a press on the wedge the menu covers is the wedge\'s, not the tile\'s drawn over it', () => {
+    const draw = methodBody(mainSource, 'drawFlyout');
+    assert.match(draw, /if \(this\.flyoutPressOnWedge\(event\)\) this\.onPaletteFlyout\(SCULPT_TOOL\);\s*else this\.onFlyoutClick\(tool\.id\);/,
+        'the wedge toggles the menu shut, and the tile under the pointer chooses nothing');
+
+    const on = methodBody(mainSource, 'flyoutPressOnWedge');
+    assert.match(on, /if \(!\(e\.detail > 0\)\) return false;/,
+        'a tile reached by the keyboard carries no point, so only a pointer\'s press is read this way');
+    assert.match(on, /document\.elementsFromPoint\(e\.clientX, e\.clientY\)\s*\.some\(\(el\) => el\.closest\?\.\('\[data-flyout\]'\) != null\);/,
+        'read from the stack under the point: a wedge the palette folded away or scrolled out of reach is not '
+        + 'in it, so it answers for no press it is nowhere near');
+
+    // Why it is not answered by lifting the wedge over the menu instead.
+    assert.match(indexHtml, /#build-palette \{[^}]*position: fixed;[^}]*z-index: 120;/,
+        'the column is positioned with a z-index of its own, so nothing inside it can rise above the menu');
+    assert.match(indexHtml, /#build-flyout \{[^}]*z-index: 300;/);
 });
 
 test('the popup\'s DESELECT is the panel\'s, and it is drawn at the click, kept on the screen', () => {

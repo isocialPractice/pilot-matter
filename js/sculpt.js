@@ -151,12 +151,25 @@ export function levelPickAction(armed = false) {
  * time is in the tab order - a roving stop, so `Tab` leaves the menu rather
  * than walking it a tile at a time.
  *
- * The flyout is drawn as a row, so the arrows across it are the ones a reader
- * will reach for first and `aria-orientation` says so. Both axes are answered
- * all the same: a menu that ignored `ArrowDown` because it happened to be laid
- * out sideways would be a menu that works only for whoever read the
- * orientation, and the four keys have one meaning between them here - the item
- * before, or the item after.
+ * **What the value describes is the walk, not the layout.** Until 01.02.2027
+ * it was justified here as the flyout being drawn as a row, which stopped
+ * being true of the drawing on 12.31.2026: at 320 the sheet wraps the fifteen
+ * tiles to five across and three down, so a reader who takes the reasoning
+ * from this docblock, sees a wrapped grid and follows the inference takes the
+ * value off or turns it to `vertical`. Both are the same mistake - `menu`
+ * defaults to `vertical`, so a removal states the second of them - and
+ * `syncFlyout` in `js/main.js` carries the widths that were read and the roles
+ * that were weighed before the value was left where it is.
+ *
+ * `horizontal` is true of the walk at every width: all four arrows step one
+ * item in `BUILT_SCULPT_TOOLS` order, so `ArrowRight` reaches the item after -
+ * the tile to its right everywhere but at the end of a line - while `vertical`
+ * would promise `ArrowDown` reaches the tile beneath, five items on in a row
+ * of five, which is not what the key does. Both axes are answered all the
+ * same: a menu that ignored `ArrowDown` because it happened to be laid out
+ * sideways would be a menu that works only for whoever read the orientation,
+ * and the four keys have one meaning between them here - the item before, or
+ * the item after.
  */
 export const FLYOUT_MENU_ORIENTATION = 'horizontal';
 

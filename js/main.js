@@ -3624,6 +3624,24 @@ class FlightSimulator {
             if (e.target === surface || this.overlays.popup.contains(e.target)) return;
             if (closeDeselectPopup(this.builder)) this.syncOverlays();
         }, true);
+
+        // The group's flyout is the other menu left standing open over the
+        // canvas, so it takes the same rule: a press anywhere off it shuts it,
+        // and a press on the canvas shuts it in `onCanvasPress` beside the
+        // popup's. The wedge is excepted because it is the toggle - a press
+        // there would be shut by this listener and opened again by the click
+        // behind it, which is the one press a person reads as doing nothing.
+        //
+        // Until 01.02.2027 `Escape` was the only dismissal that cost nothing:
+        // every control a finger could still reach with the menu open either
+        // left it open (bare canvas, the dock) or took the live tool away from
+        // the group (the eight palette tiles still clear of it), and a phone
+        // has no `Escape` key.
+        document.addEventListener('pointerdown', (e) => {
+            if (e.target === surface || this.overlays.flyout.contains(e.target)) return;
+            if (e.target?.closest?.('[data-flyout]')) return;
+            if (closeSculptFlyout(this.builder)) this.syncOverlays();
+        }, true);
     }
 
     /**
@@ -3646,9 +3664,12 @@ class FlightSimulator {
         if (this.marquee) return;
         if (this.strokeDrawing || this.lassoDrawing?.gesture === LASSO_DRAG) return;
 
-        // A press anywhere off the popup shuts it, and does nothing else: it
-        // was the answer to the popup, not a press on the ground under it.
-        if (closeDeselectPopup(this.builder)) {
+        // A press anywhere off the popup or the group's flyout shuts it, and
+        // does nothing else: it was the answer to the menu, not a press on the
+        // ground under it. Both are asked - `|` rather than `||` - since either
+        // may be the one standing open, and a stroke laid by the press that
+        // dismissed a menu is the cost this is here to spare.
+        if (closeDeselectPopup(this.builder) | closeSculptFlyout(this.builder)) {
             e.preventDefault();
             this.syncOverlays();
             return;
@@ -5949,6 +5970,36 @@ class FlightSimulator {
     }
 
     /**
+     * Whether a press on one of the flyout's tiles landed on the wedge
+     * underneath it, which the wrap can put there.
+     *
+     * At 320 x 560 the menu stands at `4,232` to `316,412` and the wedge at
+     * `256,272` to `266,282` - inside it - so a finger that taps the wedge to
+     * open the menu and taps the same place again to shut it was choosing
+     * whatever tile covers the wedge, here `pinch`: the menu closed, as a tile
+     * press closes it, and the live tool had gone from `raise` to `pinch` with
+     * nothing said. The placement is the one that keeps all fifteen tiles on
+     * the glass and is not being undone, and the wedge cannot be lifted over
+     * the menu either - `#build-palette` is itself positioned with a
+     * `z-index`, so nothing inside it can rise above a sibling of the column's.
+     *
+     * So the press is given back to the wedge here instead: the menu shuts,
+     * the tool is untouched, and the open-then-shut gesture means what it
+     * looks like. Read from the stack under the point rather than from the
+     * wedge's box, which is the reading `.claude/probe-75-0-wedge.mjs` made -
+     * a wedge the palette has folded away or scrolled out of reach is not in
+     * the stack, so it cannot answer for a press it is nowhere near.
+     *
+     * A tile reached by the keyboard carries no point (`detail` 0, and a
+     * `clientX` of 0), so only a pointer's press is read this way.
+     */
+    flyoutPressOnWedge(e) {
+        if (!(e.detail > 0)) return false;
+        return document.elementsFromPoint(e.clientX, e.clientY)
+            .some((el) => el.closest?.('[data-flyout]') != null);
+    }
+
+    /**
      * One of the flyout's tiles pressed: the tool it names is the one the next
      * stroke is drawn with, the flyout shuts behind it, and the palette's tile
      * takes that tool's mark - which is what makes the tile read as the tool
@@ -6002,7 +6053,10 @@ class FlightSimulator {
                 // palette's tile; one reached by the keyboard keeps it, and the
                 // return takes the focus back to the tile the menu opened from.
                 if (event.detail > 0) tile.blur();
-                this.onFlyoutClick(tool.id);
+                // A press that landed on the wedge underneath this tile is the
+                // wedge's and not this tile's - see `flyoutPressOnWedge`.
+                if (this.flyoutPressOnWedge(event)) this.onPaletteFlyout(SCULPT_TOOL);
+                else this.onFlyoutClick(tool.id);
             });
             flyout.append(tile);
         }

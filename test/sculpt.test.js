@@ -2664,7 +2664,9 @@ test('the flyout opens beside the tile and shuts behind a tool chosen from it', 
  * arithmetic, which is pure.
  */
 test('the arrows and Home and End walk the flyout\'s menu, wrapping at either end', () => {
-    assert.equal(FLYOUT_MENU_ORIENTATION, 'horizontal', 'the flyout is drawn as a row, and says so');
+    assert.equal(FLYOUT_MENU_ORIENTATION, 'horizontal',
+        'the value describes the walk the arrows make, which does not change with the wrap - the drawing is '
+        + 'five across and three down at 320');
 
     for (const code of ['ArrowRight', 'ArrowDown']) {
         assert.equal(flyoutMenuStep(code, 0, 5), 1, `${code} steps to the item after`);

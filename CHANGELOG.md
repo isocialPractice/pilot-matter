@@ -5,7 +5,95 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> 71 earlier entries in `CHANGELOG-2026.md`, newest first.
+> 72 earlier entries in `CHANGELOG-2026.md`, newest first.
+
+## [1.0.0-alpha.1.74.3] - 2027-01-02
+
+The two things the UI/UX reading of 1.74.2 found, both of them about the sculpt
+menu the wrap had just placed. The menu now has a way out that a finger can
+reach and that costs nothing, and the wedge that opens it answers its own press
+again even where the menu is drawn over it. The placement 1.74.2 settled is
+unmoved.
+
+### Fixed
+
+- **A press anywhere off the sculpt menu shuts it.** `Escape` was the only
+  dismissal that cost nothing, and a phone has no `Escape` key. At 320 x 560
+  with the menu open, a tap on bare canvas left it standing and so did a tap on
+  the dock's head; the fold chevron only hid it, and it was open again as soon
+  as the palette was unfolded; and each of the eight palette tiles still clear
+  of the menu shut it by taking the live tool away from the group, so the way
+  out cost the group a pilot was working in. The menu now takes the rule the
+  selection popup has followed since it was written: a press off it shuts it,
+  through a `document` `pointerdown` listener beside the popup's for everything
+  off the canvas, and through `onCanvasPress` for the canvas itself - where the
+  press is swallowed, so the tap that dismissed the menu is not also a stroke on
+  the ground under it. Both menus are asked there with `|` rather than `||`,
+  since either may be the one standing open. The wedge is excepted, being the
+  toggle: a press on it would otherwise be shut by the listener and opened again
+  by the click behind it, which is the one press that reads as doing nothing.
+  The fold chevron now genuinely shuts the menu rather than hiding it, since the
+  press that folds the palette is itself a press off the menu - so a menu folded
+  away does not stand open again when the column is brought back.
+- **A press on the wedge the menu covers is the wedge's again.** At 320 x 560
+  the wrapped menu stands at `4,232` to `316,412` and the corner wedge that
+  toggles it at `256,272` to `266,282`, inside that rectangle, so
+  `document.elementFromPoint` at the wedge's own middle returned the menu's
+  `pinch` tile: a finger that tapped the wedge to open the menu and tapped the
+  same place to shut it got `pinch`, the menu closing as a tile press closes it
+  and the live sculpt tool having gone from `raise` to `pinch` with nothing
+  said. The placement is the one that keeps all fifteen tiles on the glass and
+  is not being undone, and the wedge cannot be lifted over the menu either -
+  `#build-palette` is itself `position: fixed` with a `z-index`, so it is a
+  stacking context and nothing inside it can rise above a sibling of the
+  column's without the whole column rising with it and covering the menu. So
+  the press is given back to the wedge where it lands on it: a tile's click
+  asks whether the wedge is in the stack under the point, and hands a press
+  that is the wedge's to the toggle rather than choosing the tile drawn over
+  it. Read from the stack rather than from the wedge's box, so a wedge the
+  palette has folded away or scrolled out of reach answers for no press it is
+  nowhere near; and only for a pointer's press, a tile reached with `Enter`
+  carrying no point to read.
+- **The orientation constant says what its value describes.** 1.74.2 decided
+  that `aria-orientation` describes the walk rather than the layout and recorded
+  it in `syncFlyout` and in its own release note, but not in the docblock on
+  `FLYOUT_MENU_ORIENTATION` itself, which still read that the flyout is drawn as
+  a row and says so. The flyout has not been a row at 320 since 1.74.1 wrapped
+  it to five across and three down, so a reader taking the reasoning from the
+  constant, seeing a wrapped grid and following the inference would take the
+  value off or turn it to `vertical` - which is the same claim, `menu`
+  defaulting to `vertical`, and the defect 1.74.2 was spent fixing. The docblock
+  now carries the decision and dates the superseded reading the way `syncFlyout`
+  dates its own, and the assertion that pins the value says the same thing.
+
+Held in Node by two tests in `test/page.test.js` and the reworded message on one
+in `test/sculpt.test.js`. `the sculpt menu is shut by a press anywhere off it,
+its own toggle excepted` pins the listener whole - the canvas and the menu
+passed over, the wedge excepted, and `closeSculptFlyout` the call that answers -
+and the non-short-circuit `|` in `onCanvasPress`. `a press on the wedge the menu
+covers is the wedge's, not the tile's drawn over it` pins the branch in
+`drawFlyout`, the stack reading and the pointer test in `flyoutPressOnWedge`,
+and the two `z-index` rules that make lifting the wedge the wrong answer. `the
+arrows and Home and End walk the flyout's menu, wrapping at either end` now says
+of `horizontal` that it describes the walk, which does not change with the wrap.
+The nine mutants take the listener out, drop the wedge's exception, put the
+canvas press back to the popup alone and then weaken its `|` to `||`, revert the
+wedge branch, read the press off the wedge's box instead of the stack, drop the
+pointer test, raise the palette column over the menu, and turn the value to
+`vertical` - each caught by the test written for it and by the message that test
+prints (`.claude/mutate-75-1.log`).
+
+Settled in Chromium in 23 checks over eight sections
+(`.claude/chromium-75-1.log`): at 320 x 560 the menu still 312 x 180 at `4,232`
+with all fifteen tiles on the glass and answering a press at their middles and
+`aria-orientation` reading `horizontal`; the wedge's middle tapped twice, which
+lands on `pinch` and now shuts the menu with `raise` still live and the group
+still `sculpt`; a tap on bare canvas at 316, 556 and a tap on the dock at 160,
+430, each shutting it with the tool unchanged and no placement laid; `Escape`
+still shutting it with the focus back on the group tile; a tap on `SMOOTH`
+still choosing it; and at 1280 x 800 the menu at its 852 x 68 row, a click at
+1100, 700 shutting it with nothing laid, and the wedge - clear of the menu at
+that width - still opening and shutting it.
 
 ## [1.0.0-alpha.1.74.2] - 2027-01-01
 
@@ -7300,51 +7388,3 @@ and the vocabulary every drawing tool after them is written against.
   back out from under it, and the builder is the one of the five that is the
   world rather than a card over it - so standing it down puts the flight's
   ground, camera and fog back as well as closing the session.
-
-## [1.0.0-alpha.1.33.1] - 2026-11-02
-
-The two comments the cloud mirror left saying the old thing, and the first
-reading this project has taken of what a second cloud material costs.
-
-### Fixed
-
-- **The comment on `facing` says which texture it picks rather than a flip on
-  x.** `createCloudDeck` described the deck as drawn from one texture, with
-  mirroring half of them on x as the cheapest way to break the repetition. Both
-  halves stopped being true in `1.0.0-alpha.1.33.0`: the renderer carries two
-  `SpriteMaterial`s over two textures and `facing` picks between them, and
-  mirroring on x is precisely what a sprite's scale cannot express - the thing
-  that release removed. A reader working from the comment was told to put the
-  flip back where the sprite shader loses its sign, and this was the comment
-  the fix itself was measured against as the statement of intent.
-
-  It now says what the value is, which of the two textures a cloud is drawn
-  from, keeps the one part still true - that half a deck reversed stops it
-  reading as one shape repeated across the sky - and leaves how a texture is
-  reversed to `js/weather.js`, where it is described at length. A module that
-  draws nothing is no place to describe drawing.
-
-- **The second cloud material is costed as the bindings it is.** `addClouds`
-  put it at "one more 256 by 162 texture and one more draw call for the deck".
-  The texture was right; the draw call was a figure nothing here had ever
-  measured, and `renderer.info.render` is read nowhere in the project.
-
-  Measured now on the running page, over a camera wide enough to hold the whole
-  spread so nothing is culled: a sprite is pushed into the render list as an
-  object of its own and drawn with its own call, so a 95-cloud storm drew 95
-  calls and 190 triangles over one material and 95 calls and 190 triangles over
-  two. The second material costs no call at all. What it does cost is material
-  changes - the deck is transparent and therefore sorted back to front, and
-  with `facing` drawn at random the two interleave down that sort: 40, 41, 49,
-  49 and 51 changes over the 94 steps of five decks, which is about half of
-  them. The comment says that much and carries no count, so a reader sizing a
-  third texture budgets the bindings rather than a call the renderer was never
-  going to make.
-
-- **Both comments are read by the suite now**, which is what let them sit a
-  release behind the code under them. `test/weather-math.test.js` reads the run
-  of `//` lines above `facing`, and `test/page.test.js` reads the doc block
-  above `addClouds`, each in the shape `test/input-map.test.js` already uses for
-  the comments nearest the level off: name what is meant, and reject the stale
-  claim by name. Both were proven by mutation - with the shipped comments put
-  back, those two tests fail and the other 1498 pass.
